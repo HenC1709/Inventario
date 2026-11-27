@@ -1,5 +1,7 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
+using TiendaBodegas.UI.Behaviors;
 using TiendaBodegas.UI.ViewModels;
 
 namespace TiendaBodegas.UI.Views;
@@ -21,6 +23,7 @@ public partial class LoginWindow : Window
             DialogResult = result;
             Close();
         };
+        viewModel.PropertyChanged += OnViewModelPropertyChanged;
         Loaded += (_, _) =>
         {
             if (viewModel.IsSetupMode)
@@ -28,6 +31,12 @@ public partial class LoginWindow : Window
             else
                 LoginUsernameTextBox.Focus();
         };
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LoginViewModel.IsRecoveryMode))
+            AnimationHelper.PlayTransition(FormContentHost, fromOpacity: 0.25, offsetY: 6, durationMs: 160);
     }
 
     private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

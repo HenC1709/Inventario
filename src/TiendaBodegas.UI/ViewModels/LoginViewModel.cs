@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Domain.Entities;
 using TiendaBodegas.UI.Services;
 
 namespace TiendaBodegas.UI.ViewModels;
@@ -82,6 +83,10 @@ public partial class LoginViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
     [NotifyPropertyChangedFor(nameof(SubmitText))]
     private bool _isBusy;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ThemeToggleTooltip))]
+    private bool _isDarkTheme;
 
     /// <summary>
     /// Raised with <c>true</c> after a successful session start or <c>false</c> when cancelled.
@@ -192,6 +197,11 @@ public partial class LoginViewModel : ObservableObject
     public bool IsNotBusy => !IsBusy;
 
     /// <summary>
+    /// Gets the tooltip for the quick theme toggle button in the access window.
+    /// </summary>
+    public string ThemeToggleTooltip => IsDarkTheme ? "Cambiar a modo claro" : "Cambiar a modo oscuro";
+
+    /// <summary>
     /// Gets whether the password meets the minimum 6-character requirement.
     /// </summary>
     public bool HasMinPasswordLength => Password.Length >= 6;
@@ -257,6 +267,31 @@ public partial class LoginViewModel : ObservableObject
                 RememberUsername = true;
             }
         }
+
+        if (_settingsService != null)
+        {
+            IsDarkTheme = ThemeService.ResolveIsDark(_settingsService.GetSettings().ThemeMode);
+            _settingsService.SettingsChanged += s => IsDarkTheme = ThemeService.ResolveIsDark(s.ThemeMode);
+        }
+    }
+
+    /// <summary>
+    /// Toggles immediately between light and dark themes from the access window.
+    /// </summary>
+    [RelayCommand]
+    public void ToggleTheme()
+    {
+        if (_settingsService != null)
+        {
+            var current = _settingsService.GetSettings();
+            var nextMode = ThemeService.ResolveIsDark(current.ThemeMode) ? ThemeModes.Light : ThemeModes.Dark;
+            _settingsService.UpdateSettings(current.BusinessName, current.CurrencyCode, current.DefaultLowStockThreshold, nextMode);
+            return;
+        }
+
+        IsDarkTheme = !IsDarkTheme;
+        if (System.Windows.Application.Current != null)
+            ThemeService.ApplyPalette(System.Windows.Application.Current.Resources, IsDarkTheme);
     }
 
     /// <summary>

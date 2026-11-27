@@ -232,6 +232,7 @@
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    Margin="0,14,0,6" />
                         <PasswordBox b:PasswordBoxHelper.BoundPassword="{Binding ResetPasswordText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     Tag="Ej. 123456"
                                      Style="{StaticResource ModernPasswordBoxStyle}" />
 
                         <Border Height="1" Background="{DynamicResource Pearl200Brush}" Margin="0,18,0,16" />
@@ -265,6 +266,7 @@
                                            Foreground="{DynamicResource TextMutedBrush}"
                                            Margin="0,0,0,4" />
                                 <PasswordBox b:PasswordBoxHelper.BoundPassword="{Binding NewPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                             Tag="Ej. 123456"
                                              Style="{StaticResource ModernPasswordBoxStyle}" />
                             </StackPanel>
                             <Border Grid.Column="2"

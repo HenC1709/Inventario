@@ -1,6 +1,7 @@
 <Window x:Class="TiendaBodegas.UI.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:b="clr-namespace:TiendaBodegas.UI.Behaviors"
         xmlns:views="clr-namespace:TiendaBodegas.UI.Views"
         xmlns:vm="clr-namespace:TiendaBodegas.UI.ViewModels"
         Title="StockFlow — Sistema de Gestión de Inventario"
@@ -58,6 +59,40 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <Style x:Key="ToastCloseButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6">
+                            <Path Data="M 1,1 L 7,7 M 7,1 L 1,7"
+                                  Stroke="{TemplateBinding Foreground}"
+                                  StrokeThickness="1.5"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  Width="8"
+                                  Height="8"
+                                  Stretch="Uniform"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Pearl200Brush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid>
@@ -96,7 +131,7 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Navegación Principal -->
+                <!-- Navegación Principal con Iconos -->
                 <StackPanel DockPanel.Dock="Top" Margin="12,14,12,0">
                     <Button Command="{Binding ShowDashboardCommand}">
                         <Button.Style>
@@ -108,7 +143,17 @@
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
-                        <TextBlock Text="DASHBOARD" />
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="M 1,1 H 6.5 V 6.5 H 1 Z M 9.5,1 H 15 V 6.5 H 9.5 Z M 1,9.5 H 6.5 V 15 H 1 Z M 9.5,9.5 H 15 V 15 H 9.5 Z"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.5"
+                                  StrokeLineJoin="Round"
+                                  Width="14"
+                                  Height="14"
+                                  Stretch="Uniform"
+                                  Margin="0,0,10,0" />
+                            <TextBlock Text="DASHBOARD" VerticalAlignment="Center" />
+                        </StackPanel>
                     </Button>
 
                     <Button Command="{Binding ShowInventoryCommand}">
@@ -122,10 +167,20 @@
                             </Style>
                         </Button.Style>
                         <Grid>
-                            <TextBlock Text="INVENTARIO" VerticalAlignment="Center" />
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Data="M 2,5 L 8,1.5 L 14,5 V 11.5 L 8,15 L 2,11.5 Z M 2,5 L 8,8.5 L 14,5 M 8,8.5 V 15"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.45"
+                                      StrokeLineJoin="Round"
+                                      Width="14"
+                                      Height="14"
+                                      Stretch="Uniform"
+                                      Margin="0,0,10,0" />
+                                <TextBlock Text="INVENTARIO" VerticalAlignment="Center" />
+                            </StackPanel>
                             <Border HorizontalAlignment="Right"
                                     VerticalAlignment="Center"
-                                    CornerRadius="999"
+                                    CornerRadius="8"
                                     Padding="8,2"
                                     Background="{DynamicResource SurfaceWhiteBrush}"
                                     BorderBrush="{DynamicResource Pearl200Brush}"
@@ -149,7 +204,17 @@
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
-                        <TextBlock Text="PROVEEDORES" />
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="M 1,4 H 10 V 12 H 1 Z M 10,6.5 H 13.5 L 15,8.5 V 12 H 10 M 4,13.5 A 1.5,1.5 0 1 1 4,10.5 A 1.5,1.5 0 1 1 4,13.5 M 12.5,13.5 A 1.5,1.5 0 1 1 12.5,10.5 A 1.5,1.5 0 1 1 12.5,13.5"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.45"
+                                  StrokeLineJoin="Round"
+                                  Width="14"
+                                  Height="14"
+                                  Stretch="Uniform"
+                                  Margin="0,0,10,0" />
+                            <TextBlock Text="PROVEEDORES" VerticalAlignment="Center" />
+                        </StackPanel>
                     </Button>
 
                     <Button Command="{Binding ShowSalesCommand}">
@@ -162,7 +227,19 @@
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
-                        <TextBlock Text="VENTAS" />
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="M 2,5 H 14 M 11,2 L 14,5 L 11,8 M 14,11 H 2 M 5,8 L 2,11 L 5,14"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.5"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Width="14"
+                                  Height="14"
+                                  Stretch="Uniform"
+                                  Margin="0,0,10,0" />
+                            <TextBlock Text="VENTAS" VerticalAlignment="Center" />
+                        </StackPanel>
                     </Button>
 
                     <Button Command="{Binding ShowReportsCommand}"
@@ -176,7 +253,18 @@
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
-                        <TextBlock Text="REPORTES" />
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="M 2,14 V 9 M 6.5,14 V 5 M 11,14 V 7.5 M 15,14 V 2.5"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.7"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  Width="14"
+                                  Height="14"
+                                  Stretch="Uniform"
+                                  Margin="0,0,10,0" />
+                            <TextBlock Text="REPORTES" VerticalAlignment="Center" />
+                        </StackPanel>
                     </Button>
 
                     <Button Command="{Binding ShowSettingsCommand}"
@@ -190,7 +278,18 @@
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
-                        <TextBlock Text="AJUSTES" />
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="M 2,4 H 14 M 2,8 H 14 M 2,12 H 14 M 5,2.5 V 5.5 M 11,6.5 V 9.5 M 7,10.5 V 13.5"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.5"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  Width="14"
+                                  Height="14"
+                                  Stretch="Uniform"
+                                  Margin="0,0,10,0" />
+                            <TextBlock Text="AJUSTES" VerticalAlignment="Center" />
+                        </StackPanel>
                     </Button>
                 </StackPanel>
 
@@ -201,50 +300,319 @@
                         BorderThickness="0,1,0,0"
                         Padding="12,12">
                     <StackPanel>
-                    <Button Command="{Binding ShowSettingsCommand}"
-                            Style="{StaticResource SidebarFooterButtonStyle}">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Width="36"
-                                    Height="36"
-                                    CornerRadius="18"
-                                    Background="{DynamicResource Pearl200Brush}"
-                                    BorderBrush="{DynamicResource Pearl300Brush}"
-                                    BorderThickness="1"
-                                    Margin="0,0,10,0">
-                                <Path Data="M 8,6.5 A 3,3 0 1 1 8,0.5 A 3,3 0 1 1 8,6.5 Z M 2,14.5 C 2,11.2 4.7,9.2 8,9.2 C 11.3,9.2 14,11.2 14,14.5"
-                                      Stroke="{DynamicResource Stone600Brush}"
+                        <Button Command="{Binding ShowSettingsCommand}"
+                                Style="{StaticResource SidebarFooterButtonStyle}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Width="36"
+                                        Height="36"
+                                        CornerRadius="18"
+                                        Background="{DynamicResource Pearl200Brush}"
+                                        BorderBrush="{DynamicResource Pearl300Brush}"
+                                        BorderThickness="1"
+                                        Margin="0,0,10,0">
+                                    <Path Data="M 8,6.5 A 3,3 0 1 1 8,0.5 A 3,3 0 1 1 8,6.5 Z M 2,14.5 C 2,11.2 4.7,9.2 8,9.2 C 11.3,9.2 14,11.2 14,14.5"
+                                          Stroke="{DynamicResource Stone600Brush}"
+                                          StrokeThickness="1.5"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"
+                                          Width="16"
+                                          Height="16"
+                                          Stretch="Uniform"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding CurrentUserName}"
+                                               FontSize="13"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Stone800Brush}" />
+                                    <TextBlock Text="{Binding CurrentUserRole}"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource TextMutedBrush}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding ToggleThemeCommand}"
+                                Style="{StaticResource SecondaryCoolButtonStyle}"
+                                Margin="0,8,0,0"
+                                ToolTip="Alternar entre modo claro y modo oscuro">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Path Width="14"
+                                      Height="14"
+                                      Stretch="Uniform"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                       StrokeThickness="1.5"
                                       StrokeStartLineCap="Round"
                                       StrokeEndLineCap="Round"
-                                      Width="16"
-                                      Height="16"
-                                      Stretch="Uniform"
-                                      HorizontalAlignment="Center"
-                                      VerticalAlignment="Center" />
-                            </Border>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{Binding CurrentUserName}"
-                                           FontSize="13"
-                                           FontWeight="SemiBold"
-                                           Foreground="{DynamicResource Stone800Brush}" />
-                                <TextBlock Text="{Binding CurrentUserRole}"
-                                           FontSize="11"
-                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                      Margin="0,0,7,0">
+                                    <Path.Style>
+                                        <Style TargetType="Path">
+                                            <Setter Property="Data" Value="M 11.5,9.5 A 5.2,5.2 0 1 1 6.5,2.5 A 4.1,4.1 0 0 0 11.5,9.5 Z" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsDarkTheme}" Value="True">
+                                                    <Setter Property="Data" Value="M 8,4.5 A 3.5,3.5 0 1 1 8,11.5 A 3.5,3.5 0 1 1 8,4.5 M 8,1 V 2.5 M 8,13.5 V 15 M 1,8 H 2.5 M 13.5,8 H 15 M 3,3 L 4.1,4.1 M 11.9,11.9 L 13,13 M 13,3 L 11.9,4.1 M 4.1,11.9 L 3,13" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Path.Style>
+                                </Path>
+                                <TextBlock Text="{Binding ThemeToggleText}" VerticalAlignment="Center" />
                             </StackPanel>
-                        </StackPanel>
-                    </Button>
-                    <Button Content="Cerrar sesión"
-                            Command="{Binding LogoutCommand}"
-                            Style="{StaticResource SecondaryCoolButtonStyle}"
-                            Margin="0,8,0,0" />
+                        </Button>
+                        <Button Content="Cerrar sesión"
+                                Command="{Binding LogoutCommand}"
+                                Style="{StaticResource SecondaryCoolButtonStyle}"
+                                Margin="0,8,0,0" />
                     </StackPanel>
                 </Border>
             </DockPanel>
         </Border>
 
-        <!-- Área Principal de Contenido -->
-        <Grid Grid.Column="1" Margin="28,24">
-            <ContentControl Content="{Binding CurrentViewModel}" />
+        <!-- Área Derecha: Barra de Ubicación + Contenido + Capa de Toasts -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Barra Superior de Ubicación ("Dónde estás parado") -->
+            <Border Grid.Row="0"
+                    Background="{DynamicResource SurfaceWhiteBrush}"
+                    BorderBrush="{DynamicResource Pearl200Brush}"
+                    BorderThickness="0,0,0,1"
+                    Padding="28,11">
+                <Grid>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding CurrentBusinessName}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="›"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextSubtleBrush}"
+                                   Margin="8,0"
+                                   VerticalAlignment="Center" />
+                        <Border Background="{DynamicResource Warm100Brush}"
+                                BorderBrush="{DynamicResource Warm200Brush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="10,4"
+                                VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse Width="6"
+                                         Height="6"
+                                         Fill="{DynamicResource Warm500Brush}"
+                                         Margin="0,0,7,0"
+                                         VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding CurrentSectionTitle}"
+                                           FontSize="12"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource Warm700Brush}"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Text="·"
+                                   FontSize="13"
+                                   Foreground="{DynamicResource TextSubtleBrush}"
+                                   Margin="10,0"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding CurrentSectionDescription}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Border Background="{DynamicResource Cool50Brush}"
+                                BorderBrush="{DynamicResource Cool200Brush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="8,3"
+                                Margin="0,0,8,0">
+                            <TextBlock Text="{Binding CurrentCurrencyCode, StringFormat='Moneda: {0}'}"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Cool700Brush}" />
+                        </Border>
+                        <Border Background="{DynamicResource Pearl100Brush}"
+                                BorderBrush="{DynamicResource Pearl300Brush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="8,3">
+                            <TextBlock Text="{Binding CurrentUserRole}"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Contenido Principal -->
+            <Grid Grid.Row="1" Margin="28,20,28,24">
+                <ContentControl x:Name="SectionContentHost" Content="{Binding CurrentViewModel}" />
+            </Grid>
+
+            <!-- Notificaciones Flotantes Tipo Toast (Esquina Inferior Derecha) -->
+            <ItemsControl Grid.Row="1"
+                          ItemsSource="{Binding Toasts}"
+                          HorizontalAlignment="Right"
+                          VerticalAlignment="Bottom"
+                          Margin="0,0,24,24"
+                          Panel.ZIndex="50">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Width="336"
+                                Margin="0,8,0,0"
+                                CornerRadius="12"
+                                Background="{DynamicResource SurfaceWhiteBrush}"
+                                BorderBrush="{DynamicResource Pearl300Brush}"
+                                BorderThickness="1"
+                                Effect="{StaticResource ModalShadowEffect}"
+                                b:AnimationHelper.AnimateEntrance="True"
+                                ClipToBounds="True">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="3" />
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0" Margin="0,0,10,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="4" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- Barra lateral semántica -->
+                                    <Border Grid.Column="0">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{DynamicResource SuccessDotBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsInfo}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource Cool600Brush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsError}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource DangerStrongBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                    </Border>
+
+                                    <!-- Icono circular -->
+                                    <Border Grid.Column="1"
+                                            Width="28"
+                                            Height="28"
+                                            CornerRadius="14"
+                                            Margin="12,12,10,12"
+                                            VerticalAlignment="Top">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsInfo}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource Cool50Brush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsError}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <Path Width="13"
+                                              Height="13"
+                                              Stretch="Uniform"
+                                              StrokeThickness="1.8"
+                                              StrokeStartLineCap="Round"
+                                              StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center">
+                                            <Path.Style>
+                                                <Style TargetType="Path">
+                                                    <Setter Property="Data" Value="M 2,7.5 L 5.5,11 L 12.5,3.5" />
+                                                    <Setter Property="Stroke" Value="{DynamicResource SuccessTextBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsInfo}" Value="True">
+                                                            <Setter Property="Data" Value="M 7,2.5 V 3 M 7,5.5 V 11.5" />
+                                                            <Setter Property="Stroke" Value="{DynamicResource Cool600Brush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsError}" Value="True">
+                                                            <Setter Property="Data" Value="M 7,2.5 V 8 M 7,10.8 V 11.3" />
+                                                            <Setter Property="Stroke" Value="{DynamicResource DangerTextBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Path.Style>
+                                        </Path>
+                                    </Border>
+
+                                    <!-- Textos -->
+                                    <StackPanel Grid.Column="2" Margin="0,11,8,11" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Title}"
+                                                   FontSize="12.5"
+                                                   FontWeight="Bold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <TextBlock Text="{Binding Message}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,2,0,0" />
+                                    </StackPanel>
+
+                                    <!-- Botón cerrar -->
+                                    <Button Grid.Column="3"
+                                            Style="{StaticResource ToastCloseButtonStyle}"
+                                            Command="{Binding DataContext.DismissToastCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}"
+                                            VerticalAlignment="Top"
+                                            Margin="0,10,0,0"
+                                            ToolTip="Cerrar notificación" />
+                                </Grid>
+
+                                <!-- Barra de cuenta regresiva (3 segundos) -->
+                                <Border Grid.Row="1"
+                                        HorizontalAlignment="Stretch"
+                                        RenderTransformOrigin="0,0.5">
+                                    <Border.RenderTransform>
+                                        <ScaleTransform ScaleX="1" ScaleY="1" />
+                                    </Border.RenderTransform>
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{DynamicResource SuccessDotBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsInfo}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource Cool600Brush}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsError}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource DangerStrongBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <Border.Triggers>
+                                        <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                                            <BeginStoryboard>
+                                                <Storyboard>
+                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                                     From="1.0"
+                                                                     To="0.0"
+                                                                     Duration="0:0:3" />
+                                                </Storyboard>
+                                            </BeginStoryboard>
+                                        </EventTrigger>
+                                    </Border.Triggers>
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
         </Grid>
     </Grid>
 </Window>

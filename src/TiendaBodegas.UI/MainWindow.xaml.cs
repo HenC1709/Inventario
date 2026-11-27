@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using System.Windows;
+using TiendaBodegas.UI.Behaviors;
 using TiendaBodegas.UI.ViewModels;
 
 namespace TiendaBodegas.UI;
@@ -15,5 +17,12 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = viewModel;
+        viewModel.PropertyChanged += OnViewModelPropertyChanged;
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.CurrentViewModel))
+            AnimationHelper.PlayTransition(SectionContentHost, fromOpacity: 0.2, offsetY: 8, durationMs: 180);
     }
 }

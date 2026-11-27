@@ -17,6 +17,7 @@ using TiendaBodegas.UI.Behaviors;
 using TiendaBodegas.UI.Services;
 using TiendaBodegas.UI.ViewModels;
 using TiendaBodegas.UI.Views;
+using TiendaBodegas.UI.Views.Controls;
 using Xunit;
 
 namespace TiendaBodegas.Tests;
@@ -361,11 +362,16 @@ public class AuthAndThemeTests : IDisposable
                     UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged
                 });
 
+                Assert.True(PasswordBoxHelper.GetIsEmpty(box));
                 box.Password = "clave123";
 
+                Assert.False(PasswordBoxHelper.GetIsEmpty(box));
                 Assert.Equal("clave123", vm.Password);
                 Assert.True(vm.HasMinPasswordLength);
                 Assert.Equal("✓ 8 car.", vm.PasswordLengthCaption);
+
+                box.Password = string.Empty;
+                Assert.True(PasswordBoxHelper.GetIsEmpty(box));
             }
             catch (Exception ex)
             {
@@ -379,6 +385,147 @@ public class AuthAndThemeTests : IDisposable
 
         if (threadException != null)
             throw threadException;
+    }
+
+    /// <summary>
+    /// Verifies <see cref="ModernDateSelector"/> loads cleanly on an STA thread, selects dates, and clears to null.
+    /// </summary>
+    [Fact]
+    public void ModernDateSelector_LoadsSelectsAndClearsOnStaThread()
+    {
+        Exception? threadException = null;
+
+        var staThread = new Thread(() =>
+        {
+            try
+            {
+                if (!UriParser.IsKnownScheme("pack"))
+                    _ = PackUriHelper.UriSchemePack;
+
+                System.Windows.Application.ResourceAssembly ??= typeof(App).Assembly;
+
+                var selector = new ModernDateSelector { Placeholder = "Seleccionar" };
+                Assert.Null(selector.SelectedDate);
+
+                var target = new DateTime(2026, 11, 15);
+                selector.SelectedDate = target;
+                Assert.Equal(target, selector.SelectedDate);
+
+                selector.SelectedDate = null;
+                Assert.Null(selector.SelectedDate);
+            }
+            catch (Exception ex)
+            {
+                threadException = ex;
+            }
+        });
+
+        staThread.SetApartmentState(ApartmentState.STA);
+        staThread.Start();
+        staThread.Join();
+
+        if (threadException != null)
+            throw threadException;
+    }
+
+    /// <summary>
+    /// Verifies quick dark/light theme toggles in both <see cref="MainViewModel"/> and <see cref="LoginViewModel"/>
+    /// persist changes and keep <see cref="SettingsViewModel"/> synchronized.
+    /// </summary>
+    [Fact]
+    public void QuickThemeToggle_UpdatesPersistedThemeAndSyncsSettingsViewModel()
+    {
+        using var provider = BuildProvider();
+        DependencyInjection.InitializeDatabase(provider);
+
+        var settings = provider.GetRequiredService<ISettingsService>();
+        var main = provider.GetRequiredService<MainViewModel>();
+        var settingsVm = provider.GetRequiredService<SettingsViewModel>();
+        var loginVm = provider.GetRequiredService<LoginViewModel>();
+
+        Assert.False(main.IsDarkTheme);
+        Assert.Equal("Modo oscuro", main.ThemeToggleText);
+        Assert.Equal(ThemeModes.Light, settingsVm.SelectedThemeMode);
+
+        main.ToggleThemeCommand.Execute(null);
+        Assert.True(main.IsDarkTheme);
+        Assert.Equal("Modo claro", main.ThemeToggleText);
+        Assert.True(loginVm.IsDarkTheme);
+        Assert.Equal(ThemeModes.Dark, settings.GetSettings().ThemeMode);
+        Assert.Equal(ThemeModes.Dark, settingsVm.SelectedThemeMode);
+
+        loginVm.ToggleThemeCommand.Execute(null);
+        Assert.False(main.IsDarkTheme);
+        Assert.Equal(ThemeModes.Light, settings.GetSettings().ThemeMode);
+        Assert.Equal(ThemeModes.Light, settingsVm.SelectedThemeMode);
+    }
+
+    /// <summary>
+    /// Verifies <see cref="ToastService"/> caps simultaneous items at 3, supports manual dismissal,
+    /// and auto-dismisses notifications after their configured duration.
+    /// </summary>
+    [Fact]
+    public async Task ToastService_ShowsAutoDismissesAndCapsActiveQueue()
+    {
+        using var service = new ToastService();
+
+        var first = service.Show("Primero", ToastKind.Success, duration: TimeSpan.FromSeconds(10));
+        service.Show("Segundo", ToastKind.Info, duration: TimeSpan.FromSeconds(10));
+        service.Show("Tercero", ToastKind.Error, duration: TimeSpan.FromSeconds(10));
+        var fourth = service.Show("Cuarto", ToastKind.Success, duration: TimeSpan.FromSeconds(10));
+
+        Assert.Equal(3, service.Toasts.Count);
+        Assert.DoesNotContain(first, service.Toasts);
+        Assert.Contains(fourth, service.Toasts);
+        Assert.Equal("Operación completada", fourth.Title);
+
+        service.Dismiss(fourth);
+        Assert.Equal(2, service.Toasts.Count);
+
+        var transient = service.Show("Temporal", ToastKind.Success, duration: TimeSpan.FromMilliseconds(80));
+        Assert.Contains(transient, service.Toasts);
+
+        await Task.Delay(350);
+        Assert.DoesNotContain(transient, service.Toasts);
+    }
+
+    /// <summary>
+    /// Verifies <see cref="MainViewModel"/> exposes location context (business, section, description, currency)
+    /// and forwards section status messages and theme toggles as floating toast notifications.
+    /// </summary>
+    [Fact]
+    public void MainViewModel_LocationContextAndStatusToasts_UpdateAcrossNavigationAndActions()
+    {
+        using var provider = BuildProvider();
+        DependencyInjection.InitializeDatabase(provider);
+
+        var main = provider.GetRequiredService<MainViewModel>();
+        var settingsVm = provider.GetRequiredService<SettingsViewModel>();
+        var reportsVm = provider.GetRequiredService<ReportsViewModel>();
+
+        Assert.Equal("Inventario", main.CurrentSectionTitle);
+        Assert.Contains("Catálogo", main.CurrentSectionDescription);
+        Assert.Equal("Almacén Central", main.CurrentBusinessName);
+        Assert.Equal("USD", main.CurrentCurrencyCode);
+
+        main.ShowDashboardCommand.Execute(null);
+        Assert.Equal("Dashboard", main.CurrentSectionTitle);
+        Assert.Contains("Resumen", main.CurrentSectionDescription);
+
+        main.ShowSalesCommand.Execute(null);
+        Assert.Equal("Ventas", main.CurrentSectionTitle);
+        Assert.Contains("Historial", main.CurrentSectionDescription);
+
+        main.ToggleThemeCommand.Execute(null);
+        Assert.Contains(main.Toasts, t => t.IsInfo && t.Message.Contains("Modo oscuro"));
+
+        reportsVm.GenerateLowRotationReportCommand.Execute(null);
+        Assert.Contains(main.Toasts, t => t.IsSuccess && t.Title == "Reportes");
+
+        settingsVm.BusinessName = "Tienda Norte";
+        settingsVm.SaveSettingsCommand.Execute(null);
+        Assert.Equal("Tienda Norte", main.CurrentBusinessName);
+        Assert.Contains(main.Toasts, t => t.IsSuccess && t.Title == "Ajustes");
     }
 
     /// <summary>

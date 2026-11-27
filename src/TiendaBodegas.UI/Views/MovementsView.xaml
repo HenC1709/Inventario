@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:conv="clr-namespace:TiendaBodegas.UI.Converters"
+             xmlns:controls="clr-namespace:TiendaBodegas.UI.Views.Controls"
              xmlns:enums="clr-namespace:TiendaBodegas.Domain.Enums;assembly=TiendaBodegas.Domain"
              mc:Ignorable="d"
              d:DesignHeight="600" d:DesignWidth="980">
@@ -62,9 +63,9 @@
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                FontSize="13"
                                Margin="0,0,6,0" />
-                    <DatePicker SelectedDate="{Binding FromDate, Mode=TwoWay}"
-                                Style="{StaticResource ModernDatePickerStyle}"
-                                Width="130" />
+                    <controls:ModernDateSelector SelectedDate="{Binding FromDate, Mode=TwoWay}"
+                                                 Placeholder="Seleccionar"
+                                                 Width="148" />
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,14,2">
@@ -73,9 +74,9 @@
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                FontSize="13"
                                Margin="0,0,6,0" />
-                    <DatePicker SelectedDate="{Binding ToDate, Mode=TwoWay}"
-                                Style="{StaticResource ModernDatePickerStyle}"
-                                Width="130" />
+                    <controls:ModernDateSelector SelectedDate="{Binding ToDate, Mode=TwoWay}"
+                                                 Placeholder="Seleccionar"
+                                                 Width="148" />
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,14,2">

@@ -50,6 +50,7 @@ public static class DependencyInjection
         services.AddSingleton<IAuthService>(sp => sp.GetRequiredService<AuthManager>());
         services.AddSingleton<IUserService>(sp => sp.GetRequiredService<AuthManager>());
         services.AddSingleton<ThemeService>();
+        services.AddSingleton<IToastService, ToastService>();
         services.AddSingleton<IInventoryExportService, InventoryCsvExporter>();
         services.AddSingleton<IExcelExportService, ClosedXmlExcelExportService>();
         services.AddSingleton<IPdfExportService, QuestPdfExportService>();

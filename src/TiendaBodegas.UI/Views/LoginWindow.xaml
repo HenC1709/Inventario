@@ -134,7 +134,8 @@
                 Background="{DynamicResource SurfaceWhiteBrush}"
                 BorderBrush="{DynamicResource Pearl300Brush}"
                 BorderThickness="1"
-                Effect="{StaticResource ModalShadowEffect}">
+                Effect="{StaticResource ModalShadowEffect}"
+                b:AnimationHelper.AnimateEntrance="True">
             <StackPanel>
                 <!-- Barra Superior Minimalista Arrastrable -->
                 <Border Background="{DynamicResource Pearl50Brush}"
@@ -158,18 +159,41 @@
                             <Border Background="{DynamicResource Warm100Brush}"
                                     BorderBrush="{DynamicResource Warm200Brush}"
                                     BorderThickness="1"
-                                    CornerRadius="999"
-                                    Padding="8,2"
+                                    CornerRadius="6"
+                                    Padding="8,3"
                                     Margin="10,0,0,0"
                                     VerticalAlignment="Center">
                                 <TextBlock Text="Licencia MIT"
-                                           FontSize="10"
+                                           FontSize="10.5"
                                            FontWeight="SemiBold"
                                            Foreground="{DynamicResource Warm700Brush}" />
                             </Border>
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button Command="{Binding ToggleThemeCommand}"
+                                    Style="{StaticResource WindowChromeButtonStyle}"
+                                    ToolTip="{Binding ThemeToggleTooltip}"
+                                    Margin="0,0,4,0">
+                                <Path Width="13"
+                                      Height="13"
+                                      Stretch="Uniform"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.5"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round">
+                                    <Path.Style>
+                                        <Style TargetType="Path">
+                                            <Setter Property="Data" Value="M 11.5,9.5 A 5.2,5.2 0 1 1 6.5,2.5 A 4.1,4.1 0 0 0 11.5,9.5 Z" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsDarkTheme}" Value="True">
+                                                    <Setter Property="Data" Value="M 8,4.5 A 3.5,3.5 0 1 1 8,11.5 A 3.5,3.5 0 1 1 8,4.5 M 8,1 V 2.5 M 8,13.5 V 15 M 1,8 H 2.5 M 13.5,8 H 15 M 3,3 L 4.1,4.1 M 11.9,11.9 L 13,13 M 13,3 L 11.9,4.1 M 4.1,11.9 L 3,13" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Path.Style>
+                                </Path>
+                            </Button>
                             <Button Click="MinimizeButton_Click"
                                     Style="{StaticResource WindowChromeButtonStyle}"
                                     ToolTip="Minimizar"
@@ -264,13 +288,13 @@
                                         </StackPanel>
                                     </StackPanel>
 
-                                    <TextBlock Text="Control inteligente de inventario, ventas y proveedores."
+                                    <TextBlock Text="Gestión local para tu tienda: productos, entradas, ventas y stock al día."
                                                FontSize="22"
                                                FontWeight="Bold"
                                                Foreground="#FFFFFF"
                                                TextWrapping="Wrap"
                                                LineHeight="29" />
-                                    <TextBlock Text="Opera tu catálogo, controla alertas de reposición y emite comprobantes al instante con precisión operativa."
+                                    <TextBlock Text="Registra compras a proveedores y salidas de mercancía, detecta productos en bajo stock, imprime tickets de 80 mm y exporta reportes en PDF o Excel sin depender de internet."
                                                FontSize="13"
                                                Foreground="#DCE8F3"
                                                TextWrapping="Wrap"
@@ -366,12 +390,12 @@
                                         Content="Salir de la aplicación" />
                             </Border>
 
-                            <StackPanel VerticalAlignment="Center">
-                                <!-- Píldora de Contexto -->
+                            <StackPanel x:Name="FormContentHost" VerticalAlignment="Center">
+                                <!-- Insignia de Contexto -->
                                 <Border HorizontalAlignment="Left"
-                                        CornerRadius="999"
+                                        CornerRadius="8"
                                         BorderThickness="1"
-                                        Padding="11,4"
+                                        Padding="10,5"
                                         Margin="0,0,0,12">
                                     <Border.Style>
                                         <Style TargetType="Border">
@@ -385,18 +409,32 @@
                                             </Style.Triggers>
                                         </Style>
                                     </Border.Style>
-                                    <TextBlock Text="{Binding BadgeText}" FontSize="11" FontWeight="SemiBold">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="{DynamicResource Cool700Brush}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsSetupMode}" Value="True">
-                                                        <Setter Property="Foreground" Value="{DynamicResource Warm700Brush}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Ellipse Width="6" Height="6" VerticalAlignment="Center" Margin="0,0,7,0">
+                                            <Ellipse.Style>
+                                                <Style TargetType="Ellipse">
+                                                    <Setter Property="Fill" Value="{DynamicResource Cool600Brush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSetupMode}" Value="True">
+                                                            <Setter Property="Fill" Value="{DynamicResource Warm500Brush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Ellipse.Style>
+                                        </Ellipse>
+                                        <TextBlock Text="{Binding BadgeText}" FontSize="11.5" FontWeight="SemiBold">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Cool700Brush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSetupMode}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Warm700Brush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
                                 </Border>
 
                                 <!-- Encabezado -->
@@ -478,8 +516,10 @@
                                                            VerticalAlignment="Center" />
                                                 <Border HorizontalAlignment="Right"
                                                         Background="{DynamicResource Cool50Brush}"
-                                                        CornerRadius="999"
-                                                        Padding="8,2">
+                                                        BorderBrush="{DynamicResource Cool200Brush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="6"
+                                                        Padding="8,3">
                                                     <TextBlock Text="Sincronizable en Ajustes"
                                                                FontSize="10.5"
                                                                FontWeight="SemiBold"
@@ -572,6 +612,7 @@
                                             </Grid>
                                             <Grid>
                                                 <PasswordBox b:PasswordBoxHelper.BoundPassword="{Binding Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                             Tag="Ej. 123456"
                                                              Padding="10,8,34,8"
                                                              IsEnabled="{Binding IsNotBusy}">
                                                     <PasswordBox.Style>
@@ -585,6 +626,7 @@
                                                     </PasswordBox.Style>
                                                 </PasswordBox>
                                                 <TextBox Text="{Binding Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         Tag="Ej. 123456"
                                                          Padding="10,8,34,8"
                                                          IsEnabled="{Binding IsNotBusy}">
                                                     <TextBox.Style>
@@ -632,6 +674,7 @@
                                             </Grid>
                                             <Grid>
                                                 <PasswordBox b:PasswordBoxHelper.BoundPassword="{Binding ConfirmPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                             Tag="Ej. 123456"
                                                              Padding="10,8,34,8"
                                                              IsEnabled="{Binding IsNotBusy}">
                                                     <PasswordBox.Style>
@@ -645,6 +688,7 @@
                                                     </PasswordBox.Style>
                                                 </PasswordBox>
                                                 <TextBox Text="{Binding ConfirmPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         Tag="Ej. 123456"
                                                          Padding="10,8,34,8"
                                                          IsEnabled="{Binding IsNotBusy}">
                                                     <TextBox.Style>
@@ -773,6 +817,7 @@
                                     <TextBlock Text="Contraseña" Style="{StaticResource FieldLabelTextStyle}" Margin="0,12,0,5" />
                                     <Grid>
                                         <PasswordBox b:PasswordBoxHelper.BoundPassword="{Binding Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                     Tag="Ej. 123456"
                                                      Padding="10,8,34,8">
                                             <PasswordBox.Style>
                                                 <Style TargetType="PasswordBox" BasedOn="{StaticResource ModernPasswordBoxStyle}">
@@ -785,6 +830,7 @@
                                             </PasswordBox.Style>
                                         </PasswordBox>
                                         <TextBox Text="{Binding Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                 Tag="Ej. 123456"
                                                  Padding="10,8,34,8">
                                             <TextBox.Style>
                                                 <Style TargetType="TextBox" BasedOn="{StaticResource ModernTextBoxStyle}">
@@ -910,11 +956,13 @@
                                         <StackPanel Grid.Column="0">
                                             <TextBlock Text="Nueva contraseña (mín. 6)" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,4" />
                                             <PasswordBox b:PasswordBoxHelper.BoundPassword="{Binding RecoveryNewPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         Tag="Ej. 123456"
                                                          Style="{StaticResource ModernPasswordBoxStyle}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
                                             <TextBlock Text="Confirmar contraseña" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,4" />
                                             <PasswordBox b:PasswordBoxHelper.BoundPassword="{Binding RecoveryConfirmPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         Tag="Ej. 123456"
                                                          Style="{StaticResource ModernPasswordBoxStyle}" />
                                         </StackPanel>
                                     </Grid>

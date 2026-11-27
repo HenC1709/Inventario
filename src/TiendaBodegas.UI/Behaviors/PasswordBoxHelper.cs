@@ -4,7 +4,7 @@ using System.Windows.Controls;
 namespace TiendaBodegas.UI.Behaviors;
 
 /// <summary>
-/// Attached property enabling two-way MVVM binding of <see cref="PasswordBox.Password"/>.
+/// Attached properties enabling two-way MVVM binding and placeholder visibility on <see cref="PasswordBox"/>.
 /// </summary>
 public static class PasswordBoxHelper
 {
@@ -15,6 +15,12 @@ public static class PasswordBoxHelper
         DependencyProperty.RegisterAttached("IsAttached", typeof(bool), typeof(PasswordBoxHelper), new PropertyMetadata(false));
 
     /// <summary>
+    /// Identifies the read-only-style attached property indicating whether the <see cref="PasswordBox"/> is currently empty.
+    /// </summary>
+    public static readonly DependencyProperty IsEmptyProperty =
+        DependencyProperty.RegisterAttached("IsEmpty", typeof(bool), typeof(PasswordBoxHelper), new PropertyMetadata(true));
+
+    /// <summary>
     /// Identifies the <c>BoundPassword</c> attached property.
     /// </summary>
     public static readonly DependencyProperty BoundPasswordProperty =
@@ -23,6 +29,12 @@ public static class PasswordBoxHelper
             typeof(string),
             typeof(PasswordBoxHelper),
             new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, OnBoundPasswordChanged));
+
+    /// <summary>Gets whether the password box is empty.</summary>
+    public static bool GetIsEmpty(DependencyObject obj) => (bool)obj.GetValue(IsEmptyProperty);
+
+    /// <summary>Sets whether the password box is empty.</summary>
+    public static void SetIsEmpty(DependencyObject obj, bool value) => obj.SetValue(IsEmptyProperty, value);
 
     /// <summary>Gets the bound password text.</summary>
     public static string GetBoundPassword(DependencyObject obj) => (string)(obj.GetValue(BoundPasswordProperty) ?? string.Empty);
@@ -48,11 +60,14 @@ public static class PasswordBoxHelper
             box.Password = targetPassword;
             box.PasswordChanged += OnPasswordChanged;
         }
+
+        SetIsEmpty(box, string.IsNullOrEmpty(box.Password));
     }
 
     private static void OnPasswordChanged(object sender, RoutedEventArgs e)
     {
         var box = (PasswordBox)sender;
+        SetIsEmpty(box, string.IsNullOrEmpty(box.Password));
         box.SetValue(IsUpdatingProperty, true);
         SetBoundPassword(box, box.Password);
         box.SetValue(IsUpdatingProperty, false);

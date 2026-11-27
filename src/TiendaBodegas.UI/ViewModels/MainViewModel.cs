@@ -1,12 +1,17 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.Interfaces;
 using TiendaBodegas.Application.Services;
+using TiendaBodegas.Domain.Entities;
+using TiendaBodegas.UI.Services;
 
 namespace TiendaBodegas.UI.ViewModels;
 
 /// <summary>
-/// Root navigation ViewModel coordinating section switching, active indicators, and sidebar badge count.
+/// Root navigation ViewModel coordinating section switching, location context, quick theme toggles,
+/// sidebar badge counts, and non-intrusive toast notifications.
 /// </summary>
 public partial class MainViewModel : ObservableObject
 {
@@ -17,6 +22,9 @@ public partial class MainViewModel : ObservableObject
     private readonly ReportsViewModel _reportsViewModel;
     private readonly SettingsViewModel _settingsViewModel;
     private readonly IAuthService? _authService;
+    private readonly ISettingsService? _settingsService;
+    private readonly IToastService? _toastService;
+    private readonly ObservableCollection<ToastItem> _fallbackToasts = new();
 
     [ObservableProperty]
     private object _currentViewModel;
@@ -37,6 +45,12 @@ public partial class MainViewModel : ObservableObject
     private string _currentUserRole = "Usuario";
 
     [ObservableProperty]
+    private string _currentBusinessName = "Almacén Central";
+
+    [ObservableProperty]
+    private string _currentCurrencyCode = "USD";
+
+    [ObservableProperty]
     private bool _canAccessSuppliers = true;
 
     [ObservableProperty]
@@ -44,6 +58,28 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _canAccessSettings = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ThemeToggleText))]
+    private bool _isDarkTheme;
+
+    /// <summary>Gets the caption for the quick light/dark theme toggle button.</summary>
+    public string ThemeToggleText => IsDarkTheme ? "Modo claro" : "Modo oscuro";
+
+    /// <summary>Gets a concise description of the currently active workspace section.</summary>
+    public string CurrentSectionDescription => ActiveSection switch
+    {
+        NavigationSection.Dashboard => "Resumen general y alertas de reposición",
+        NavigationSection.Inventory => "Catálogo de productos y existencias",
+        NavigationSection.Suppliers => "Directorio comercial de proveedores",
+        NavigationSection.Sales => "Historial de entradas, salidas y tickets",
+        NavigationSection.Reports => "Exportación de reportes y auditoría",
+        NavigationSection.Settings => "Preferencias, respaldos y empleados",
+        _ => string.Empty
+    };
+
+    /// <summary>Gets the active floating toast notifications displayed in the bottom-right corner.</summary>
+    public ObservableCollection<ToastItem> Toasts => _toastService?.Toasts ?? _fallbackToasts;
 
     /// <summary>
     /// Raised when the user requests to sign out; the host closes the shell and shows the sign-in window.
@@ -79,9 +115,13 @@ public partial class MainViewModel : ObservableObject
         ReportsViewModel reportsViewModel,
         SettingsViewModel settingsViewModel,
         IDatabaseBackupService? backupService = null,
-        IAuthService? authService = null)
+        IAuthService? authService = null,
+        ISettingsService? settingsService = null,
+        IToastService? toastService = null)
     {
         _authService = authService;
+        _settingsService = settingsService;
+        _toastService = toastService;
         _dashboardViewModel = dashboardViewModel;
         _inventoryViewModel = inventoryViewModel;
         _suppliersViewModel = suppliersViewModel;
@@ -97,6 +137,14 @@ public partial class MainViewModel : ObservableObject
 
         if (backupService != null)
             backupService.DatabaseRestored += OnDatabaseRestored;
+
+        if (_settingsService != null)
+        {
+            SyncFromSettings(_settingsService.GetSettings());
+            _settingsService.SettingsChanged += SyncFromSettings;
+        }
+
+        ObserveStatusNotifications();
     }
 
     /// <summary>
@@ -114,6 +162,10 @@ public partial class MainViewModel : ObservableObject
             CanAccessSettings = RolePermissions.CanAccess(user.Role, AccessArea.Settings);
         }
 
+        if (_settingsService != null)
+            SyncFromSettings(_settingsService.GetSettings());
+
+        _toastService?.Clear();
         ShowInventory();
     }
 
@@ -123,6 +175,34 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     public void Logout() => LogoutRequested?.Invoke();
 
+    /// <summary>
+    /// Dismisses a floating toast notification immediately.
+    /// </summary>
+    [RelayCommand]
+    public void DismissToast(ToastItem? toast) => _toastService?.Dismiss(toast);
+
+    /// <summary>
+    /// Toggles immediately between light and dark themes and persists the preference.
+    /// </summary>
+    [RelayCommand]
+    public void ToggleTheme()
+    {
+        if (_settingsService == null)
+            return;
+
+        var current = _settingsService.GetSettings();
+        var nextMode = ThemeService.ResolveIsDark(current.ThemeMode) ? ThemeModes.Light : ThemeModes.Dark;
+        _settingsService.UpdateSettings(current.BusinessName, current.CurrencyCode, current.DefaultLowStockThreshold, nextMode);
+        _toastService?.Show(IsDarkTheme ? "Modo oscuro activado." : "Modo claro activado.", ToastKind.Info, "Apariencia");
+    }
+
+    private void SyncFromSettings(AppSettings settings)
+    {
+        IsDarkTheme = ThemeService.ResolveIsDark(settings.ThemeMode);
+        CurrentBusinessName = string.IsNullOrWhiteSpace(settings.BusinessName) ? "Almacén Central" : settings.BusinessName;
+        CurrentCurrencyCode = string.IsNullOrWhiteSpace(settings.CurrencyCode) ? "USD" : settings.CurrencyCode;
+    }
+
     partial void OnActiveSectionChanged(NavigationSection value)
     {
         OnPropertyChanged(nameof(IsDashboardActive));
@@ -131,6 +211,7 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsSalesActive));
         OnPropertyChanged(nameof(IsReportsActive));
         OnPropertyChanged(nameof(IsSettingsActive));
+        OnPropertyChanged(nameof(CurrentSectionDescription));
     }
 
     /// <summary>
@@ -231,6 +312,9 @@ public partial class MainViewModel : ObservableObject
 
     private void OnDatabaseRestored()
     {
+        if (_settingsService != null)
+            SyncFromSettings(_settingsService.GetSettings());
+
         _settingsViewModel.LoadData();
         _inventoryViewModel.LoadData();
         _suppliersViewModel.LoadData();
@@ -238,5 +322,39 @@ public partial class MainViewModel : ObservableObject
         _dashboardViewModel.LoadData();
         _reportsViewModel.LoadData();
         InventoryCount = _inventoryViewModel.TotalProductsCount;
+    }
+
+    private void ObserveStatusNotifications()
+    {
+        if (_toastService == null)
+            return;
+
+        SubscribeStatus(_inventoryViewModel, () => _inventoryViewModel.StatusMessage, () => _inventoryViewModel.IsErrorMessage, "Inventario");
+        SubscribeStatus(_suppliersViewModel, () => _suppliersViewModel.StatusMessage, () => _suppliersViewModel.IsErrorMessage, "Proveedores");
+        SubscribeStatus(_movementsViewModel, () => _movementsViewModel.StatusMessage, () => _movementsViewModel.IsErrorMessage, "Ventas");
+        SubscribeStatus(_reportsViewModel, () => _reportsViewModel.StatusMessage, () => _reportsViewModel.IsErrorMessage, "Reportes");
+        SubscribeStatus(_settingsViewModel, () => _settingsViewModel.StatusMessage, () => _settingsViewModel.IsErrorMessage, "Ajustes");
+
+        if (_settingsViewModel.Users != null)
+        {
+            var users = _settingsViewModel.Users;
+            SubscribeStatus(users, () => users.StatusMessage, () => users.IsErrorMessage, "Empleados");
+        }
+    }
+
+    private void SubscribeStatus(INotifyPropertyChanged source, Func<string> getMessage, Func<bool> getIsError, string sectionTitle)
+    {
+        source.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != "StatusMessage")
+                return;
+
+            var message = getMessage();
+            if (string.IsNullOrWhiteSpace(message))
+                return;
+
+            var kind = getIsError() ? ToastKind.Error : ToastKind.Success;
+            _toastService?.Show(message, kind, sectionTitle);
+        };
     }
 }

@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Domain.Entities;
 using TiendaBodegas.UI.Services;
 
 namespace TiendaBodegas.UI.ViewModels;
@@ -155,7 +156,24 @@ public partial class SettingsViewModel : ValidatableViewModel
         _backupService = backupService;
         _dialogService = dialogService;
         _logger = logger;
+        _settingsService.SettingsChanged += OnExternalSettingsChanged;
         LoadData();
+    }
+
+    private void OnExternalSettingsChanged(AppSettings updated)
+    {
+        if (IsBusy)
+            return;
+
+        _isLoading = true;
+        try
+        {
+            SelectedThemeMode = updated.ThemeMode;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
     }
 
     /// <summary>
