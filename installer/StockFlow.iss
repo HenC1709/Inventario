@@ -18,6 +18,7 @@ AllowNoIcons=yes
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\artifacts\release
 OutputBaseFilename=StockFlow-Setup-{#MyAppVersion}-win-x64
+LicenseFile=..\LICENSE
 SetupIconFile=..\assets\Inventory.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2

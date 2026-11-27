@@ -14,6 +14,11 @@ namespace TiendaBodegas.UI.ViewModels;
 public sealed record CurrencyOption(string Code, string Label);
 
 /// <summary>
+/// Display option pairing a theme identifier with its Spanish label.
+/// </summary>
+public sealed record ThemeOption(string Code, string Label);
+
+/// <summary>
 /// ViewModel managing persisted application preferences with <see cref="System.ComponentModel.INotifyDataErrorInfo"/> validation
 /// and daily exchange-rate currency conversion.
 /// </summary>
@@ -35,6 +40,9 @@ public partial class SettingsViewModel : ValidatableViewModel
 
     [ObservableProperty]
     private string _selectedCurrencyCode = "USD";
+
+    [ObservableProperty]
+    private string _selectedThemeMode = "Light";
 
     [ObservableProperty]
     private string _lowStockThresholdText = "10";
@@ -69,6 +77,26 @@ public partial class SettingsViewModel : ValidatableViewModel
         new CurrencyOption("COP", "COP ($)"),
         new CurrencyOption("EUR", "EUR (€)")
     };
+
+    /// <summary>
+    /// Gets the selectable visual themes.
+    /// </summary>
+    public IReadOnlyList<ThemeOption> ThemeOptions { get; } = new[]
+    {
+        new ThemeOption("Light", "Claro"),
+        new ThemeOption("Dark", "Oscuro"),
+        new ThemeOption("System", "Seguir al sistema")
+    };
+
+    /// <summary>
+    /// Gets the administrator-only user management ViewModel, or null when unavailable.
+    /// </summary>
+    public UserManagementViewModel? Users { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the user management card is available.
+    /// </summary>
+    public bool HasUserManagement => Users != null;
 
     /// <summary>
     /// Gets the page title displayed in the settings header.
@@ -108,7 +136,7 @@ public partial class SettingsViewModel : ValidatableViewModel
     /// <summary>
     /// Gets the application version and persistence summary caption.
     /// </summary>
-    public string AppVersionText => "StockFlow v1.0.0 — Persistencia SQLite local";
+    public string AppVersionText => "StockFlow v1.0.0 — Persistencia SQLite local · Licencia MIT";
 
     /// <summary>
     /// Initializes a new instance of <see cref="SettingsViewModel"/> and loads current settings.
@@ -118,8 +146,10 @@ public partial class SettingsViewModel : ValidatableViewModel
         IExchangeRateService? exchangeRateService = null,
         IDatabaseBackupService? backupService = null,
         IDialogService? dialogService = null,
-        IAppLogger? logger = null)
+        IAppLogger? logger = null,
+        UserManagementViewModel? userManagement = null)
     {
+        Users = userManagement;
         _settingsService = settingsService;
         _exchangeRateService = exchangeRateService;
         _backupService = backupService;
@@ -148,6 +178,7 @@ public partial class SettingsViewModel : ValidatableViewModel
             BusinessName = settings.BusinessName;
             SelectedCurrencyCode = normalizedCurrency;
             LowStockThresholdText = settings.DefaultLowStockThreshold.ToString(CultureInfo.InvariantCulture);
+            SelectedThemeMode = settings.ThemeMode;
 
             BusinessNameError = string.Empty;
             SetPropertyError(nameof(BusinessName), null);
@@ -155,6 +186,7 @@ public partial class SettingsViewModel : ValidatableViewModel
             SetPropertyError(nameof(LowStockThresholdText), null);
             ExchangeRatePreviewText = string.Empty;
             ClearStatus();
+            Users?.LoadData();
         }
         finally
         {
@@ -208,7 +240,7 @@ public partial class SettingsViewModel : ValidatableViewModel
         IsBusy = true;
         try
         {
-            var result = await _settingsService.UpdateSettingsAsync(BusinessName, SelectedCurrencyCode, threshold);
+            var result = await _settingsService.UpdateSettingsAsync(BusinessName, SelectedCurrencyCode, threshold, SelectedThemeMode);
             _savedCurrencyCode = result.Settings.CurrencyCode;
             ExchangeRatePreviewText = string.Empty;
 

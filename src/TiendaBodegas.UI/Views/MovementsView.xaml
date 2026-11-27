@@ -49,8 +49,8 @@
 
         <!-- Filtros -->
         <Border Grid.Row="1"
-                Background="{StaticResource SurfaceWhiteBrush}"
-                BorderBrush="{StaticResource Pearl300Brush}"
+                Background="{DynamicResource SurfaceWhiteBrush}"
+                BorderBrush="{DynamicResource Pearl300Brush}"
                 BorderThickness="1"
                 CornerRadius="12"
                 Padding="12,10"
@@ -59,7 +59,7 @@
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,14,2">
                     <TextBlock Text="Desde:"
                                VerticalAlignment="Center"
-                               Foreground="{StaticResource TextSecondaryBrush}"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
                                FontSize="13"
                                Margin="0,0,6,0" />
                     <DatePicker SelectedDate="{Binding FromDate, Mode=TwoWay}"
@@ -70,7 +70,7 @@
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,14,2">
                     <TextBlock Text="Hasta:"
                                VerticalAlignment="Center"
-                               Foreground="{StaticResource TextSecondaryBrush}"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
                                FontSize="13"
                                Margin="0,0,6,0" />
                     <DatePicker SelectedDate="{Binding ToDate, Mode=TwoWay}"
@@ -81,7 +81,7 @@
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,14,2">
                     <TextBlock Text="Tipo:"
                                VerticalAlignment="Center"
-                               Foreground="{StaticResource TextSecondaryBrush}"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
                                FontSize="13"
                                Margin="0,0,6,0" />
                     <ComboBox Width="140"
@@ -111,7 +111,7 @@
                     <ItemsControl ItemsSource="{Binding Movements}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border BorderBrush="{StaticResource Pearl200Brush}"
+                                <Border BorderBrush="{DynamicResource Pearl200Brush}"
                                         BorderThickness="0,0,0,1"
                                         Padding="24,16">
                                     <Grid>
@@ -125,11 +125,11 @@
                                             <TextBlock Text="{Binding Converter={StaticResource MovementTitleConverter}}"
                                                        FontSize="15"
                                                        FontWeight="SemiBold"
-                                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
                                                        TextTrimming="CharacterEllipsis" />
                                             <TextBlock Text="{Binding Converter={StaticResource MovementSubtitleConverter}}"
                                                        FontSize="12"
-                                                       Foreground="{StaticResource TextMutedBrush}"
+                                                       Foreground="{DynamicResource TextMutedBrush}"
                                                        Margin="0,3,0,0"
                                                        TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
@@ -147,10 +147,10 @@
                                             </TextBlock.Text>
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
-                                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding MovementType}" Value="{x:Static enums:MovementType.Entry}">
-                                                            <Setter Property="Foreground" Value="{StaticResource Cool600Brush}" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource Cool600Brush}" />
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
@@ -174,7 +174,7 @@
                 </ScrollViewer>
 
                 <TextBlock Text="No hay movimientos registrados con los filtros seleccionados."
-                           Foreground="{StaticResource TextSubtleBrush}"
+                           Foreground="{DynamicResource TextSubtleBrush}"
                            FontSize="13"
                            HorizontalAlignment="Center"
                            VerticalAlignment="Center"

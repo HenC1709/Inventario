@@ -11,6 +11,7 @@ using TiendaBodegas.Infrastructure.Persistence.Sqlite.Repositories;
 using TiendaBodegas.Infrastructure.Services;
 using TiendaBodegas.UI.Services;
 using TiendaBodegas.UI.ViewModels;
+using TiendaBodegas.UI.Views;
 
 namespace TiendaBodegas.UI;
 
@@ -40,6 +41,15 @@ public static class DependencyInjection
         services.AddSingleton<IInventoryService, InventoryManager>();
         services.AddSingleton<ICatalogService, CatalogManager>();
         services.AddSingleton<ISettingsService, SettingsManager>();
+        services.AddSingleton<IUserRepository, SqliteUserRepository>();
+        services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
+        services.AddSingleton(sp => new AuthManager(
+            sp.GetRequiredService<IUserRepository>(),
+            sp.GetRequiredService<IPasswordHasher>(),
+            sp.GetRequiredService<SqliteDataContext>().DataDirectory));
+        services.AddSingleton<IAuthService>(sp => sp.GetRequiredService<AuthManager>());
+        services.AddSingleton<IUserService>(sp => sp.GetRequiredService<AuthManager>());
+        services.AddSingleton<ThemeService>();
         services.AddSingleton<IInventoryExportService, InventoryCsvExporter>();
         services.AddSingleton<IExcelExportService, ClosedXmlExcelExportService>();
         services.AddSingleton<IPdfExportService, QuestPdfExportService>();
@@ -51,9 +61,12 @@ public static class DependencyInjection
         services.AddSingleton<SuppliersViewModel>();
         services.AddSingleton<MovementsViewModel>();
         services.AddSingleton<ReportsViewModel>();
+        services.AddSingleton<UserManagementViewModel>();
         services.AddSingleton<SettingsViewModel>();
+        services.AddTransient<LoginViewModel>();
         services.AddSingleton<MainViewModel>();
-        services.AddSingleton<MainWindow>();
+        services.AddTransient<MainWindow>();
+        services.AddTransient<LoginWindow>();
 
         return services;
     }

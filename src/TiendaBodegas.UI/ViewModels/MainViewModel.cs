@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Application.Services;
 
 namespace TiendaBodegas.UI.ViewModels;
 
@@ -15,6 +16,7 @@ public partial class MainViewModel : ObservableObject
     private readonly MovementsViewModel _movementsViewModel;
     private readonly ReportsViewModel _reportsViewModel;
     private readonly SettingsViewModel _settingsViewModel;
+    private readonly IAuthService? _authService;
 
     [ObservableProperty]
     private object _currentViewModel;
@@ -27,6 +29,26 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private int _inventoryCount;
+
+    [ObservableProperty]
+    private string _currentUserName = "Admin";
+
+    [ObservableProperty]
+    private string _currentUserRole = "Usuario";
+
+    [ObservableProperty]
+    private bool _canAccessSuppliers = true;
+
+    [ObservableProperty]
+    private bool _canAccessReports = true;
+
+    [ObservableProperty]
+    private bool _canAccessSettings = true;
+
+    /// <summary>
+    /// Raised when the user requests to sign out; the host closes the shell and shows the sign-in window.
+    /// </summary>
+    public event Action? LogoutRequested;
 
     /// <summary>Gets whether the Dashboard section is currently active.</summary>
     public bool IsDashboardActive => ActiveSection == NavigationSection.Dashboard;
@@ -56,8 +78,10 @@ public partial class MainViewModel : ObservableObject
         MovementsViewModel movementsViewModel,
         ReportsViewModel reportsViewModel,
         SettingsViewModel settingsViewModel,
-        IDatabaseBackupService? backupService = null)
+        IDatabaseBackupService? backupService = null,
+        IAuthService? authService = null)
     {
+        _authService = authService;
         _dashboardViewModel = dashboardViewModel;
         _inventoryViewModel = inventoryViewModel;
         _suppliersViewModel = suppliersViewModel;
@@ -74,6 +98,30 @@ public partial class MainViewModel : ObservableObject
         if (backupService != null)
             backupService.DatabaseRestored += OnDatabaseRestored;
     }
+
+    /// <summary>
+    /// Applies the signed-in user's identity and role permissions to the sidebar and opens the Inventory section.
+    /// </summary>
+    public void StartSession()
+    {
+        var user = _authService?.CurrentUser;
+        if (user != null)
+        {
+            CurrentUserName = user.DisplayName;
+            CurrentUserRole = RolePermissions.GetLabel(user.Role);
+            CanAccessSuppliers = RolePermissions.CanAccess(user.Role, AccessArea.Suppliers);
+            CanAccessReports = RolePermissions.CanAccess(user.Role, AccessArea.Reports);
+            CanAccessSettings = RolePermissions.CanAccess(user.Role, AccessArea.Settings);
+        }
+
+        ShowInventory();
+    }
+
+    /// <summary>
+    /// Requests sign-out of the current session.
+    /// </summary>
+    [RelayCommand]
+    public void Logout() => LogoutRequested?.Invoke();
 
     partial void OnActiveSectionChanged(NavigationSection value)
     {
@@ -130,6 +178,9 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     public void ShowSuppliers()
     {
+        if (!CanAccessSuppliers)
+            return;
+
         _suppliersViewModel.LoadData();
         ActiveSection = NavigationSection.Suppliers;
         CurrentViewModel = _suppliersViewModel;
@@ -154,6 +205,9 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     public void ShowReports()
     {
+        if (!CanAccessReports)
+            return;
+
         _reportsViewModel.LoadData();
         ActiveSection = NavigationSection.Reports;
         CurrentViewModel = _reportsViewModel;
@@ -166,6 +220,9 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     public void ShowSettings()
     {
+        if (!CanAccessSettings)
+            return;
+
         _settingsViewModel.LoadData();
         ActiveSection = NavigationSection.Settings;
         CurrentViewModel = _settingsViewModel;

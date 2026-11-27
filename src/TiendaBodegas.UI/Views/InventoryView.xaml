@@ -14,7 +14,7 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="Foreground" Value="{StaticResource Stone600Brush}" />
+            <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
             <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
             <Setter Property="FontSize" Value="11" />
             <Setter Property="FontWeight" Value="Bold" />
@@ -32,14 +32,14 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource Cool700Brush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Cool700Brush}" />
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <Style x:Key="InventoryColumnHeaderStyle" TargetType="DataGridColumnHeader">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{StaticResource Stone600Brush}" />
+            <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
             <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
             <Setter Property="FontSize" Value="11" />
             <Setter Property="FontWeight" Value="Bold" />
@@ -56,12 +56,12 @@
                     <Style TargetType="Border" BasedOn="{StaticResource BadgeSuccessBorderStyle}">
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding StockStatusLabel}" Value="Bajo Stock">
-                                <Setter Property="Background" Value="{StaticResource WarningBgBrush}" />
-                                <Setter Property="BorderBrush" Value="{StaticResource WarningBorderBrush}" />
+                                <Setter Property="Background" Value="{DynamicResource WarningBgBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding StockStatusLabel}" Value="Sin Stock">
-                                <Setter Property="Background" Value="{StaticResource DangerBgBrush}" />
-                                <Setter Property="BorderBrush" Value="{StaticResource DangerBorderBrush}" />
+                                <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
@@ -71,10 +71,10 @@
                         <Style TargetType="TextBlock" BasedOn="{StaticResource BadgeSuccessTextStyle}">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding StockStatusLabel}" Value="Bajo Stock">
-                                    <Setter Property="Foreground" Value="{StaticResource WarningTextBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding StockStatusLabel}" Value="Sin Stock">
-                                    <Setter Property="Foreground" Value="{StaticResource DangerTextBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -145,8 +145,8 @@
             </StackPanel>
 
             <Border Grid.Column="1"
-                    Background="{StaticResource SurfaceWhiteBrush}"
-                    BorderBrush="{StaticResource Pearl300Brush}"
+                    Background="{DynamicResource SurfaceWhiteBrush}"
+                    BorderBrush="{DynamicResource Pearl300Brush}"
                     BorderThickness="1"
                     CornerRadius="10"
                     Padding="12,7"
@@ -154,13 +154,13 @@
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Ellipse Width="8"
                              Height="8"
-                             Fill="{StaticResource SuccessDotBrush}"
+                             Fill="{DynamicResource SuccessDotBrush}"
                              Margin="0,0,7,0"
                              VerticalAlignment="Center" />
                     <TextBlock Text="Sincronizado localmente"
                                FontSize="12"
                                FontWeight="Medium"
-                               Foreground="{StaticResource TextMutedBrush}"
+                               Foreground="{DynamicResource TextMutedBrush}"
                                VerticalAlignment="Center" />
                 </StackPanel>
             </Border>
@@ -176,23 +176,23 @@
                         <TextBlock Text="Total Productos"
                                    FontSize="13"
                                    FontWeight="Medium"
-                                   Foreground="{StaticResource Stone600Brush}" />
+                                   Foreground="{DynamicResource Stone600Brush}" />
                         <Grid Margin="0,10,0,0">
                             <TextBlock Text="{Binding TotalProductsCount}"
                                        FontSize="28"
                                        FontWeight="Bold"
-                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
                                        VerticalAlignment="Bottom" />
                             <Border HorizontalAlignment="Right"
                                     VerticalAlignment="Bottom"
-                                    Background="{StaticResource Warm50Brush}"
+                                    Background="{DynamicResource Warm50Brush}"
                                     CornerRadius="6"
                                     Padding="8,3"
                                     Margin="0,0,0,3">
                                 <TextBlock Text="Ver todos"
                                            FontSize="11"
                                            FontWeight="SemiBold"
-                                           Foreground="{StaticResource Warm600Brush}" />
+                                           Foreground="{DynamicResource Warm600Brush}" />
                             </Border>
                         </Grid>
                     </StackPanel>
@@ -207,17 +207,17 @@
                         <TextBlock Text="Bajo Stock / Agotados"
                                    FontSize="13"
                                    FontWeight="Medium"
-                                   Foreground="{StaticResource TextSecondaryBrush}" />
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                             <TextBlock Text="{Binding LowAndOutOfStockCount}"
                                        FontSize="28"
                                        FontWeight="Bold"
-                                       Foreground="{StaticResource Warm600Brush}"
+                                       Foreground="{DynamicResource Warm600Brush}"
                                        VerticalAlignment="Bottom" />
                             <TextBlock Text="{Binding LowStockAlertBadgeText}"
                                        FontSize="13"
                                        FontWeight="SemiBold"
-                                       Foreground="{StaticResource Warm600Brush}"
+                                       Foreground="{DynamicResource Warm600Brush}"
                                        VerticalAlignment="Bottom"
                                        Margin="10,0,0,4" />
                         </StackPanel>
@@ -230,18 +230,18 @@
                     <TextBlock Text="Categorías Activas"
                                FontSize="13"
                                FontWeight="Medium"
-                               Foreground="{StaticResource Stone600Brush}" />
+                               Foreground="{DynamicResource Stone600Brush}" />
                     <Grid Margin="0,10,0,0">
                         <TextBlock Text="{Binding ActiveCategoriesCount}"
                                    FontSize="28"
                                    FontWeight="Bold"
-                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
                                    VerticalAlignment="Bottom" />
                         <TextBlock Text="Registradas"
                                    HorizontalAlignment="Right"
                                    VerticalAlignment="Bottom"
                                    FontSize="12"
-                                   Foreground="{StaticResource TextSubtleBrush}"
+                                   Foreground="{DynamicResource TextSubtleBrush}"
                                    Margin="0,0,0,4" />
                     </Grid>
                 </StackPanel>
@@ -252,7 +252,7 @@
                     <TextBlock Text="Valor Estimado"
                                FontSize="13"
                                FontWeight="Medium"
-                               Foreground="{StaticResource Stone600Brush}" />
+                               Foreground="{DynamicResource Stone600Brush}" />
                     <Viewbox StretchDirection="DownOnly"
                              HorizontalAlignment="Left"
                              Margin="0,10,0,0">
@@ -260,12 +260,12 @@
                             <TextBlock Text="{Binding FormattedEstimatedValue}"
                                        FontSize="26"
                                        FontWeight="Bold"
-                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
                                        VerticalAlignment="Bottom" />
                             <TextBlock Text="{Binding CurrencyCode}"
                                        FontSize="12"
                                        FontWeight="SemiBold"
-                                       Foreground="{StaticResource TextMutedBrush}"
+                                       Foreground="{DynamicResource TextMutedBrush}"
                                        VerticalAlignment="Bottom"
                                        Margin="6,0,0,4" />
                         </StackPanel>
@@ -288,7 +288,7 @@
                              Tag="Buscar por nombre, SKU o categoría..."
                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
                     <Path Data="M 11,6 A 5,5 0 1 1 1,6 A 5,5 0 1 1 11,6 Z M 9.8,9.8 L 14,14"
-                          Stroke="{StaticResource TextSubtleBrush}"
+                          Stroke="{DynamicResource TextSubtleBrush}"
                           StrokeThickness="1.7"
                           StrokeStartLineCap="Round"
                           StrokeEndLineCap="Round"
@@ -337,7 +337,7 @@
                         Margin="0,0,8,0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Path Data="M 2,11 L 2,13.5 L 14,13.5 L 14,11 M 8,2 L 8,10.5 M 4.8,7.3 L 8,10.5 L 11.2,7.3"
-                              Stroke="{StaticResource Cool700Brush}"
+                              Stroke="{DynamicResource Cool700Brush}"
                               StrokeThickness="1.6"
                               StrokeStartLineCap="Round"
                               StrokeEndLineCap="Round"
@@ -372,8 +372,8 @@
 
                 <!-- Fondo redondeado para cabecera de tabla -->
                 <Border Grid.Row="0"
-                        Background="{StaticResource Pearl100Brush}"
-                        BorderBrush="{StaticResource Pearl300Brush}"
+                        Background="{DynamicResource Pearl100Brush}"
+                        BorderBrush="{DynamicResource Pearl300Brush}"
                         BorderThickness="0,0,0,1"
                         CornerRadius="15,15,0,0"
                         Height="42"
@@ -388,7 +388,7 @@
                           Background="Transparent"
                           BorderThickness="0"
                           GridLinesVisibility="Horizontal"
-                          HorizontalGridLinesBrush="{StaticResource Pearl200Brush}"
+                          HorizontalGridLinesBrush="{DynamicResource Pearl200Brush}"
                           HeadersVisibility="Column"
                           RowHeight="48"
                           SelectionMode="Single"
@@ -408,7 +408,7 @@
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="SKU" />
                                         <TextBlock Text="{Binding DataContext.SkuSortIndicator, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                   Foreground="{StaticResource TextSubtleBrush}"
+                                                   Foreground="{DynamicResource TextSubtleBrush}"
                                                    Margin="5,0,0,0" />
                                     </StackPanel>
                                 </Button>
@@ -417,7 +417,7 @@
                                 <Style TargetType="TextBlock">
                                     <Setter Property="FontFamily" Value="{StaticResource MonoFontFamily}" />
                                     <Setter Property="FontSize" Value="12" />
-                                    <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
                                     <Setter Property="VerticalAlignment" Value="Center" />
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
@@ -432,7 +432,7 @@
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="PRODUCTO" />
                                         <TextBlock Text="{Binding DataContext.NameSortIndicator, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                   Foreground="{StaticResource TextSubtleBrush}"
+                                                   Foreground="{DynamicResource TextSubtleBrush}"
                                                    Margin="5,0,0,0" />
                                     </StackPanel>
                                 </Button>
@@ -440,7 +440,7 @@
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="FontWeight" Value="SemiBold" />
-                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
                                     <Setter Property="VerticalAlignment" Value="Center" />
                                 </Style>
@@ -456,14 +456,14 @@
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="CATEGORÍA" />
                                         <TextBlock Text="{Binding DataContext.CategorySortIndicator, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                   Foreground="{StaticResource TextSubtleBrush}"
+                                                   Foreground="{DynamicResource TextSubtleBrush}"
                                                    Margin="5,0,0,0" />
                                     </StackPanel>
                                 </Button>
                             </DataGridTextColumn.Header>
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
-                                    <Setter Property="Foreground" Value="{StaticResource Stone600Brush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
                                     <Setter Property="VerticalAlignment" Value="Center" />
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
@@ -479,7 +479,7 @@
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                         <TextBlock Text="{Binding DataContext.PurchasePriceHeader, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                                         <TextBlock Text="{Binding DataContext.PurchasePriceSortIndicator, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                   Foreground="{StaticResource TextSubtleBrush}"
+                                                   Foreground="{DynamicResource TextSubtleBrush}"
                                                    Margin="4,0,0,0" />
                                     </StackPanel>
                                 </Button>
@@ -487,7 +487,7 @@
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock HorizontalAlignment="Right"
-                                               Foreground="{StaticResource Stone600Brush}"
+                                               Foreground="{DynamicResource Stone600Brush}"
                                                FontWeight="Medium"
                                                VerticalAlignment="Center">
                                         <TextBlock.Text>
@@ -511,7 +511,7 @@
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                         <TextBlock Text="{Binding DataContext.SalePriceHeader, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                                         <TextBlock Text="{Binding DataContext.SalePriceSortIndicator, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                   Foreground="{StaticResource TextSubtleBrush}"
+                                                   Foreground="{DynamicResource TextSubtleBrush}"
                                                    Margin="4,0,0,0" />
                                     </StackPanel>
                                 </Button>
@@ -519,7 +519,7 @@
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock HorizontalAlignment="Right"
-                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
                                                FontWeight="SemiBold"
                                                VerticalAlignment="Center">
                                         <TextBlock.Text>
@@ -543,7 +543,7 @@
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                         <TextBlock Text="STOCK" />
                                         <TextBlock Text="{Binding DataContext.StockSortIndicator, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                   Foreground="{StaticResource TextSubtleBrush}"
+                                                   Foreground="{DynamicResource TextSubtleBrush}"
                                                    Margin="4,0,0,0" />
                                     </StackPanel>
                                 </Button>
@@ -552,11 +552,11 @@
                                 <Style TargetType="TextBlock">
                                     <Setter Property="HorizontalAlignment" Value="Center" />
                                     <Setter Property="FontWeight" Value="Bold" />
-                                    <Setter Property="Foreground" Value="{StaticResource Stone800Brush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Stone800Brush}" />
                                     <Setter Property="VerticalAlignment" Value="Center" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsLowStock}" Value="True">
-                                            <Setter Property="Foreground" Value="{StaticResource Warm600Brush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource Warm600Brush}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -582,7 +582,7 @@
                 <!-- Estado vacío -->
                 <TextBlock Grid.Row="0"
                            Text="No se encontraron productos con los filtros seleccionados."
-                           Foreground="{StaticResource TextSubtleBrush}"
+                           Foreground="{DynamicResource TextSubtleBrush}"
                            FontSize="13"
                            HorizontalAlignment="Center"
                            VerticalAlignment="Center"
@@ -591,15 +591,15 @@
 
                 <!-- Pie de Tabla con Contador y Paginación -->
                 <Border Grid.Row="1"
-                        Background="{StaticResource Pearl50Brush}"
-                        BorderBrush="{StaticResource Pearl200Brush}"
+                        Background="{DynamicResource Pearl50Brush}"
+                        BorderBrush="{DynamicResource Pearl200Brush}"
                         BorderThickness="0,1,0,0"
                         CornerRadius="0,0,15,15"
                         Padding="18,12">
                     <Grid>
                         <TextBlock Text="{Binding PaginationInfoText}"
                                    FontSize="12"
-                                   Foreground="{StaticResource TextMutedBrush}"
+                                   Foreground="{DynamicResource TextMutedBrush}"
                                    VerticalAlignment="Center"
                                    HorizontalAlignment="Left" />
 
@@ -627,9 +627,9 @@
                                                 <Style TargetType="Button" BasedOn="{StaticResource PaginationButtonStyle}">
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                                                            <Setter Property="Background" Value="{StaticResource Cool600Brush}" />
-                                                            <Setter Property="BorderBrush" Value="{StaticResource Cool600Brush}" />
-                                                            <Setter Property="Foreground" Value="{StaticResource SurfaceWhiteBrush}" />
+                                                            <Setter Property="Background" Value="{DynamicResource Cool600Brush}" />
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource Cool600Brush}" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
                                                             <Setter Property="FontWeight" Value="Bold" />
                                                         </DataTrigger>
                                                     </Style.Triggers>

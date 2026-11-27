@@ -21,7 +21,7 @@
                         <TextBlock Text="{Binding Title}"
                                    FontSize="18"
                                    FontWeight="Bold"
-                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
                                    VerticalAlignment="Center" />
 
                         <Button Command="{Binding CancelCommand}"
@@ -123,13 +123,13 @@
 
                     <Border Style="{StaticResource FormErrorBannerStyle}">
                         <TextBlock Text="{Binding FormError}"
-                                   Foreground="{StaticResource DangerTextBrush}"
+                                   Foreground="{DynamicResource DangerTextBrush}"
                                    FontSize="12"
                                    TextWrapping="Wrap" />
                     </Border>
 
                     <Border Height="1"
-                            Background="{StaticResource Pearl200Brush}"
+                            Background="{DynamicResource Pearl200Brush}"
                             Margin="0,18,0,16" />
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

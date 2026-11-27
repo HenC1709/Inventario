@@ -36,4 +36,9 @@ public interface IDialogService
     /// Opens an open-file dialog and returns the selected existing file path, or null if cancelled.
     /// </summary>
     string? ShowOpenFileDialog(string filter) => null;
+
+    /// <summary>
+    /// Opens a local file using the default OS viewer when it exists on disk.
+    /// </summary>
+    void OpenLocalFile(string filePath) { }
 }

@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:b="clr-namespace:TiendaBodegas.UI.Behaviors"
              mc:Ignorable="d"
              d:DesignHeight="580" d:DesignWidth="880">
     <UserControl.Resources>
@@ -32,10 +33,10 @@
                     <TextBlock Text="Nombre del Negocio / Almacén"
                                FontSize="13"
                                FontWeight="SemiBold"
-                               Foreground="{StaticResource TextSecondaryBrush}"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
                                Margin="0,0,0,6" />
                     <TextBox Text="{Binding BusinessName, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                             Background="{StaticResource Pearl50Brush}"
+                             Background="{DynamicResource Pearl50Brush}"
                              Tag="Ej. Almacén Central"
                              Style="{StaticResource ModernTextBoxStyle}" />
                     <TextBlock Text="{Binding BusinessNameError}" Style="{StaticResource FieldErrorTextStyle}" />
@@ -51,14 +52,14 @@
                             <TextBlock Text="Moneda Principal"
                                        FontSize="13"
                                        FontWeight="SemiBold"
-                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
                                        Margin="0,0,0,6" />
                             <ComboBox ItemsSource="{Binding CurrencyOptions}"
                                       SelectedValue="{Binding SelectedCurrencyCode, Mode=TwoWay}"
                                       SelectedValuePath="Code"
                                       DisplayMemberPath="Label"
                                       IsEnabled="{Binding IsNotBusy}"
-                                      Background="{StaticResource Pearl50Brush}"
+                                      Background="{DynamicResource Pearl50Brush}"
                                       Style="{StaticResource ModernComboBoxStyle}" />
                         </StackPanel>
 
@@ -66,20 +67,33 @@
                             <TextBlock Text="Umbral de Bajo Stock"
                                        FontSize="13"
                                        FontWeight="SemiBold"
-                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
                                        Margin="0,0,0,6" />
                             <TextBox Text="{Binding LowStockThresholdText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
                                      IsEnabled="{Binding IsNotBusy}"
-                                     Background="{StaticResource Pearl50Brush}"
+                                     Background="{DynamicResource Pearl50Brush}"
                                      Tag="10"
                                      Style="{StaticResource ModernTextBoxStyle}" />
                             <TextBlock Text="{Binding LowStockThresholdError}" Style="{StaticResource FieldErrorTextStyle}" />
                         </StackPanel>
                     </Grid>
 
+                    <TextBlock Text="Apariencia"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,18,0,6" />
+                    <ComboBox ItemsSource="{Binding ThemeOptions}"
+                              SelectedValue="{Binding SelectedThemeMode, Mode=TwoWay}"
+                              SelectedValuePath="Code"
+                              DisplayMemberPath="Label"
+                              IsEnabled="{Binding IsNotBusy}"
+                              Background="{DynamicResource Pearl50Brush}"
+                              Style="{StaticResource ModernComboBoxStyle}" />
+
                     <!-- Aviso de tasa de cambio del día -->
-                    <Border Background="{StaticResource Cool50Brush}"
-                            BorderBrush="{StaticResource Cool200Brush}"
+                    <Border Background="{DynamicResource Cool50Brush}"
+                            BorderBrush="{DynamicResource Cool200Brush}"
                             BorderThickness="1"
                             CornerRadius="8"
                             Padding="12,9"
@@ -88,7 +102,7 @@
                         <TextBlock Text="{Binding ExchangeRatePreviewText}"
                                    FontSize="12"
                                    FontWeight="Medium"
-                                   Foreground="{StaticResource Cool700Brush}"
+                                   Foreground="{DynamicResource Cool700Brush}"
                                    TextWrapping="Wrap" />
                     </Border>
 
@@ -112,12 +126,12 @@
                                Style="{StaticResource SectionHeadingTextStyle}" />
                     <TextBlock Text="Tus datos y registros de diagnóstico se guardan de forma segura en tu carpeta local de usuario."
                                FontSize="13"
-                               Foreground="{StaticResource TextMutedBrush}"
+                               Foreground="{DynamicResource TextMutedBrush}"
                                TextWrapping="Wrap"
                                Margin="0,4,0,14" />
 
-                    <Border Background="{StaticResource Pearl50Brush}"
-                            BorderBrush="{StaticResource Pearl200Brush}"
+                    <Border Background="{DynamicResource Pearl50Brush}"
+                            BorderBrush="{DynamicResource Pearl200Brush}"
                             BorderThickness="1"
                             CornerRadius="10"
                             Padding="12,10">
@@ -125,11 +139,11 @@
                             <TextBlock Text="Ruta activa:"
                                        FontSize="11"
                                        FontWeight="SemiBold"
-                                       Foreground="{StaticResource TextMutedBrush}" />
+                                       Foreground="{DynamicResource TextMutedBrush}" />
                             <TextBlock Text="{Binding DataDirectoryPath}"
                                        FontFamily="{StaticResource MonoFontFamily}"
                                        FontSize="12"
-                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
                                        TextWrapping="Wrap"
                                        Margin="0,3,0,0" />
                         </StackPanel>
@@ -149,10 +163,132 @@
 
                     <TextBlock Text="{Binding AppVersionText}"
                                FontSize="11"
-                               Foreground="{StaticResource TextSubtleBrush}"
+                               Foreground="{DynamicResource TextSubtleBrush}"
                                Margin="0,14,0,0" />
                 </StackPanel>
             </Border>
+
+            <!-- Tarjeta de Gestión de Usuarios (solo administrador) -->
+            <StackPanel Visibility="{Binding HasUserManagement, Converter={StaticResource BoolToVisibility}}">
+                <Border DataContext="{Binding Users}"
+                        Style="{StaticResource CardBorderStyle}"
+                        MaxWidth="660"
+                        HorizontalAlignment="Left"
+                        Padding="24"
+                        Margin="0,16,0,24">
+                    <StackPanel Width="612">
+                        <TextBlock Text="Gestión de Empleados" Style="{StaticResource SectionHeadingTextStyle}" />
+                        <TextBlock Text="La cuenta del empleador posee control administrativo total. Registre aquí las cuentas de sus empleados (acceso a Dashboard, Inventario y Ventas)."
+                                   FontSize="13"
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,14" />
+
+                        <Border Style="{StaticResource StatusBannerBorderStyle}">
+                            <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource StatusBannerTextStyle}" />
+                        </Border>
+
+                        <ItemsControl ItemsSource="{Binding Users}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{DynamicResource Pearl200Brush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}">
+                                                    <Run Text="{Binding DisplayName, Mode=OneWay}" />
+                                                    <Run Text="{Binding Username, Mode=OneWay, StringFormat=' ({0})'}" Foreground="{DynamicResource TextMutedBrush}" FontWeight="Normal" />
+                                                </TextBlock>
+                                                <TextBlock FontSize="11" Foreground="{DynamicResource TextMutedBrush}">
+                                                    <Run Text="{Binding RoleLabel, Mode=OneWay}" />
+                                                    <Run Text=" · " />
+                                                    <Run Text="{Binding StatusLabel, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="Restablecer clave"
+                                                        Command="{Binding DataContext.ResetPasswordCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        Style="{StaticResource NeutralButtonStyle}"
+                                                        Margin="0,0,8,0" />
+                                                <Button Content="{Binding ToggleLabel}"
+                                                        Command="{Binding DataContext.ToggleActiveCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        IsEnabled="{Binding CanToggle}"
+                                                        Style="{StaticResource SecondaryCoolButtonStyle}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="Nueva contraseña (para «Restablecer clave»)"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Margin="0,14,0,6" />
+                        <PasswordBox b:PasswordBoxHelper.BoundPassword="{Binding ResetPasswordText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     Style="{StaticResource ModernPasswordBoxStyle}" />
+
+                        <Border Height="1" Background="{DynamicResource Pearl200Brush}" Margin="0,18,0,16" />
+
+                        <TextBlock Text="Registrar empleado" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0"
+                                     Text="{Binding NewUsername, UpdateSourceTrigger=PropertyChanged}"
+                                     Tag="Usuario (login)"
+                                     Style="{StaticResource ModernTextBoxStyle}" />
+                            <TextBox Grid.Column="2"
+                                     Text="{Binding NewDisplayName, UpdateSourceTrigger=PropertyChanged}"
+                                     Tag="Nombre a mostrar"
+                                     Style="{StaticResource ModernTextBoxStyle}" />
+                        </Grid>
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Contraseña inicial (mín. 6 caracteres)"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Margin="0,0,0,4" />
+                                <PasswordBox b:PasswordBoxHelper.BoundPassword="{Binding NewPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                             Style="{StaticResource ModernPasswordBoxStyle}" />
+                            </StackPanel>
+                            <Border Grid.Column="2"
+                                    VerticalAlignment="Bottom"
+                                    Background="{DynamicResource Cool50Brush}"
+                                    BorderBrush="{DynamicResource Cool200Brush}"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="12,9">
+                                <TextBlock Text="{Binding AssignedRoleLabel}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Cool700Brush}"
+                                           TextWrapping="Wrap" />
+                            </Border>
+                        </Grid>
+                        <Button Content="Agregar Empleado"
+                                Command="{Binding CreateUserCommand}"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                HorizontalAlignment="Left"
+                                Margin="0,14,0,0" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

@@ -134,11 +134,13 @@ Todo el diseño se centralizará en diccionarios de recursos (`Themes/Colors.xam
 ### ESPERA — Backlog diferido
 
 - [x] **E1.** Retirado el código heredado sin uso (`Shipment`, `ShipmentStatus`, `DispatchManager`, `ShipmentPlanDto` y `PrinterService`).
-- [ ] **E2.** Soporte multi-bodega / sucursales o motor SQL cliente-servidor si se requiere en el futuro.
-- [ ] **E3.** Autenticación, usuarios y roles reales (por ahora el pie `Admin / Usuario` es informativo).
-- [ ] **E4.** Lectura y generación de códigos de barras / QR.
-- [ ] **E5.** Gráficos estadísticos avanzados en el Dashboard.
-- [ ] **E6.** Versión web.
+- [~] **E2.** *(Modo oscuro ✅ implementado: tema Claro/Oscuro/Sistema en `Ajustes`, persistido en `Settings.ThemeMode`, `ThemeService` con brushes `DynamicResource`. Pendiente: ajustes avanzados de productos.)* Modo oscuro, Ajustes avanzados de modifcacion de productos (`Reducir productos sin modificar`, `agregar sin modificar`, `imprimir ticket de envio`, `reportes de modifcacion`)
+- [ ] **E3.** *(Diferido: por ahora una sola tienda.)* Soporte multi-bodega / sucursales o motor SQL cliente-servidor si se requiere en el futuro.
+- [x] **E4.** Autenticación, usuarios y roles reales: ventana Split-Screen (`LoginWindow`) con configuración inicial del empleador único (`Administrator`) y selección de moneda principal (`COP`/`USD`/`EUR`), gestión exclusiva de empleados (`Empleado`) en `Ajustes`, recordar último usuario, recuperación local con código temporal de 5 minutos (`recovery-code.txt`), hash PBKDF2-SHA256 con sal, tabla `Users` (migración v3), sidebar filtrado por rol y Licencia `MIT` (`LICENSE`).
+- [ ] **E5.** Funciones por empleado y empleador (`admin`), el empleado llevara Guids (id) para las ventas e inventario, auditorias aparte pero inventario junto asi lleve 2-5 empleados, todo se decisidira al final si se usara un server para la auditoria o un pc o celular solamente para eso y que los demas puedean seguir monitoriendo normal.
+- [ ] **E6.** Lectura y generación de códigos de barras / QR.
+- [ ] **E7.** Gráficos estadísticos avanzados en el Dashboard.
+- [ ] **E8.** Versión movil-.NET MAUI.
 
 ---
 

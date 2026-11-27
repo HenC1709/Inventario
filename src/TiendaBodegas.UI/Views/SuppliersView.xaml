@@ -11,7 +11,7 @@
 
         <Style x:Key="SupplierColumnHeaderStyle" TargetType="DataGridColumnHeader">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{StaticResource Stone600Brush}" />
+            <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
             <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
             <Setter Property="FontSize" Value="11" />
             <Setter Property="FontWeight" Value="Bold" />
@@ -28,8 +28,8 @@
                     <Style TargetType="Border" BasedOn="{StaticResource BadgeSuccessBorderStyle}">
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding Status}" Value="{x:Static enums:SupplierStatus.UnderReview}">
-                                <Setter Property="Background" Value="{StaticResource WarningBgBrush}" />
-                                <Setter Property="BorderBrush" Value="{StaticResource WarningBorderBrush}" />
+                                <Setter Property="Background" Value="{DynamicResource WarningBgBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}" />
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
@@ -41,7 +41,7 @@
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding Status}" Value="{x:Static enums:SupplierStatus.UnderReview}">
                                     <Setter Property="Text" Value="En revisión" />
-                                    <Setter Property="Foreground" Value="{StaticResource WarningTextBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -124,7 +124,7 @@
                      Tag="Buscar por código, razón social o categoría..."
                      Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
             <Path Data="M 11,6 A 5,5 0 1 1 1,6 A 5,5 0 1 1 11,6 Z M 9.8,9.8 L 14,14"
-                  Stroke="{StaticResource TextSubtleBrush}"
+                  Stroke="{DynamicResource TextSubtleBrush}"
                   StrokeThickness="1.7"
                   StrokeStartLineCap="Round"
                   StrokeEndLineCap="Round"
@@ -148,8 +148,8 @@
                 Padding="0"
                 VerticalAlignment="Top">
             <Grid>
-                <Border Background="{StaticResource Pearl100Brush}"
-                        BorderBrush="{StaticResource Pearl300Brush}"
+                <Border Background="{DynamicResource Pearl100Brush}"
+                        BorderBrush="{DynamicResource Pearl300Brush}"
                         BorderThickness="0,0,0,1"
                         CornerRadius="15,15,0,0"
                         Height="42"
@@ -162,7 +162,7 @@
                           Background="Transparent"
                           BorderThickness="0"
                           GridLinesVisibility="Horizontal"
-                          HorizontalGridLinesBrush="{StaticResource Pearl200Brush}"
+                          HorizontalGridLinesBrush="{DynamicResource Pearl200Brush}"
                           HeadersVisibility="Column"
                           RowHeight="48"
                           SelectionMode="Single"
@@ -178,7 +178,7 @@
                                 <Style TargetType="TextBlock">
                                     <Setter Property="FontFamily" Value="{StaticResource MonoFontFamily}" />
                                     <Setter Property="FontSize" Value="12" />
-                                    <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
                                     <Setter Property="VerticalAlignment" Value="Center" />
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
@@ -188,7 +188,7 @@
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="FontWeight" Value="SemiBold" />
-                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
                                     <Setter Property="VerticalAlignment" Value="Center" />
                                 </Style>
@@ -198,7 +198,7 @@
                         <DataGridTextColumn Header="CONTACTO" Binding="{Binding Contact}" Width="230">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
-                                    <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
                                     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
                                     <Setter Property="VerticalAlignment" Value="Center" />
                                 </Style>
@@ -208,7 +208,7 @@
                         <DataGridTextColumn Header="CATEGORÍA PRINCIPAL" Binding="{Binding MainCategory}" Width="170">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
-                                    <Setter Property="Foreground" Value="{StaticResource Stone600Brush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
                                     <Setter Property="VerticalAlignment" Value="Center" />
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
@@ -229,7 +229,7 @@
                 </DataGrid>
 
                 <TextBlock Text="No se encontraron proveedores con la búsqueda actual."
-                           Foreground="{StaticResource TextSubtleBrush}"
+                           Foreground="{DynamicResource TextSubtleBrush}"
                            FontSize="13"
                            HorizontalAlignment="Center"
                            VerticalAlignment="Top"

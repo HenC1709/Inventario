@@ -28,11 +28,11 @@ public class SqlitePersistenceAndMigrationTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies that <see cref="SqliteSchemaMigrator"/> creates <c>tiendabodegas.db</c>, tracks version 1 in
+    /// Verifies that <see cref="SqliteSchemaMigrator"/> creates <c>tiendabodegas.db</c>, tracks the applied versions in
     /// <c>SchemaVersions</c>, and behaves idempotently across repeated invocations.
     /// </summary>
     [Fact]
-    public void SchemaMigrator_AppliesVersion1Idempotently()
+    public void SchemaMigrator_AppliesAllVersionsIdempotently()
     {
         using var context = new SqliteDataContext(_tempDirectory);
         context.InitializeSchema();
@@ -41,7 +41,7 @@ public class SqlitePersistenceAndMigrationTests : IDisposable
 
         Assert.True(File.Exists(context.DatabasePath));
         var versions = SqliteSchemaMigrator.GetAppliedVersions(context);
-        Assert.Equal(new[] { 1 }, versions);
+        Assert.Equal(new[] { 1, 2, 3 }, versions);
     }
 
     /// <summary>

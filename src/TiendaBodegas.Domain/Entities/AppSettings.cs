@@ -20,6 +20,13 @@ public class AppSettings
     public int DefaultLowStockThreshold { get; private set; } = 10;
 
     /// <summary>
+    /// Gets the persisted visual theme preference (<see cref="ThemeModes"/>): Light, Dark, or System.
+    /// </summary>
+    [JsonInclude]
+    [JsonPropertyName("Tema")]
+    public string ThemeMode { get; private set; } = ThemeModes.Light;
+
+    /// <summary>
     /// Gets the currency symbol corresponding to <see cref="CurrencyCode"/>.
     /// </summary>
     [JsonIgnore]
@@ -33,18 +40,49 @@ public class AppSettings
     /// <summary>
     /// Initializes a new <see cref="AppSettings"/> instance with explicit configuration values.
     /// </summary>
-    public AppSettings(string businessName, string currencyCode, int defaultLowStockThreshold)
+    public AppSettings(string businessName, string currencyCode, int defaultLowStockThreshold, string? themeMode = null)
     {
-        Update(businessName, currencyCode, defaultLowStockThreshold);
+        Update(businessName, currencyCode, defaultLowStockThreshold, themeMode);
     }
 
     /// <summary>
     /// Updates the editable preference fields while normalizing whitespace and currency casing.
     /// </summary>
-    public void Update(string businessName, string currencyCode, int defaultLowStockThreshold)
+    public void Update(string businessName, string currencyCode, int defaultLowStockThreshold, string? themeMode = null)
     {
+        if (themeMode != null)
+            ThemeMode = ThemeModes.Normalize(themeMode);
+
         BusinessName = businessName.Trim();
         CurrencyCode = currencyCode.Trim().ToUpperInvariant();
         DefaultLowStockThreshold = defaultLowStockThreshold;
     }
 }
+
+/// <summary>
+/// Supported visual theme identifiers persisted in settings.
+/// </summary>
+public static class ThemeModes
+{
+    /// <summary>Light pearl theme.</summary>
+    public const string Light = "Light";
+
+    /// <summary>Dark theme.</summary>
+    public const string Dark = "Dark";
+
+    /// <summary>Follows the Windows app-mode preference.</summary>
+    public const string System = "System";
+
+    /// <summary>Returns whether <paramref name="value"/> is a supported theme identifier.</summary>
+    public static bool IsValid(string? value) =>
+        string.Equals(value, Light, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(value, Dark, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(value, System, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Normalizes casing, falling back to <see cref="Light"/> for unknown values.</summary>
+    public static string Normalize(string? value) =>
+        string.Equals(value?.Trim(), Dark, StringComparison.OrdinalIgnoreCase) ? Dark
+        : string.Equals(value?.Trim(), System, StringComparison.OrdinalIgnoreCase) ? System
+        : Light;
+}
+

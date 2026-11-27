@@ -103,6 +103,12 @@
     <SolidColorBrush x:Key="DangerTextBrush" Color="{StaticResource DangerTextColor}" />
     <SolidColorBrush x:Key="DangerStrongBrush" Color="{StaticResource DangerStrongColor}" />
 
+    <!-- ==================== THEME-AWARE EXTRAS ==================== -->
+    <Color x:Key="OnAccentColor">#FFFFFF</Color>
+    <SolidColorBrush x:Key="OnAccentBrush" Color="{StaticResource OnAccentColor}" />
+    <Color x:Key="GlassSurfaceColor">#CCFFFFFF</Color>
+    <SolidColorBrush x:Key="GlassSurfaceBrush" Color="{StaticResource GlassSurfaceColor}" />
+
     <!-- ==================== SHADOWS & TYPOGRAPHY ==================== -->
     <DropShadowEffect x:Key="CardShadowEffect"
                       BlurRadius="12"

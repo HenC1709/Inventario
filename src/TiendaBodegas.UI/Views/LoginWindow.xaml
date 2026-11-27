@@ -1,0 +1,942 @@
+<Window x:Class="TiendaBodegas.UI.Views.LoginWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:b="clr-namespace:TiendaBodegas.UI.Behaviors"
+        Title="{Binding WindowTitle}"
+        Icon="pack://application:,,,/StockFlow;component/Assets/Inventory.ico"
+        Width="940"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        FontFamily="{StaticResource AppFontFamily}">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+        <Style x:Key="WindowChromeButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Pearl200Brush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CurrencyPillButtonStyle" TargetType="Button">
+            <Setter Property="Padding" Value="10,9" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Background" Value="{DynamicResource Pearl100Brush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="10"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Cool500Brush}" />
+                            </Trigger>
+                            <Trigger Property="Tag" Value="Selected">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Cool600Brush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Cool600Brush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="EyeToggleButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Pearl200Brush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="LinkButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="4,2" />
+            <Setter Property="Foreground" Value="{DynamicResource Cool600Brush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <TextBlock Text="{TemplateBinding Content}"
+                                   Foreground="{TemplateBinding Foreground}"
+                                   FontSize="{TemplateBinding FontSize}"
+                                   FontWeight="{TemplateBinding FontWeight}" />
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource Cool700Brush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="18">
+        <Border CornerRadius="16"
+                Background="{DynamicResource SurfaceWhiteBrush}"
+                BorderBrush="{DynamicResource Pearl300Brush}"
+                BorderThickness="1"
+                Effect="{StaticResource ModalShadowEffect}">
+            <StackPanel>
+                <!-- Barra Superior Minimalista Arrastrable -->
+                <Border Background="{DynamicResource Pearl50Brush}"
+                        BorderBrush="{DynamicResource Pearl200Brush}"
+                        BorderThickness="0,0,0,1"
+                        CornerRadius="16,16,0,0"
+                        Padding="16,8"
+                        MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                    <Grid>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Image Source="pack://application:,,,/StockFlow;component/Assets/Inventory.ico"
+                                   Width="18"
+                                   Height="18"
+                                   RenderOptions.BitmapScalingMode="HighQuality"
+                                   Margin="0,0,8,0" />
+                            <TextBlock Text="{Binding WindowTitle}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center" />
+                            <Border Background="{DynamicResource Warm100Brush}"
+                                    BorderBrush="{DynamicResource Warm200Brush}"
+                                    BorderThickness="1"
+                                    CornerRadius="999"
+                                    Padding="8,2"
+                                    Margin="10,0,0,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="Licencia MIT"
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Warm700Brush}" />
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button Click="MinimizeButton_Click"
+                                    Style="{StaticResource WindowChromeButtonStyle}"
+                                    ToolTip="Minimizar"
+                                    Margin="0,0,4,0">
+                                <Path Data="M 1,6 L 11,6"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      Width="10"
+                                      Height="10"
+                                      Stretch="Uniform" />
+                            </Button>
+                            <Button Command="{Binding CancelCommand}"
+                                    Style="{StaticResource WindowChromeButtonStyle}"
+                                    ToolTip="Salir de StockFlow">
+                                <Path Data="M 1,1 L 11,11 M 11,1 L 1,11"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      Width="10"
+                                      Height="10"
+                                      Stretch="Uniform" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Split-Screen Principal -->
+                <Grid MinHeight="560">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="370" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Panel Izquierdo: Identidad de Marca, Bienvenida Profesional y Licencia MIT -->
+                    <Border Grid.Column="0"
+                            CornerRadius="0,0,0,16"
+                            ClipToBounds="True">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0.9,1">
+                                <GradientStop Color="#163B5C" Offset="0.0" />
+                                <GradientStop Color="#1E4E79" Offset="0.58" />
+                                <GradientStop Color="#13324F" Offset="1.0" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Grid>
+                            <!-- Resplandores Decorativos Sutiles -->
+                            <Ellipse Width="220" Height="220"
+                                     HorizontalAlignment="Right"
+                                     VerticalAlignment="Top"
+                                     Margin="0,-80,-80,0"
+                                     Fill="#2AC86D44"
+                                     IsHitTestVisible="False" />
+                            <Ellipse Width="240" Height="240"
+                                     HorizontalAlignment="Left"
+                                     VerticalAlignment="Bottom"
+                                     Margin="-90,0,0,-90"
+                                     Fill="#1CDCE8F3"
+                                     IsHitTestVisible="False" />
+
+                            <DockPanel Margin="30,30,30,26">
+                                <!-- Identidad de Marca -->
+                                <StackPanel DockPanel.Dock="Top">
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,22">
+                                        <Border Width="42" Height="42"
+                                                CornerRadius="11"
+                                                Background="#1FFFFFFF"
+                                                BorderBrush="#33FFFFFF"
+                                                BorderThickness="1"
+                                                Margin="0,0,12,0">
+                                            <Image Source="pack://application:,,,/StockFlow;component/Assets/Inventory.ico"
+                                                   Width="24"
+                                                   Height="24"
+                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="StockFlow"
+                                                           FontSize="20"
+                                                           FontWeight="Bold"
+                                                           Foreground="#FFFFFF" />
+                                                <Ellipse Width="7" Height="7"
+                                                         Fill="#C86D44"
+                                                         VerticalAlignment="Center"
+                                                         Margin="7,2,0,0" />
+                                            </StackPanel>
+                                            <TextBlock Text="Gestión Comercial &amp; Almacén"
+                                                       FontSize="11.5"
+                                                       Foreground="#BDD3E8" />
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <TextBlock Text="Control inteligente de inventario, ventas y proveedores."
+                                               FontSize="22"
+                                               FontWeight="Bold"
+                                               Foreground="#FFFFFF"
+                                               TextWrapping="Wrap"
+                                               LineHeight="29" />
+                                    <TextBlock Text="Opera tu catálogo, controla alertas de reposición y emite comprobantes al instante con precisión operativa."
+                                               FontSize="13"
+                                               Foreground="#DCE8F3"
+                                               TextWrapping="Wrap"
+                                               LineHeight="19"
+                                               Margin="0,12,0,0" />
+                                </StackPanel>
+
+                                <!-- Pie de Copyright y Licencia MIT -->
+                                <Border DockPanel.Dock="Bottom"
+                                        BorderBrush="#24FFFFFF"
+                                        BorderThickness="0,1,0,0"
+                                        Padding="0,14,0,0"
+                                        Margin="0,16,0,0">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                            <Path Data="M 8,1 L 10,5.2 L 14.6,5.8 L 11.2,9 L 12,13.6 L 8,11.4 L 4,13.6 L 4.8,9 L 1.4,5.8 L 6,5.2 Z"
+                                                  Stroke="#F9D1B3"
+                                                  StrokeThickness="1.3"
+                                                  Width="13"
+                                                  Height="13"
+                                                  Stretch="Uniform"
+                                                  VerticalAlignment="Center"
+                                                  Margin="0,0,8,0" />
+                                            <TextBlock Text="{Binding CopyrightPrimaryText}"
+                                                       FontSize="11.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="#FFFFFF"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding CopyrightSecondaryText}"
+                                                   FontSize="10.5"
+                                                   Foreground="#BDD3E8"
+                                                   TextWrapping="Wrap"
+                                                   Margin="21,0,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Tarjeta Profesional de Bienvenida -->
+                                <Border VerticalAlignment="Center"
+                                        Background="#18FFFFFF"
+                                        BorderBrush="#2EFFFFFF"
+                                        BorderThickness="1"
+                                        CornerRadius="14"
+                                        Padding="16"
+                                        Margin="0,18,0,8">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                            <Border Width="24" Height="24"
+                                                    CornerRadius="7"
+                                                    Background="#47C86D44"
+                                                    Margin="0,0,8,0">
+                                                <Path Data="M 8,2 L 13,4.2 V 8.2 C 13,11.4 10.8,13.8 8,14.8 C 5.2,13.8 3,11.4 3,8.2 V 4.2 Z"
+                                                      Stroke="#F9D1B3"
+                                                      StrokeThickness="1.4"
+                                                      Width="13"
+                                                      Height="13"
+                                                      Stretch="Uniform" />
+                                            </Border>
+                                            <TextBlock Text="{Binding WelcomeTitle}"
+                                                       FontSize="11"
+                                                       FontWeight="Bold"
+                                                       Foreground="#F9D1B3"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding WelcomeMessage}"
+                                                   FontSize="12.5"
+                                                   Foreground="#F5F7FA"
+                                                   TextWrapping="Wrap"
+                                                   LineHeight="18" />
+                                    </StackPanel>
+                                </Border>
+                            </DockPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Panel Derecho: Formularios Adaptables a Tema Claro/Oscuro -->
+                    <Border Grid.Column="1"
+                            Background="{DynamicResource Pearl100Brush}"
+                            CornerRadius="0,0,16,0"
+                            Padding="34,26,34,22">
+                        <DockPanel>
+                            <!-- Pie de Acción Secundaria: Salir -->
+                            <Border DockPanel.Dock="Bottom"
+                                    BorderBrush="{DynamicResource Pearl300Brush}"
+                                    BorderThickness="0,1,0,0"
+                                    Padding="0,12,0,0"
+                                    Margin="0,16,0,0">
+                                <Button Command="{Binding CancelCommand}"
+                                        IsCancel="True"
+                                        HorizontalAlignment="Right"
+                                        Style="{StaticResource LinkButtonStyle}"
+                                        Foreground="{DynamicResource TextMutedBrush}"
+                                        Content="Salir de la aplicación" />
+                            </Border>
+
+                            <StackPanel VerticalAlignment="Center">
+                                <!-- Píldora de Contexto -->
+                                <Border HorizontalAlignment="Left"
+                                        CornerRadius="999"
+                                        BorderThickness="1"
+                                        Padding="11,4"
+                                        Margin="0,0,0,12">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{DynamicResource Cool50Brush}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource Cool200Brush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSetupMode}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource Warm100Brush}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Warm200Brush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBlock Text="{Binding BadgeText}" FontSize="11" FontWeight="SemiBold">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource Cool700Brush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSetupMode}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Warm700Brush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Border>
+
+                                <!-- Encabezado -->
+                                <TextBlock Text="{Binding Title}"
+                                           FontSize="22"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="{Binding Subtitle}"
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,4,0,14" />
+
+                                <!-- Banners de Error / Información -->
+                                <Border Background="{DynamicResource DangerBgBrush}"
+                                        BorderBrush="{DynamicResource DangerBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="10"
+                                        Padding="12,8"
+                                        Margin="0,0,0,12"
+                                        Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="{Binding ErrorMessage}"
+                                               Foreground="{DynamicResource DangerTextBrush}"
+                                               FontSize="12"
+                                               TextWrapping="Wrap" />
+                                </Border>
+
+                                <Border Background="{DynamicResource SuccessBgBrush}"
+                                        BorderBrush="{DynamicResource SuccessBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="10"
+                                        Padding="12,8"
+                                        Margin="0,0,0,12"
+                                        Visibility="{Binding HasInfo, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="{Binding InfoMessage}"
+                                               Foreground="{DynamicResource SuccessTextBrush}"
+                                               FontSize="12"
+                                               TextWrapping="Wrap" />
+                                </Border>
+
+                                <!-- ==================== FORMULARIO 1: CONFIGURACIÓN INICIAL (EMPLEADOR) ==================== -->
+                                <StackPanel Visibility="{Binding IsSetupMode, Converter={StaticResource BoolToVisibility}}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Usuario Empleador" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,4" />
+                                            <TextBox x:Name="SetupUsernameTextBox"
+                                                     Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}"
+                                                     IsEnabled="{Binding IsNotBusy}"
+                                                     Tag="Ej. admin"
+                                                     Style="{StaticResource ModernTextBoxStyle}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Nombre a mostrar" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,4" />
+                                            <TextBox Text="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}"
+                                                     IsEnabled="{Binding IsNotBusy}"
+                                                     Tag="Ej. Henry"
+                                                     Style="{StaticResource ModernTextBoxStyle}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <!-- Tarjeta Moneda Principal -->
+                                    <Border Background="{DynamicResource SurfaceWhiteBrush}"
+                                            BorderBrush="{DynamicResource Pearl300Brush}"
+                                            BorderThickness="1"
+                                            CornerRadius="12"
+                                            Padding="14,12"
+                                            Margin="0,12,0,0">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,8">
+                                                <TextBlock Text="Moneda Principal"
+                                                           FontSize="12"
+                                                           FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           VerticalAlignment="Center" />
+                                                <Border HorizontalAlignment="Right"
+                                                        Background="{DynamicResource Cool50Brush}"
+                                                        CornerRadius="999"
+                                                        Padding="8,2">
+                                                    <TextBlock Text="Sincronizable en Ajustes"
+                                                               FontSize="10.5"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource Cool700Brush}" />
+                                                </Border>
+                                            </Grid>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="8" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="8" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Button Grid.Column="0"
+                                                        Content="COP ($)"
+                                                        Command="{Binding SelectCurrencyCommand}"
+                                                        CommandParameter="COP"
+                                                        IsEnabled="{Binding IsNotBusy}">
+                                                    <Button.Style>
+                                                        <Style TargetType="Button" BasedOn="{StaticResource CurrencyPillButtonStyle}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding SelectedCurrencyCode}" Value="COP">
+                                                                    <Setter Property="Tag" Value="Selected" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Button.Style>
+                                                </Button>
+                                                <Button Grid.Column="2"
+                                                        Content="USD ($)"
+                                                        Command="{Binding SelectCurrencyCommand}"
+                                                        CommandParameter="USD"
+                                                        IsEnabled="{Binding IsNotBusy}">
+                                                    <Button.Style>
+                                                        <Style TargetType="Button" BasedOn="{StaticResource CurrencyPillButtonStyle}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding SelectedCurrencyCode}" Value="USD">
+                                                                    <Setter Property="Tag" Value="Selected" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Button.Style>
+                                                </Button>
+                                                <Button Grid.Column="4"
+                                                        Content="EUR (€)"
+                                                        Command="{Binding SelectCurrencyCommand}"
+                                                        CommandParameter="EUR"
+                                                        IsEnabled="{Binding IsNotBusy}">
+                                                    <Button.Style>
+                                                        <Style TargetType="Button" BasedOn="{StaticResource CurrencyPillButtonStyle}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding SelectedCurrencyCode}" Value="EUR">
+                                                                    <Setter Property="Tag" Value="Selected" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Button.Style>
+                                                </Button>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Contraseñas -->
+                                    <Grid Margin="0,12,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Grid.Column="0">
+                                            <Grid Margin="0,0,0,4">
+                                                <TextBlock Text="Contraseña" Style="{StaticResource FieldLabelTextStyle}" />
+                                                <TextBlock Text="{Binding PasswordLengthCaption}"
+                                                           HorizontalAlignment="Right"
+                                                           FontSize="10.5"
+                                                           FontWeight="SemiBold">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding HasMinPasswordLength}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Grid>
+                                            <Grid>
+                                                <PasswordBox b:PasswordBoxHelper.BoundPassword="{Binding Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                             Padding="10,8,34,8"
+                                                             IsEnabled="{Binding IsNotBusy}">
+                                                    <PasswordBox.Style>
+                                                        <Style TargetType="PasswordBox" BasedOn="{StaticResource ModernPasswordBoxStyle}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsPasswordVisible}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </PasswordBox.Style>
+                                                </PasswordBox>
+                                                <TextBox Text="{Binding Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         Padding="10,8,34,8"
+                                                         IsEnabled="{Binding IsNotBusy}">
+                                                    <TextBox.Style>
+                                                        <Style TargetType="TextBox" BasedOn="{StaticResource ModernTextBoxStyle}">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsPasswordVisible}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBox.Style>
+                                                </TextBox>
+                                                <Button Command="{Binding TogglePasswordVisibilityCommand}"
+                                                        Style="{StaticResource EyeToggleButtonStyle}"
+                                                        HorizontalAlignment="Right"
+                                                        VerticalAlignment="Center"
+                                                        Margin="0,0,4,0"
+                                                        ToolTip="Mostrar / ocultar contraseña">
+                                                    <Path Data="M 1,6 C 3.2,2.5 5.6,1.5 8,1.5 C 10.4,1.5 12.8,2.5 15,6 C 12.8,9.5 10.4,10.5 8,10.5 C 5.6,10.5 3.2,9.5 1,6 Z M 8,4 A 2,2 0 1 1 8,8 A 2,2 0 1 1 8,4"
+                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                          StrokeThickness="1.3"
+                                                          Width="14"
+                                                          Height="11"
+                                                          Stretch="Uniform" />
+                                                </Button>
+                                            </Grid>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="2">
+                                            <Grid Margin="0,0,0,4">
+                                                <TextBlock Text="Confirmar clave" Style="{StaticResource FieldLabelTextStyle}" />
+                                                <TextBlock Text="✓ Coincide"
+                                                           HorizontalAlignment="Right"
+                                                           FontSize="10.5"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource SuccessTextBrush}"
+                                                           Visibility="{Binding PasswordsMatch, Converter={StaticResource BoolToVisibility}}" />
+                                                <TextBlock Text="No coincide"
+                                                           HorizontalAlignment="Right"
+                                                           FontSize="10.5"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource DangerTextBrush}"
+                                                           Visibility="{Binding PasswordsMismatch, Converter={StaticResource BoolToVisibility}}" />
+                                            </Grid>
+                                            <Grid>
+                                                <PasswordBox b:PasswordBoxHelper.BoundPassword="{Binding ConfirmPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                             Padding="10,8,34,8"
+                                                             IsEnabled="{Binding IsNotBusy}">
+                                                    <PasswordBox.Style>
+                                                        <Style TargetType="PasswordBox" BasedOn="{StaticResource ModernPasswordBoxStyle}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsConfirmPasswordVisible}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </PasswordBox.Style>
+                                                </PasswordBox>
+                                                <TextBox Text="{Binding ConfirmPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         Padding="10,8,34,8"
+                                                         IsEnabled="{Binding IsNotBusy}">
+                                                    <TextBox.Style>
+                                                        <Style TargetType="TextBox" BasedOn="{StaticResource ModernTextBoxStyle}">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsConfirmPasswordVisible}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBox.Style>
+                                                </TextBox>
+                                                <Button Command="{Binding ToggleConfirmPasswordVisibilityCommand}"
+                                                        Style="{StaticResource EyeToggleButtonStyle}"
+                                                        HorizontalAlignment="Right"
+                                                        VerticalAlignment="Center"
+                                                        Margin="0,0,4,0"
+                                                        ToolTip="Mostrar / ocultar confirmación">
+                                                    <Path Data="M 1,6 C 3.2,2.5 5.6,1.5 8,1.5 C 10.4,1.5 12.8,2.5 15,6 C 12.8,9.5 10.4,10.5 8,10.5 C 5.6,10.5 3.2,9.5 1,6 Z M 8,4 A 2,2 0 1 1 8,8 A 2,2 0 1 1 8,4"
+                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                          StrokeThickness="1.3"
+                                                          Width="14"
+                                                          Height="11"
+                                                          Stretch="Uniform" />
+                                                </Button>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <!-- Barra de Fortaleza (4 Segmentos) -->
+                                    <Grid Margin="0,10,0,14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="6" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="6" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="6" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Height="4" CornerRadius="2">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{DynamicResource Pearl300Brush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding PasswordStrengthScore}" Value="1">
+                                                            <Setter Property="Background" Value="{DynamicResource DangerStrongBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding PasswordStrengthScore}" Value="2">
+                                                            <Setter Property="Background" Value="{DynamicResource Warm500Brush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding PasswordStrengthScore}" Value="3">
+                                                            <Setter Property="Background" Value="{DynamicResource Cool600Brush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding PasswordStrengthScore}" Value="4">
+                                                            <Setter Property="Background" Value="{DynamicResource SuccessDotBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                        </Border>
+                                        <Border Grid.Column="2" Height="4" CornerRadius="2">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{DynamicResource Pearl300Brush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding PasswordStrengthScore}" Value="2">
+                                                            <Setter Property="Background" Value="{DynamicResource Warm500Brush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding PasswordStrengthScore}" Value="3">
+                                                            <Setter Property="Background" Value="{DynamicResource Cool600Brush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding PasswordStrengthScore}" Value="4">
+                                                            <Setter Property="Background" Value="{DynamicResource SuccessDotBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                        </Border>
+                                        <Border Grid.Column="4" Height="4" CornerRadius="2">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{DynamicResource Pearl300Brush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding PasswordStrengthScore}" Value="3">
+                                                            <Setter Property="Background" Value="{DynamicResource Cool600Brush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding PasswordStrengthScore}" Value="4">
+                                                            <Setter Property="Background" Value="{DynamicResource SuccessDotBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                        </Border>
+                                        <Border Grid.Column="6" Height="4" CornerRadius="2">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{DynamicResource Pearl300Brush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding PasswordStrengthScore}" Value="4">
+                                                            <Setter Property="Background" Value="{DynamicResource SuccessDotBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                        </Border>
+                                    </Grid>
+
+                                    <Button Content="{Binding SubmitText}"
+                                            Command="{Binding SubmitCommand}"
+                                            IsDefault="{Binding IsSetupMode}"
+                                            IsEnabled="{Binding IsNotBusy}"
+                                            Style="{StaticResource PrimaryButtonStyle}"
+                                            Padding="18,12" />
+                                </StackPanel>
+
+                                <!-- ==================== FORMULARIO 2: INICIAR SESIÓN ==================== -->
+                                <StackPanel Visibility="{Binding IsLoginMode, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="Usuario" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,5" />
+                                    <TextBox x:Name="LoginUsernameTextBox"
+                                             Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}"
+                                             Tag="Ingresa tu usuario"
+                                             Style="{StaticResource ModernTextBoxStyle}" />
+
+                                    <TextBlock Text="Contraseña" Style="{StaticResource FieldLabelTextStyle}" Margin="0,12,0,5" />
+                                    <Grid>
+                                        <PasswordBox b:PasswordBoxHelper.BoundPassword="{Binding Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                     Padding="10,8,34,8">
+                                            <PasswordBox.Style>
+                                                <Style TargetType="PasswordBox" BasedOn="{StaticResource ModernPasswordBoxStyle}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsPasswordVisible}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </PasswordBox.Style>
+                                        </PasswordBox>
+                                        <TextBox Text="{Binding Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                 Padding="10,8,34,8">
+                                            <TextBox.Style>
+                                                <Style TargetType="TextBox" BasedOn="{StaticResource ModernTextBoxStyle}">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsPasswordVisible}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBox.Style>
+                                        </TextBox>
+                                        <Button Command="{Binding TogglePasswordVisibilityCommand}"
+                                                Style="{StaticResource EyeToggleButtonStyle}"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Center"
+                                                Margin="0,0,4,0"
+                                                ToolTip="Mostrar / ocultar contraseña">
+                                            <Path Data="M 1,6 C 3.2,2.5 5.6,1.5 8,1.5 C 10.4,1.5 12.8,2.5 15,6 C 12.8,9.5 10.4,10.5 8,10.5 C 5.6,10.5 3.2,9.5 1,6 Z M 8,4 A 2,2 0 1 1 8,8 A 2,2 0 1 1 8,4"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                  StrokeThickness="1.3"
+                                                  Width="14"
+                                                  Height="11"
+                                                  Stretch="Uniform" />
+                                        </Button>
+                                    </Grid>
+
+                                    <Grid Margin="0,12,0,14">
+                                        <CheckBox Content="Recordar último usuario en este equipo"
+                                                  IsChecked="{Binding RememberUsername, Mode=TwoWay}"
+                                                  FontSize="12"
+                                                  Foreground="{DynamicResource TextSecondaryBrush}"
+                                                  VerticalAlignment="Center" />
+                                        <Button Content="¿Olvidó su contraseña?"
+                                                Command="{Binding OpenRecoveryCommand}"
+                                                Style="{StaticResource LinkButtonStyle}"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Center" />
+                                    </Grid>
+
+                                    <Border Background="{DynamicResource Cool50Brush}"
+                                            BorderBrush="{DynamicResource Cool200Brush}"
+                                            BorderThickness="1"
+                                            CornerRadius="10"
+                                            Padding="12,10"
+                                            Margin="0,0,0,16">
+                                        <TextBlock Text="El acceso es gestionado por el empleador (administrador). Si aún no tienes cuenta como empleado o olvidaste tu clave, solicítalo directamente al administrador del sistema."
+                                                   FontSize="11.5"
+                                                   Foreground="{DynamicResource Cool700Brush}"
+                                                   TextWrapping="Wrap"
+                                                   LineHeight="16" />
+                                    </Border>
+
+                                    <Button Content="{Binding SubmitText}"
+                                            Command="{Binding SubmitCommand}"
+                                            IsDefault="{Binding IsLoginMode}"
+                                            Style="{StaticResource PrimaryButtonStyle}"
+                                            Padding="18,12" />
+                                </StackPanel>
+
+                                <!-- ==================== FORMULARIO 3: RECUPERACIÓN CON CÓDIGO TEMPORAL ==================== -->
+                                <StackPanel Visibility="{Binding IsRecoveryMode, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="Usuario del Empleador (Administrador)" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,5" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Grid.Column="0"
+                                                 Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}"
+                                                 Tag="Ej. admin"
+                                                 Style="{StaticResource ModernTextBoxStyle}" />
+                                        <Button Grid.Column="2"
+                                                Content="Generar código (5 min)"
+                                                Command="{Binding GenerateRecoveryCodeCommand}"
+                                                Style="{StaticResource SecondaryCoolButtonStyle}" />
+                                    </Grid>
+
+                                    <Border Background="{DynamicResource SurfaceWhiteBrush}"
+                                            BorderBrush="{DynamicResource Cool200Brush}"
+                                            BorderThickness="1"
+                                            CornerRadius="10"
+                                            Padding="12,10"
+                                            Margin="0,10,0,0"
+                                            Visibility="{Binding HasRecoveryFile, Converter={StaticResource BoolToVisibility}}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="10" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="Archivo local del código temporal:"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                                <TextBlock Text="{Binding RecoveryFilePath}"
+                                                           FontFamily="{StaticResource MonoFontFamily}"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <Button Grid.Column="2"
+                                                    Content="Ver código"
+                                                    Command="{Binding OpenRecoveryFileCommand}"
+                                                    Style="{StaticResource SecondaryCoolButtonStyle}"
+                                                    VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
+
+                                    <TextBlock Text="Código temporal (6 dígitos)" Style="{StaticResource FieldLabelTextStyle}" Margin="0,12,0,5" />
+                                    <TextBox Text="{Binding RecoveryCode, UpdateSourceTrigger=PropertyChanged}"
+                                             Tag="Ej. 482910"
+                                             Style="{StaticResource ModernTextBoxStyle}" />
+
+                                    <Grid Margin="0,12,0,16">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Nueva contraseña (mín. 6)" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,4" />
+                                            <PasswordBox b:PasswordBoxHelper.BoundPassword="{Binding RecoveryNewPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         Style="{StaticResource ModernPasswordBoxStyle}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Confirmar contraseña" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,4" />
+                                            <PasswordBox b:PasswordBoxHelper.BoundPassword="{Binding RecoveryConfirmPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         Style="{StaticResource ModernPasswordBoxStyle}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid>
+                                        <Button Content="← Volver a Iniciar sesión"
+                                                Command="{Binding CloseRecoveryCommand}"
+                                                Style="{StaticResource LinkButtonStyle}"
+                                                HorizontalAlignment="Left"
+                                                VerticalAlignment="Center" />
+                                        <Button Content="Restablecer contraseña"
+                                                Command="{Binding ConfirmRecoveryCommand}"
+                                                IsDefault="{Binding IsRecoveryMode}"
+                                                Style="{StaticResource PrimaryButtonStyle}"
+                                                HorizontalAlignment="Right" />
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

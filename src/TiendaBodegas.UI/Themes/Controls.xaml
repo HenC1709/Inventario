@@ -10,32 +10,32 @@
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="24" />
         <Setter Property="FontWeight" Value="Bold" />
-        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
 
     <Style x:Key="PageSubtitleTextStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="13" />
-        <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
     </Style>
 
     <Style x:Key="SectionHeadingTextStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="15" />
         <Setter Property="FontWeight" Value="Bold" />
-        <Setter Property="Foreground" Value="{StaticResource Stone800Brush}" />
+        <Setter Property="Foreground" Value="{DynamicResource Stone800Brush}" />
     </Style>
 
     <Style x:Key="FieldLabelTextStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="11" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{StaticResource Stone600Brush}" />
+        <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
     </Style>
 
     <Style x:Key="FieldErrorTextStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
-        <Setter Property="Foreground" Value="{StaticResource DangerStrongBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource DangerStrongBrush}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Margin" Value="0,4,0,0" />
         <Setter Property="TextWrapping" Value="Wrap" />
@@ -48,16 +48,16 @@
 
     <!-- ==================== CARDS & PANELS ==================== -->
     <Style x:Key="CardBorderStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource SurfaceWhiteBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource Pearl300Brush}" />
+        <Setter Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="16" />
         <Setter Property="Effect" Value="{StaticResource CardShadowEffect}" />
     </Style>
 
     <Style x:Key="KpiCardStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource SurfaceWhiteBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource Pearl300Brush}" />
+        <Setter Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="16" />
         <Setter Property="Padding" Value="20,18" />
@@ -65,13 +65,13 @@
     </Style>
 
     <Style x:Key="KpiPrimaryFocusCardStyle" TargetType="Border" BasedOn="{StaticResource KpiCardStyle}">
-        <Setter Property="BorderBrush" Value="{StaticResource Warm500Brush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Warm500Brush}" />
         <Setter Property="BorderThickness" Value="1.5" />
     </Style>
 
     <Style x:Key="KpiAlertCardStyle" TargetType="Border" BasedOn="{StaticResource KpiCardStyle}">
-        <Setter Property="Background" Value="{StaticResource Warm100Brush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource Warm200Brush}" />
+        <Setter Property="Background" Value="{DynamicResource Warm100Brush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Warm200Brush}" />
     </Style>
 
     <Style x:Key="KpiCardButtonStyle" TargetType="Button">
@@ -100,8 +100,8 @@
     </Style>
 
     <Style x:Key="WarmPanelBorderStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource Warm50Brush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource Warm200Brush}" />
+        <Setter Property="Background" Value="{DynamicResource Warm50Brush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Warm200Brush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="16" />
         <Setter Property="Effect" Value="{StaticResource CardShadowEffect}" />
@@ -109,8 +109,8 @@
 
     <!-- ==================== BUTTONS ==================== -->
     <Style x:Key="PrimaryButtonStyle" TargetType="Button">
-        <Setter Property="Background" Value="{StaticResource Cool600Brush}" />
-        <Setter Property="Foreground" Value="{StaticResource SurfaceWhiteBrush}" />
+        <Setter Property="Background" Value="{DynamicResource Cool600Brush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="13" />
@@ -130,10 +130,10 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="BtnBorder" Property="Background" Value="{StaticResource Cool700Brush}" />
+                            <Setter TargetName="BtnBorder" Property="Background" Value="{DynamicResource Cool700Brush}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="BtnBorder" Property="Background" Value="{StaticResource Cool800Brush}" />
+                            <Setter TargetName="BtnBorder" Property="Background" Value="{DynamicResource Cool800Brush}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.5" />
@@ -145,10 +145,10 @@
     </Style>
 
     <Style x:Key="SecondaryCoolButtonStyle" TargetType="Button">
-        <Setter Property="Background" Value="{StaticResource Cool50Brush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource Cool200Brush}" />
+        <Setter Property="Background" Value="{DynamicResource Cool50Brush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Cool200Brush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Foreground" Value="{StaticResource Cool700Brush}" />
+        <Setter Property="Foreground" Value="{DynamicResource Cool700Brush}" />
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="SemiBold" />
@@ -169,7 +169,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="BtnBorder" Property="Background" Value="{StaticResource Cool100Brush}" />
+                            <Setter TargetName="BtnBorder" Property="Background" Value="{DynamicResource Cool100Brush}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.5" />
@@ -181,9 +181,9 @@
     </Style>
 
     <Style x:Key="NeutralButtonStyle" TargetType="Button">
-        <Setter Property="Background" Value="{StaticResource Pearl200Brush}" />
+        <Setter Property="Background" Value="{DynamicResource Pearl200Brush}" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="SemiBold" />
@@ -202,7 +202,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="BtnBorder" Property="Background" Value="{StaticResource Pearl300Brush}" />
+                            <Setter TargetName="BtnBorder" Property="Background" Value="{DynamicResource Pearl300Brush}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.5" />
@@ -214,10 +214,10 @@
     </Style>
 
     <Style x:Key="DangerSoftButtonStyle" TargetType="Button">
-        <Setter Property="Background" Value="{StaticResource DangerBgBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource DangerBorderBrush}" />
+        <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Foreground" Value="{StaticResource DangerTextBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="SemiBold" />
@@ -250,9 +250,9 @@
     </Style>
 
     <Style x:Key="ConfirmDeleteButtonStyle" TargetType="Button">
-        <Setter Property="Background" Value="{StaticResource Cool700Brush}" />
+        <Setter Property="Background" Value="{DynamicResource Cool700Brush}" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Foreground" Value="{StaticResource SurfaceWhiteBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="SemiBold" />
@@ -271,7 +271,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="BtnBorder" Property="Background" Value="{StaticResource Cool800Brush}" />
+                            <Setter TargetName="BtnBorder" Property="Background" Value="{DynamicResource Cool800Brush}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.5" />
@@ -285,8 +285,8 @@
     <Style x:Key="TableIconButtonStyle" TargetType="Button">
         <Setter Property="Width" Value="32" />
         <Setter Property="Height" Value="32" />
-        <Setter Property="Background" Value="{StaticResource Cool100Brush}" />
-        <Setter Property="Foreground" Value="{StaticResource Cool700Brush}" />
+        <Setter Property="Background" Value="{DynamicResource Cool100Brush}" />
+        <Setter Property="Foreground" Value="{DynamicResource Cool700Brush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="0" />
         <Setter Property="Cursor" Value="Hand" />
@@ -303,7 +303,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="IconBorder" Property="Background" Value="{StaticResource Cool200Brush}" />
+                            <Setter TargetName="IconBorder" Property="Background" Value="{DynamicResource Cool200Brush}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.45" />
@@ -327,8 +327,8 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="IconBorder" Property="Background" Value="{StaticResource DangerBgBrush}" />
-                            <Setter Property="Foreground" Value="{StaticResource DangerTextBrush}" />
+                            <Setter TargetName="IconBorder" Property="Background" Value="{DynamicResource DangerBgBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.45" />
@@ -343,10 +343,10 @@
         <Setter Property="MinWidth" Value="32" />
         <Setter Property="Height" Value="32" />
         <Setter Property="Padding" Value="10,0" />
-        <Setter Property="Background" Value="{StaticResource SurfaceWhiteBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource Pearl300Brush}" />
+        <Setter Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Foreground" Value="{StaticResource Stone600Brush}" />
+        <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
@@ -366,8 +366,8 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="PageBorder" Property="Background" Value="{StaticResource Cool50Brush}" />
-                            <Setter Property="Foreground" Value="{StaticResource Cool700Brush}" />
+                            <Setter TargetName="PageBorder" Property="Background" Value="{DynamicResource Cool50Brush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Cool700Brush}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.4" />
@@ -379,9 +379,9 @@
     </Style>
 
     <Style x:Key="PaginationActiveButtonStyle" TargetType="Button" BasedOn="{StaticResource PaginationButtonStyle}">
-        <Setter Property="Background" Value="{StaticResource Cool600Brush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource Cool600Brush}" />
-        <Setter Property="Foreground" Value="{StaticResource SurfaceWhiteBrush}" />
+        <Setter Property="Background" Value="{DynamicResource Cool600Brush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Cool600Brush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
         <Setter Property="FontWeight" Value="Bold" />
         <Setter Property="Template">
             <Setter.Value>
@@ -397,8 +397,8 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="PageBorder" Property="Background" Value="{StaticResource Cool700Brush}" />
-                            <Setter Property="Foreground" Value="{StaticResource SurfaceWhiteBrush}" />
+                            <Setter TargetName="PageBorder" Property="Background" Value="{DynamicResource Cool700Brush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -408,7 +408,7 @@
 
     <Style x:Key="SidebarNavButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{StaticResource Stone600Brush}" />
+        <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="13" />
@@ -438,12 +438,12 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="NavBorder" Property="Background" Value="{StaticResource Pearl200Brush}" />
+                            <Setter TargetName="NavBorder" Property="Background" Value="{DynamicResource Pearl200Brush}" />
                         </Trigger>
                         <Trigger Property="Tag" Value="Active">
-                            <Setter TargetName="NavBorder" Property="Background" Value="{StaticResource Warm100Brush}" />
-                            <Setter TargetName="ActiveIndicator" Property="Background" Value="{StaticResource Warm500Brush}" />
-                            <Setter Property="Foreground" Value="{StaticResource Warm600Brush}" />
+                            <Setter TargetName="NavBorder" Property="Background" Value="{DynamicResource Warm100Brush}" />
+                            <Setter TargetName="ActiveIndicator" Property="Background" Value="{DynamicResource Warm500Brush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Warm600Brush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -453,9 +453,9 @@
 
     <!-- ==================== INPUTS ==================== -->
     <Style x:Key="ModernTextBoxStyle" TargetType="TextBox">
-        <Setter Property="Background" Value="{StaticResource SurfaceWhiteBrush}" />
-        <Setter Property="Foreground" Value="{StaticResource Stone800Brush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource Pearl300Brush}" />
+        <Setter Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource Stone800Brush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="13" />
@@ -476,7 +476,7 @@
                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                             <TextBlock x:Name="Placeholder"
                                        Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
-                                       Foreground="{StaticResource TextSubtleBrush}"
+                                       Foreground="{DynamicResource TextSubtleBrush}"
                                        FontSize="{TemplateBinding FontSize}"
                                        VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                        IsHitTestVisible="False"
@@ -491,10 +491,43 @@
                             <Setter TargetName="Placeholder" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Cool500Brush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Cool500Brush}" />
                         </Trigger>
                         <Trigger Property="Validation.HasError" Value="True">
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource DangerStrongBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource DangerStrongBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="ModernPasswordBoxStyle" TargetType="PasswordBox">
+        <Setter Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource Stone800Brush}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource Stone800Brush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Padding" Value="10,8" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="PasswordBox">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="10"
+                            Padding="{TemplateBinding Padding}"
+                            SnapsToDevicePixels="True">
+                        <ScrollViewer x:Name="PART_ContentHost"
+                                      VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Cool500Brush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -506,7 +539,7 @@
         <Setter Property="Padding" Value="10,7" />
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="13" />
-        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Template">
             <Setter.Value>
@@ -520,12 +553,12 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsHighlighted" Value="True">
-                            <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource Cool50Brush}" />
-                            <Setter Property="Foreground" Value="{StaticResource Cool700Brush}" />
+                            <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource Cool50Brush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Cool700Brush}" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="ItemBorder" Property="Background" Value="{StaticResource Cool100Brush}" />
-                            <Setter Property="Foreground" Value="{StaticResource Cool800Brush}" />
+                            <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource Cool100Brush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Cool800Brush}" />
                             <Setter Property="FontWeight" Value="SemiBold" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -535,9 +568,9 @@
     </Style>
 
     <Style x:Key="ModernComboBoxStyle" TargetType="ComboBox">
-        <Setter Property="Background" Value="{StaticResource SurfaceWhiteBrush}" />
-        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource Pearl300Brush}" />
+        <Setter Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="13" />
@@ -585,7 +618,7 @@
                                 <Path Grid.Column="1"
                                       IsHitTestVisible="False"
                                       Data="M 0 0 L 4.5 4.5 L 9 0"
-                                      Stroke="{StaticResource TextMutedBrush}"
+                                      Stroke="{DynamicResource TextMutedBrush}"
                                       StrokeThickness="1.6"
                                       StrokeStartLineCap="Round"
                                       StrokeEndLineCap="Round"
@@ -604,8 +637,8 @@
                             <Border Margin="0,4,0,0"
                                     MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
                                     MaxHeight="{TemplateBinding MaxDropDownHeight}"
-                                    Background="{StaticResource SurfaceWhiteBrush}"
-                                    BorderBrush="{StaticResource Pearl300Brush}"
+                                    Background="{DynamicResource SurfaceWhiteBrush}"
+                                    BorderBrush="{DynamicResource Pearl300Brush}"
                                     BorderThickness="1"
                                     CornerRadius="10"
                                     Padding="2">
@@ -617,16 +650,16 @@
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Cool500Brush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Cool500Brush}" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Cool500Brush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Cool500Brush}" />
                         </Trigger>
                         <Trigger Property="IsDropDownOpen" Value="True">
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Cool500Brush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Cool500Brush}" />
                         </Trigger>
                         <Trigger Property="Validation.HasError" Value="True">
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource DangerStrongBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource DangerStrongBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -635,12 +668,12 @@
     </Style>
 
     <Style x:Key="ModernDatePickerStyle" TargetType="DatePicker">
-        <Setter Property="Background" Value="{StaticResource SurfaceWhiteBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource Pearl300Brush}" />
+        <Setter Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="13" />
-        <Setter Property="Foreground" Value="{StaticResource Stone800Brush}" />
+        <Setter Property="Foreground" Value="{DynamicResource Stone800Brush}" />
         <Setter Property="Padding" Value="4,3" />
     </Style>
 
@@ -653,47 +686,47 @@
     </Style>
 
     <Style x:Key="BadgeSuccessBorderStyle" TargetType="Border" BasedOn="{StaticResource StatusBadgeBorderStyle}">
-        <Setter Property="Background" Value="{StaticResource SuccessBgBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource SuccessBorderBrush}" />
+        <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SuccessBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
     </Style>
 
     <Style x:Key="BadgeSuccessTextStyle" TargetType="TextBlock">
-        <Setter Property="Foreground" Value="{StaticResource SuccessTextBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="11" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
     <Style x:Key="BadgeWarningBorderStyle" TargetType="Border" BasedOn="{StaticResource StatusBadgeBorderStyle}">
-        <Setter Property="Background" Value="{StaticResource WarningBgBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource WarningBorderBrush}" />
+        <Setter Property="Background" Value="{DynamicResource WarningBgBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
     </Style>
 
     <Style x:Key="BadgeWarningTextStyle" TargetType="TextBlock">
-        <Setter Property="Foreground" Value="{StaticResource WarningTextBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="11" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
     <Style x:Key="BadgeDangerBorderStyle" TargetType="Border" BasedOn="{StaticResource StatusBadgeBorderStyle}">
-        <Setter Property="Background" Value="{StaticResource DangerBgBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource DangerBorderBrush}" />
+        <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
     </Style>
 
     <Style x:Key="BadgeDangerTextStyle" TargetType="TextBlock">
-        <Setter Property="Foreground" Value="{StaticResource DangerTextBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="11" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
     <Style x:Key="StatusBannerBorderStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource SuccessBgBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource SuccessBorderBrush}" />
+        <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SuccessBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="10" />
         <Setter Property="Padding" Value="12,8" />
@@ -703,50 +736,50 @@
                 <Setter Property="Visibility" Value="Collapsed" />
             </DataTrigger>
             <DataTrigger Binding="{Binding IsErrorMessage}" Value="True">
-                <Setter Property="Background" Value="{StaticResource DangerBgBrush}" />
-                <Setter Property="BorderBrush" Value="{StaticResource DangerBorderBrush}" />
+                <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
             </DataTrigger>
         </Style.Triggers>
     </Style>
 
     <Style x:Key="StatusBannerTextStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
-        <Setter Property="Foreground" Value="{StaticResource SuccessTextBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="TextWrapping" Value="Wrap" />
         <Style.Triggers>
             <DataTrigger Binding="{Binding IsErrorMessage}" Value="True">
-                <Setter Property="Foreground" Value="{StaticResource DangerTextBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
             </DataTrigger>
         </Style.Triggers>
     </Style>
 
     <!-- ==================== DATAGRID ==================== -->
     <Style x:Key="ModernDataGridColumnHeaderStyle" TargetType="DataGridColumnHeader">
-        <Setter Property="Background" Value="{StaticResource Pearl100Brush}" />
-        <Setter Property="Foreground" Value="{StaticResource Stone600Brush}" />
+        <Setter Property="Background" Value="{DynamicResource Pearl100Brush}" />
+        <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="11" />
         <Setter Property="FontWeight" Value="Bold" />
         <Setter Property="Padding" Value="12,10" />
-        <Setter Property="BorderBrush" Value="{StaticResource Pearl300Brush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
         <Setter Property="BorderThickness" Value="0,0,0,1" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
     </Style>
 
     <Style x:Key="ModernDataGridRowStyle" TargetType="DataGridRow">
-        <Setter Property="Background" Value="{StaticResource SurfaceWhiteBrush}" />
-        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+        <Setter Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="BorderThickness" Value="0" />
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="{StaticResource Pearl100Brush}" />
+                <Setter Property="Background" Value="{DynamicResource Pearl100Brush}" />
             </Trigger>
             <Trigger Property="IsSelected" Value="True">
-                <Setter Property="Background" Value="{StaticResource Cool50Brush}" />
-                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                <Setter Property="Background" Value="{DynamicResource Cool50Brush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
             </Trigger>
         </Style.Triggers>
     </Style>
@@ -769,17 +802,17 @@
         <Style.Triggers>
             <Trigger Property="IsSelected" Value="True">
                 <Setter Property="Background" Value="Transparent" />
-                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
             </Trigger>
         </Style.Triggers>
     </Style>
 
     <Style x:Key="ModernDataGridStyle" TargetType="DataGrid">
-        <Setter Property="Background" Value="{StaticResource SurfaceWhiteBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource Pearl300Brush}" />
+        <Setter Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="GridLinesVisibility" Value="Horizontal" />
-        <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource Pearl200Brush}" />
+        <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource Pearl200Brush}" />
         <Setter Property="HeadersVisibility" Value="Column" />
         <Setter Property="RowHeight" Value="44" />
         <Setter Property="SelectionMode" Value="Single" />
@@ -796,7 +829,7 @@
         <Setter Property="Width" Value="30" />
         <Setter Property="Height" Value="30" />
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{StaticResource TextSubtleBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSubtleBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -811,8 +844,8 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="CloseBd" Property="Background" Value="{StaticResource Pearl200Brush}" />
-                            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                            <Setter TargetName="CloseBd" Property="Background" Value="{DynamicResource Pearl200Brush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -821,8 +854,8 @@
     </Style>
 
     <Style x:Key="FormErrorBannerStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource DangerBgBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource DangerBorderBrush}" />
+        <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="10" />
         <Setter Property="Padding" Value="10,8" />
@@ -836,15 +869,15 @@
 
     <!-- ==================== MODALS ==================== -->
     <Style x:Key="ModalSurfaceBorderStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource Pearl50Brush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource Pearl300Brush}" />
+        <Setter Property="Background" Value="{DynamicResource Pearl50Brush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="16" />
     </Style>
 
     <Style x:Key="ModalHeaderBorderStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource SurfaceWhiteBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource Pearl200Brush}" />
+        <Setter Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pearl200Brush}" />
         <Setter Property="BorderThickness" Value="0,0,0,1" />
         <Setter Property="CornerRadius" Value="16,16,0,0" />
         <Setter Property="Padding" Value="24,16" />
@@ -855,8 +888,8 @@
         <Setter Property="Height" Value="10" />
         <Setter Property="Minimum" Value="0" />
         <Setter Property="Maximum" Value="100" />
-        <Setter Property="Background" Value="{StaticResource Pearl200Brush}" />
-        <Setter Property="Foreground" Value="{StaticResource Warm500Brush}" />
+        <Setter Property="Background" Value="{DynamicResource Pearl200Brush}" />
+        <Setter Property="Foreground" Value="{DynamicResource Warm500Brush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Template">
             <Setter.Value>

@@ -103,8 +103,8 @@ Salidas generadas en `artifacts/release/`:
 ### Backlog diferido — ESPERA (`E1`–`E6`)
 - [x] **E1.** Retirado el código heredado sin uso (`Shipment`, `ShipmentStatus`, `DispatchManager`, `ShipmentPlanDto` y `PrinterService`).
 - [ ] **E2.** Soporte multi-bodega / sucursales o motor SQL cliente-servidor.
-- [ ] **E3.** Autenticación, usuarios y roles reales (el pie `Admin / Usuario` es actualmente informativo).
-- [ ] **E4.** Lectura y generación de códigos de barras / QR.
+- [x] **E4.** Autenticación, usuarios y roles reales: ventana Split-Screen de acceso e instalación inicial del empleador único con moneda inicial, gestión de empleados en `Ajustes`, recuperación temporal local (`recovery-code.txt`), modo oscuro y **Licencia MIT** (`LICENSE`).
+- [ ] **E5.** Lectura y generación de códigos de barras / QR.
 - [ ] **E5.** Gráficos estadísticos avanzados en el Dashboard.
 - [ ] **E6.** Versión web.
 

@@ -12,7 +12,7 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="4,2" />
-            <Setter Property="Foreground" Value="{StaticResource Cool600Brush}" />
+            <Setter Property="Foreground" Value="{DynamicResource Cool600Brush}" />
             <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -29,7 +29,7 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource Cool800Brush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Cool800Brush}" />
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -75,11 +75,11 @@
                                             <TextBlock Text="{Binding Category}"
                                                        FontSize="13"
                                                        FontWeight="Medium"
-                                                       Foreground="{StaticResource TextSecondaryBrush}" />
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
                                             <TextBlock Text="{Binding UnitsLabel}"
                                                        FontSize="13"
                                                        FontWeight="Bold"
-                                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
                                                        HorizontalAlignment="Right" />
                                         </Grid>
                                         <ProgressBar Style="{StaticResource TerracottaProgressBarStyle}"
@@ -90,7 +90,7 @@
                         </ItemsControl>
 
                         <TextBlock Text="No hay categorías con productos registrados todavía."
-                                   Foreground="{StaticResource TextSubtleBrush}"
+                                   Foreground="{DynamicResource TextSubtleBrush}"
                                    FontSize="13"
                                    Visibility="{Binding HasNoCategories, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
@@ -105,14 +105,14 @@
                         <TextBlock Text="Alertas de Reposición"
                                    FontSize="16"
                                    FontWeight="Bold"
-                                   Foreground="{StaticResource Warm700Brush}"
+                                   Foreground="{DynamicResource Warm700Brush}"
                                    Margin="0,0,0,16" />
 
                         <ItemsControl ItemsSource="{Binding CriticalAlerts}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Background="#CCFFFFFF"
-                                            BorderBrush="{StaticResource Warm200Brush}"
+                                    <Border Background="{DynamicResource GlassSurfaceBrush}"
+                                            BorderBrush="{DynamicResource Warm200Brush}"
                                             BorderThickness="1"
                                             CornerRadius="12"
                                             Padding="12,10"
@@ -127,7 +127,7 @@
                                                        Text="{Binding ProductName}"
                                                        FontSize="13"
                                                        FontWeight="Medium"
-                                                       Foreground="{StaticResource Stone800Brush}"
+                                                       Foreground="{DynamicResource Stone800Brush}"
                                                        TextTrimming="CharacterEllipsis"
                                                        VerticalAlignment="Center"
                                                        Margin="0,0,10,0" />
@@ -136,7 +136,7 @@
                                                        Text="{Binding UnitsLabel}"
                                                        FontSize="12"
                                                        FontWeight="Bold"
-                                                       Foreground="{StaticResource Warm700Brush}"
+                                                       Foreground="{DynamicResource Warm700Brush}"
                                                        VerticalAlignment="Center" />
                                         </Grid>
                                     </Border>
@@ -145,7 +145,7 @@
                         </ItemsControl>
 
                         <TextBlock Text="Todo el inventario está en niveles óptimos."
-                                   Foreground="{StaticResource TextMutedBrush}"
+                                   Foreground="{DynamicResource TextMutedBrush}"
                                    FontSize="13"
                                    TextWrapping="Wrap"
                                    Margin="0,0,0,8"

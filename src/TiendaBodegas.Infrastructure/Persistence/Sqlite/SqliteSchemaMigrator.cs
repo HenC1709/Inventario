@@ -71,6 +71,26 @@ public static class SqliteSchemaMigrator
                     CurrencyCode TEXT NOT NULL,
                     DefaultLowStockThreshold INTEGER NOT NULL CHECK (DefaultLowStockThreshold >= 0)
                 );
+                """),
+        new SchemaMigration(
+            Version: 2,
+            Description: "Add ThemeMode preference to Settings",
+            Sql: """
+                ALTER TABLE Settings ADD COLUMN ThemeMode TEXT NOT NULL DEFAULT 'Light';
+                """),
+        new SchemaMigration(
+            Version: 3,
+            Description: "Add Users table for local authentication and roles",
+            Sql: """
+                CREATE TABLE IF NOT EXISTS Users (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    Username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                    DisplayName TEXT NOT NULL,
+                    PasswordHash TEXT NOT NULL,
+                    Role INTEGER NOT NULL CHECK (Role IN (0, 1)),
+                    IsActive INTEGER NOT NULL DEFAULT 1 CHECK (IsActive IN (0, 1)),
+                    CreatedAtUtc TEXT NOT NULL
+                );
                 """)
     ];
 
@@ -157,3 +177,4 @@ public static class SqliteSchemaMigrator
         return versions;
     }
 }
+

@@ -21,7 +21,7 @@ public interface ISettingsService
     /// <summary>
     /// Validates, persists, and broadcasts updated application preferences synchronously without currency conversion.
     /// </summary>
-    AppSettings UpdateSettings(string businessName, string currencyCode, int defaultLowStockThreshold);
+    AppSettings UpdateSettings(string businessName, string currencyCode, int defaultLowStockThreshold, string? themeMode = null);
 
     /// <summary>
     /// Validates and persists preferences, converting catalog prices at the daily exchange rate
@@ -31,5 +31,7 @@ public interface ISettingsService
         string businessName,
         string currencyCode,
         int defaultLowStockThreshold,
+        string? themeMode = null,
         CancellationToken cancellationToken = default);
 }
+

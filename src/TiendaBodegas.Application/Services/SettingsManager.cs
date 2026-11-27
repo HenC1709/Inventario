@@ -47,12 +47,12 @@ public class SettingsManager : ISettingsService
     /// <summary>
     /// Validates preference inputs, persists them via <see cref="ISettingsRepository"/>, and notifies listeners.
     /// </summary>
-    public AppSettings UpdateSettings(string businessName, string currencyCode, int defaultLowStockThreshold)
+    public AppSettings UpdateSettings(string businessName, string currencyCode, int defaultLowStockThreshold, string? themeMode = null)
     {
-        ValidateInputs(businessName, currencyCode, defaultLowStockThreshold);
+        ValidateInputs(businessName, currencyCode, defaultLowStockThreshold, themeMode);
 
         var settings = _settingsRepository.Get();
-        settings.Update(businessName, currencyCode, defaultLowStockThreshold);
+        settings.Update(businessName, currencyCode, defaultLowStockThreshold, themeMode);
         _settingsRepository.Save(settings);
 
         SettingsChanged?.Invoke(settings);
@@ -67,9 +67,10 @@ public class SettingsManager : ISettingsService
         string businessName,
         string currencyCode,
         int defaultLowStockThreshold,
+        string? themeMode = null,
         CancellationToken cancellationToken = default)
     {
-        ValidateInputs(businessName, currencyCode, defaultLowStockThreshold);
+        ValidateInputs(businessName, currencyCode, defaultLowStockThreshold, themeMode);
 
         var settings = _settingsRepository.Get();
         var previousCurrency = settings.CurrencyCode.Trim().ToUpperInvariant();
@@ -100,7 +101,7 @@ public class SettingsManager : ISettingsService
             }
         }
 
-        settings.Update(businessName, targetCurrency, defaultLowStockThreshold);
+        settings.Update(businessName, targetCurrency, defaultLowStockThreshold, themeMode);
         _settingsRepository.Save(settings);
 
         SettingsChanged?.Invoke(settings);
@@ -111,8 +112,11 @@ public class SettingsManager : ISettingsService
             ConvertedProductsCount: convertedProductsCount);
     }
 
-    private static void ValidateInputs(string businessName, string currencyCode, int defaultLowStockThreshold)
+    private static void ValidateInputs(string businessName, string currencyCode, int defaultLowStockThreshold, string? themeMode = null)
     {
+        if (themeMode != null && !ThemeModes.IsValid(themeMode.Trim()))
+            throw new ArgumentException("El tema seleccionado no es válido.", nameof(themeMode));
+
         if (string.IsNullOrWhiteSpace(businessName))
             throw new ArgumentException("El nombre del negocio o almacén es obligatorio.", nameof(businessName));
 
@@ -123,3 +127,4 @@ public class SettingsManager : ISettingsService
             throw new ArgumentOutOfRangeException(nameof(defaultLowStockThreshold), "El umbral de bajo stock no puede ser negativo.");
     }
 }
+

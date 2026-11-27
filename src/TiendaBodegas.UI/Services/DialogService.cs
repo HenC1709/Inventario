@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.IO;
 using Microsoft.Win32;
 using TiendaBodegas.UI.ViewModels;
 using TiendaBodegas.UI.Views;
@@ -93,5 +95,20 @@ public class DialogService : IDialogService
         return dialog.ShowDialog(System.Windows.Application.Current?.MainWindow) == true
             ? dialog.FileName
             : null;
+    }
+
+    /// <summary>
+    /// Opens a local file using the default operating-system application if it exists.
+    /// </summary>
+    public void OpenLocalFile(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            return;
+
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = filePath,
+            UseShellExecute = true
+        });
     }
 }

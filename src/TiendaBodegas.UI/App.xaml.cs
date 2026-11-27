@@ -3,6 +3,9 @@ using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.UI.Services;
+using TiendaBodegas.UI.ViewModels;
+using TiendaBodegas.UI.Views;
 
 namespace TiendaBodegas.UI;
 
@@ -13,6 +16,8 @@ namespace TiendaBodegas.UI;
 public partial class App : System.Windows.Application
 {
     private ServiceProvider? _serviceProvider;
+    private MainWindow? _mainWindow;
+    private bool _logoutRequested;
 
     /// <summary>
     /// Initializes the DI container, migrates or seeds SQLite data, registers global error handlers, and displays the main window.
@@ -32,8 +37,56 @@ public partial class App : System.Windows.Application
         DependencyInjection.InitializeDatabase(_serviceProvider);
         _serviceProvider.GetService<IAppLogger>()?.Info("StockFlow iniciado correctamente.");
 
-        var mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
-        mainWindow.Show();
+        _serviceProvider.GetRequiredService<ThemeService>().ApplyCurrent();
+
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        _serviceProvider.GetRequiredService<MainViewModel>().LogoutRequested += OnLogoutRequested;
+        StartSession();
+    }
+
+    /// <summary>
+    /// Shows the sign-in window and, on success, opens a fresh main shell for the authenticated user.
+    /// </summary>
+    private void StartSession()
+    {
+        if (_serviceProvider == null)
+            return;
+
+        var loginWindow = _serviceProvider.GetRequiredService<LoginWindow>();
+        if (loginWindow.ShowDialog() != true)
+        {
+            Shutdown();
+            return;
+        }
+
+        _serviceProvider.GetRequiredService<MainViewModel>().StartSession();
+
+        _mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
+        MainWindow = _mainWindow;
+        _mainWindow.Closed += OnMainWindowClosed;
+        _mainWindow.Show();
+    }
+
+    private void OnLogoutRequested()
+    {
+        _logoutRequested = true;
+        _serviceProvider?.GetService<IAuthService>()?.Logout();
+        _mainWindow?.Close();
+    }
+
+    private void OnMainWindowClosed(object? sender, EventArgs e)
+    {
+        if (sender is MainWindow window)
+            window.Closed -= OnMainWindowClosed;
+
+        if (_logoutRequested)
+        {
+            _logoutRequested = false;
+            StartSession();
+            return;
+        }
+
+        Shutdown();
     }
 
     /// <summary>
