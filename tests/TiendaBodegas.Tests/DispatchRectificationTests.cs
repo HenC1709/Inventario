@@ -1,0 +1,364 @@
+using System.IO;
+using System.Windows.Documents;
+using Microsoft.Extensions.DependencyInjection;
+using TiendaBodegas.Application.DTOs;
+using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Domain.Enums;
+using TiendaBodegas.UI;
+using TiendaBodegas.UI.Services;
+using TiendaBodegas.UI.ViewModels;
+using Xunit;
+
+namespace TiendaBodegas.Tests;
+
+/// <summary>
+/// End-to-end tests for E2.5 managed dispatches: owner-defined distance/time shipping fees,
+/// pending review stock reservation, role-gated approval and ticket printing, fake-receipt halts,
+/// and customer returns with automatic stock restoration.
+/// </summary>
+public class DispatchRectificationTests : IDisposable
+{
+    private readonly string _tempDirectory;
+
+    /// <summary>
+    /// Initializes an isolated temporary data directory for each test run.
+    /// </summary>
+    public DispatchRectificationTests()
+    {
+        _tempDirectory = Path.Combine(Path.GetTempPath(), "TiendaBodegasE25Tests_" + Guid.NewGuid().ToString("N"));
+    }
+
+    /// <summary>
+    /// Verifies owner shipping rate criteria persist in SQLite settings and drive live distance/time fee calculation.
+    /// </summary>
+    [Fact]
+    public async Task ShippingRates_PersistInSettingsAndCalculateDistanceTimeFee()
+    {
+        using var provider = BuildProvider();
+        DependencyInjection.InitializeDatabase(provider);
+
+        var settingsVm = provider.GetRequiredService<SettingsViewModel>();
+        settingsVm.ShippingBaseFeeText = "2.50";
+        settingsVm.ShippingRatePerKmText = "0.80";
+        settingsVm.ShippingRatePerMinuteText = "0.10";
+        await settingsVm.SaveSettingsCommand.ExecuteAsync(null);
+
+        var persisted = provider.GetRequiredService<ISettingsService>().GetSettings();
+        Assert.Equal(2.50m, persisted.ShippingBaseFee);
+        Assert.Equal(0.80m, persisted.ShippingRatePerKm);
+        Assert.Equal(0.10m, persisted.ShippingRatePerMinute);
+
+        var dispatchService = provider.GetRequiredService<IDispatchService>();
+        // 2.50 + (5 km * 0.80) + (20 min * 0.10) = 2.50 + 4.00 + 2.00 = 8.50
+        Assert.Equal(8.50m, dispatchService.CalculateShippingFee(distanceKm: 5m, estimatedMinutes: 20));
+    }
+
+    /// <summary>
+    /// Verifies employees can create pending dispatches (reserving stock immediately) while only the administrator
+    /// can approve, stop (restoring stock on fake receipts), print tickets, or register returns (restoring stock).
+    /// </summary>
+    [Fact]
+    public void DispatchLifecycle_EnforcesRoleGuardsTicketGatingAndStockRestoration()
+    {
+        using var provider = BuildProvider();
+        DependencyInjection.InitializeDatabase(provider);
+
+        var auth = provider.GetRequiredService<IAuthService>();
+        var users = provider.GetRequiredService<IUserService>();
+        auth.RegisterInitialAdministrator("admin", "Henry", "clave123");
+        users.CreateUser("ventas", "Camila", "venta123", UserRole.Seller);
+
+        var settings = provider.GetRequiredService<ISettingsService>();
+        settings.UpdateSettings("Almacén Central", "USD", 10, shippingBaseFee: 2.00m, shippingRatePerKm: 1.00m, shippingRatePerMinute: 0.20m);
+
+        var inventory = provider.GetRequiredService<IInventoryService>();
+        var dispatchService = provider.GetRequiredService<IDispatchService>();
+        var target = inventory.GetProductStockSummary().First(p => p.TotalStock >= 10);
+        var initialStock = target.TotalStock;
+
+        // Employee signs in and creates a pending prepaid dispatch (reserving 3 units immediately).
+        auth.Logout();
+        auth.Login("ventas", "venta123");
+
+        var fakeReceiptOrder = dispatchService.CreatePendingDispatch(new CreateDispatchRequest(
+            target.ProductId,
+            Quantity: 3,
+            RecipientName: "Cliente Dudoso",
+            DestinationAddress: "Carrera 10 #20-30",
+            PaymentMethod: DispatchPaymentMethod.Prepaid,
+            DistanceKm: 4m,
+            EstimatedMinutes: 15,
+            ReferenceCode: "TRF-9981"));
+
+        Assert.Equal(DispatchStatus.PendingReview, fakeReceiptOrder.Status);
+        Assert.Equal(9.00m, fakeReceiptOrder.ShippingFee); // 2 + 4*1 + 15*0.2
+        Assert.Equal(initialStock - 3, inventory.GetTotalStockByProduct(target.ProductId));
+        Assert.Equal(1, dispatchService.GetPendingCount());
+
+        // Employee cannot approve, stop, or print while pending.
+        Assert.Throws<InvalidOperationException>(() => dispatchService.ApproveDispatch(fakeReceiptOrder.Id));
+        Assert.Throws<InvalidOperationException>(() => dispatchService.StopDispatch(fakeReceiptOrder.Id, "Comprobante falso"));
+        Assert.Throws<InvalidOperationException>(() => dispatchService.BuildTicketDto(fakeReceiptOrder.Id));
+
+        // Administrator signs in and stops the shipment because of a fake receipt -> stock is restored automatically.
+        auth.Logout();
+        auth.Login("admin", "clave123");
+
+        var stopped = dispatchService.StopDispatch(fakeReceiptOrder.Id, "Comprobante de transferencia falso");
+        Assert.Equal(DispatchStatus.Stopped, stopped.Status);
+        Assert.True(stopped.StockRestored);
+        Assert.Equal(initialStock, inventory.GetTotalStockByProduct(target.ProductId));
+        Assert.Equal(0, dispatchService.GetPendingCount());
+        Assert.Throws<InvalidOperationException>(() => dispatchService.BuildTicketDto(stopped.Id));
+
+        // Administrator creates a COD shipment, approves it, prints 80 mm ticket, dispatches it, and later handles a return.
+        var codOrder = dispatchService.CreatePendingDispatch(new CreateDispatchRequest(
+            target.ProductId,
+            Quantity: 2,
+            RecipientName: "Laura Gómez",
+            DestinationAddress: "Calle 80 #15-40",
+            PaymentMethod: DispatchPaymentMethod.CashOnDelivery,
+            DistanceKm: 3m,
+            EstimatedMinutes: 10));
+
+        Assert.Equal(initialStock - 2, inventory.GetTotalStockByProduct(target.ProductId));
+
+        var approved = dispatchService.ApproveDispatch(codOrder.Id, "Contraentrega confirmada");
+        Assert.Equal(DispatchStatus.Approved, approved.Status);
+        Assert.True(approved.CanPrintTicket);
+
+        var ticketDto = dispatchService.BuildTicketDto(approved.Id);
+        Assert.Equal("Contra entrega", ticketDto.PaymentMethodLabel);
+        Assert.Equal(7.00m, ticketDto.ShippingFee); // 2 + 3*1 + 10*0.2
+        Assert.Equal(approved.TotalAmount, ticketDto.TotalAmount);
+
+        Exception? staException = null;
+        var staThread = new Thread(() =>
+        {
+            try
+            {
+                var printer = new WpfPrinterService(settings, (_, _) => true);
+                var doc = printer.BuildDispatchTicketDocument(ticketDto, "Almacén Central", "USD");
+                var text = new TextRange(doc.ContentStart, doc.ContentEnd).Text;
+                Assert.Contains("TICKET DE ENVÍO", text);
+                Assert.Contains("Contra entrega", text);
+                Assert.Contains("3 km · 10 min", text);
+                Assert.Contains("Tarifa de envío", text);
+                Assert.Contains("Laura Gómez", text);
+            }
+            catch (Exception ex)
+            {
+                staException = ex;
+            }
+        });
+        staThread.SetApartmentState(ApartmentState.STA);
+        staThread.Start();
+        staThread.Join();
+        if (staException != null)
+            throw staException;
+
+        var dispatched = dispatchService.MarkDispatched(approved.Id);
+        Assert.Equal(DispatchStatus.Dispatched, dispatched.Status);
+
+        var returned = dispatchService.ReturnDispatch(dispatched.Id, "Cliente solicitó devolución por empaque");
+        Assert.Equal(DispatchStatus.Returned, returned.Status);
+        Assert.True(returned.StockRestored);
+        Assert.Equal(initialStock, inventory.GetTotalStockByProduct(target.ProductId));
+
+        var mods = inventory.GetProductModifications().ToList();
+        Assert.Contains(mods, m => m.ActionType == "Envío detenido" && m.QuantityDelta == 3);
+        Assert.Contains(mods, m => m.ActionType == "Devolución de envío" && m.QuantityDelta == 2);
+    }
+
+    /// <summary>
+    /// Verifies <see cref="MainViewModel"/> navigates to <see cref="DispatchesViewModel"/> and tracks pending badge counts.
+    /// </summary>
+    [Fact]
+    public void MainAndDispatchesViewModels_TrackPendingBadgeAndRolePermissions()
+    {
+        using var provider = BuildProvider();
+        DependencyInjection.InitializeDatabase(provider);
+
+        var auth = provider.GetRequiredService<IAuthService>();
+        var users = provider.GetRequiredService<IUserService>();
+        auth.RegisterInitialAdministrator("admin", "Henry", "clave123");
+        users.CreateUser("ventas", "Camila", "venta123", UserRole.Seller);
+
+        var inventory = provider.GetRequiredService<IInventoryService>();
+        var dispatchService = provider.GetRequiredService<IDispatchService>();
+        var target = inventory.GetProductStockSummary().First(p => p.TotalStock >= 5);
+
+        dispatchService.CreatePendingDispatch(new CreateDispatchRequest(
+            target.ProductId,
+            1,
+            "Pedro Ruiz",
+            "Av. Central 100",
+            DispatchPaymentMethod.Prepaid,
+            ReferenceCode: "NEQ-88412",
+            OriginChannel: "WhatsApp",
+            PaymentPlatform: "Nequi"));
+
+        var main = provider.GetRequiredService<MainViewModel>();
+        main.StartSession();
+        Assert.Equal(1, main.PendingDispatchesCount);
+        Assert.True(main.HasPendingDispatches);
+
+        main.ShowDispatchesCommand.Execute(null);
+        var dispatchesVm = Assert.IsType<DispatchesViewModel>(main.CurrentViewModel);
+        Assert.Equal("Envíos", main.CurrentSectionTitle);
+        Assert.True(dispatchesVm.CanManageDispatches);
+        Assert.Single(dispatchesVm.Dispatches);
+
+        dispatchesVm.ApproveSelectedCommand.Execute(null);
+        Assert.Equal(0, main.PendingDispatchesCount);
+        Assert.False(main.HasPendingDispatches);
+
+        auth.Logout();
+        auth.Login("ventas", "venta123");
+        main.StartSession();
+        main.ShowDispatchesCommand.Execute(null);
+        Assert.False(dispatchesVm.CanManageDispatches);
+        Assert.True(dispatchesVm.IsEmployeeReadOnlyMode);
+    }
+
+    /// <summary>
+    /// Verifies reactive form behavior for COD vs. Prepaid dispatches: mandatory transfer reference in Prepaid,
+    /// payment platform and proof attachment, COD courier and shipping-paid-by-customer mode, and origin channel persistence.
+    /// </summary>
+    [Fact]
+    public void DispatchFormViewModel_AdaptsFieldsForCodVsPrepaidAndPersistsOriginChannel()
+    {
+        using var provider = BuildProvider();
+        DependencyInjection.InitializeDatabase(provider);
+
+        var settings = provider.GetRequiredService<ISettingsService>();
+        settings.UpdateSettings("Almacén Central", "USD", 10, shippingBaseFee: 3.00m, shippingRatePerKm: 1.00m, shippingRatePerMinute: 0m);
+
+        var inventory = provider.GetRequiredService<IInventoryService>();
+        var dispatchService = provider.GetRequiredService<IDispatchService>();
+        var target = inventory.GetProductStockSummary().First(p => p.TotalStock >= 6);
+
+        var proofFile = Path.Combine(_tempDirectory, "comprobante_nequi.png");
+        Directory.CreateDirectory(_tempDirectory);
+        File.WriteAllText(proofFile, "fake-png-content");
+
+        var dialogStub = new ProofPickerDialogStub(proofFile);
+
+        // 1. Prepaid without reference is rejected by both ViewModel and DispatchManager.
+        Assert.Throws<ArgumentException>(() => dispatchService.CreatePendingDispatch(new CreateDispatchRequest(
+            target.ProductId,
+            1,
+            "Sofía Díaz",
+            "Calle 12 #4-56",
+            DispatchPaymentMethod.Prepaid)));
+
+        var prepaidForm = new DispatchTicketFormViewModel(
+            inventory,
+            target,
+            settingsService: settings,
+            currencyCode: "USD",
+            dispatchService: dispatchService,
+            dialogService: dialogStub);
+
+        prepaidForm.SelectPrepaidCommand.Execute(null);
+        Assert.Equal("Nequi", prepaidForm.PaymentPlatform);
+        Assert.Contains(prepaidForm.PaymentPlatform, prepaidForm.PaymentPlatformOptions);
+        prepaidForm.RecipientName = "Sofía Díaz";
+        prepaidForm.DestinationAddress = "Calle 12 #4-56";
+        prepaidForm.SelectedOriginChannel = "WhatsApp";
+        prepaidForm.PaymentPlatform = "Bancolombia";
+        Assert.Contains(prepaidForm.PaymentPlatform, prepaidForm.PaymentPlatformOptions);
+        prepaidForm.PaymentPlatform = "Nequi";
+        prepaidForm.DistanceKmText = "2";
+        prepaidForm.AttachProofCommand.Execute(null);
+        Assert.True(prepaidForm.HasProofFile);
+        Assert.Equal("comprobante_nequi.png", prepaidForm.ProofFileName);
+
+        prepaidForm.SaveCommand.Execute(null);
+        Assert.Null(prepaidForm.CreatedOrder);
+        Assert.NotEmpty(prepaidForm.ReferenceError);
+
+        prepaidForm.ReferenceCode = "NEQ-77501";
+        prepaidForm.SaveCommand.Execute(null);
+        Assert.NotNull(prepaidForm.CreatedOrder);
+        Assert.Equal("WhatsApp", prepaidForm.CreatedOrder!.OriginChannel);
+        Assert.Equal("Nequi", prepaidForm.CreatedOrder.PaymentPlatform);
+        Assert.Equal("NEQ-77501", prepaidForm.CreatedOrder.ReferenceCode);
+        Assert.Equal(proofFile, prepaidForm.CreatedOrder.ProofFilePath);
+        Assert.True(prepaidForm.CreatedOrder.HasProofFile);
+
+        // 2. COD succeeds without reference, ignores stale prepaid fields, and tracks courier + customer-paid shipping.
+        var codForm = new DispatchTicketFormViewModel(
+            inventory,
+            target,
+            settingsService: settings,
+            currencyCode: "USD",
+            dispatchService: dispatchService,
+            dialogService: dialogStub);
+
+        codForm.SelectPrepaidCommand.Execute(null);
+        codForm.ReferenceCode = "STALE-REF";
+        codForm.SelectCashOnDeliveryCommand.Execute(null);
+        Assert.Equal(string.Empty, codForm.ReferenceError);
+
+        codForm.RecipientName = "Andrés Morales";
+        codForm.DestinationAddress = "Av. 5 #30-10";
+        codForm.SelectedOriginChannel = "Instagram";
+        codForm.CourierName = "Domiciliario Carlos";
+        codForm.DistanceKmText = "2"; // shipping = 3 + 2 = 5.00
+        codForm.SelectShippingPaidByCustomerCommand.Execute(null);
+        Assert.Equal("Cobrar productos: ", codForm.CollectionSummaryLabel);
+        Assert.Contains("al repartidor", codForm.CollectionSummaryFootnote);
+
+        codForm.SaveCommand.Execute(null);
+        Assert.NotNull(codForm.CreatedOrder);
+        Assert.Equal(DispatchPaymentMethod.CashOnDelivery, codForm.CreatedOrder!.PaymentMethod);
+        Assert.Equal(string.Empty, codForm.CreatedOrder.ReferenceCode);
+        Assert.Equal(string.Empty, codForm.CreatedOrder.PaymentPlatform);
+        Assert.Equal("Instagram", codForm.CreatedOrder.OriginChannel);
+        Assert.Equal("Domiciliario Carlos", codForm.CreatedOrder.CourierName);
+        Assert.True(codForm.CreatedOrder.ShippingPaidByCustomerOnDelivery);
+        Assert.Equal("Lo paga el cliente al recibir", codForm.CreatedOrder.ShippingCollectionLabel);
+
+        // 3. DispatchesViewModel can open the attached proof file for the Prepaid order.
+        var dispatchesVm = new DispatchesViewModel(dispatchService, inventory, dialogStub, settingsService: settings);
+        dispatchesVm.SelectedDispatch = dispatchesVm.Dispatches.First(d => d.Id == prepaidForm.CreatedOrder.Id);
+        Assert.True(dispatchesVm.CanOpenSelectedProof);
+        dispatchesVm.OpenSelectedProofCommand.Execute(null);
+        Assert.Equal(proofFile, dialogStub.LastOpenedFilePath);
+    }
+
+    private sealed class ProofPickerDialogStub : IDialogService
+    {
+        private readonly string _proofPath;
+
+        public string? LastOpenedFilePath { get; private set; }
+
+        public ProofPickerDialogStub(string proofPath) => _proofPath = proofPath;
+
+        public bool ShowProductForm(ProductFormViewModel viewModel) => false;
+        public bool ShowSupplierForm(SupplierFormViewModel viewModel) => false;
+        public bool ShowMovementForm(MovementFormViewModel viewModel) => false;
+        public bool Confirm(string message, string title) => true;
+        public string? ShowSaveFileDialog(string defaultFileName, string filter) => null;
+        public string? ShowOpenFileDialog(string filter) => _proofPath;
+        public void OpenLocalFile(string filePath) => LastOpenedFilePath = filePath;
+    }
+
+    private ServiceProvider BuildProvider()
+    {
+        var services = new ServiceCollection();
+        services.AddTiendaBodegasServices(_tempDirectory);
+        return services.BuildServiceProvider();
+    }
+
+    /// <summary>
+    /// Cleans up temporary SQLite files.
+    /// </summary>
+    public void Dispose()
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        if (Directory.Exists(_tempDirectory))
+            Directory.Delete(_tempDirectory, recursive: true);
+    }
+}

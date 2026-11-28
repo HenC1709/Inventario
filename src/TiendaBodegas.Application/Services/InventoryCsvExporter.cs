@@ -13,6 +13,7 @@ public class InventoryCsvExporter : IInventoryExportService
     private const string InventoryHeader = "SKU,Producto,Categoría,Proveedor,Precio Compra,Precio Venta,Stock,Stock Mínimo,Estado";
     private const string ValuationHeader = "Categoría,Productos,Stock Total,Costo Compra Total,Valor Venta Total,Margen Estimado";
     private const string LowRotationHeader = "SKU,Producto,Categoría,Stock Actual,Último Movimiento,Días Sin Rotación";
+    private const string ModificationsHeader = "Fecha,SKU,Producto,Acción,Variación,Stock Anterior,Stock Nuevo,Usuario,Detalle";
 
     /// <summary>
     /// Builds a CSV document containing headers and one formatted row per inventory item.
@@ -116,6 +117,37 @@ public class InventoryCsvExporter : IInventoryExportService
                 item.CurrentStock.ToString(CultureInfo.InvariantCulture),
                 EscapeCsvField(lastMovementText),
                 EscapeCsvField(daysText)
+            };
+
+            builder.AppendLine(string.Join(",", fields));
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>
+    /// Builds a CSV document listing audited product modifications with stock transitions and user attribution.
+    /// </summary>
+    public string GenerateModificationsCsv(IEnumerable<ProductModificationDto> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+
+        var builder = new StringBuilder();
+        builder.AppendLine(ModificationsHeader);
+
+        foreach (var item in items)
+        {
+            var fields = new[]
+            {
+                EscapeCsvField(item.Date.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)),
+                EscapeCsvField(item.ProductSku),
+                EscapeCsvField(item.ProductName),
+                EscapeCsvField(item.ActionType),
+                EscapeCsvField(item.SignedDeltaText),
+                item.PreviousStock.ToString(CultureInfo.InvariantCulture),
+                item.NewStock.ToString(CultureInfo.InvariantCulture),
+                EscapeCsvField(item.PerformedBy),
+                EscapeCsvField(item.Notes)
             };
 
             builder.AppendLine(string.Join(",", fields));

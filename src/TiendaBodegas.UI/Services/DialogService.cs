@@ -111,4 +111,30 @@ public class DialogService : IDialogService
             UseShellExecute = true
         });
     }
+
+    /// <summary>
+    /// Opens <see cref="StockAdjustmentWindow"/> modally over the main window.
+    /// </summary>
+    public bool ShowStockAdjustmentForm(StockAdjustmentFormViewModel viewModel)
+    {
+        var window = new StockAdjustmentWindow(viewModel)
+        {
+            Owner = System.Windows.Application.Current?.MainWindow
+        };
+
+        return window.ShowDialog() == true;
+    }
+
+    /// <summary>
+    /// Opens <see cref="DispatchTicketWindow"/> modally over the main window.
+    /// </summary>
+    public bool ShowDispatchTicketForm(DispatchTicketFormViewModel viewModel)
+    {
+        var window = new DispatchTicketWindow(viewModel)
+        {
+            Owner = System.Windows.Application.Current?.MainWindow
+        };
+
+        return window.ShowDialog() == true;
+    }
 }

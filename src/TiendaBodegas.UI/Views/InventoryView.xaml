@@ -83,28 +83,248 @@
             </Border>
         </DataTemplate>
 
+        <Style x:Key="StockStepperButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Background" Value="{DynamicResource Pearl100Brush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="Bd"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="6"
+                                    RenderTransformOrigin="0.5,0.5">
+                                <Border.RenderTransform>
+                                    <ScaleTransform ScaleX="1" ScaleY="1" />
+                                </Border.RenderTransform>
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Border x:Name="FocusRing"
+                                    Margin="-1.5"
+                                    CornerRadius="7"
+                                    BorderThickness="1.5"
+                                    BorderBrush="{DynamicResource Cool600Brush}"
+                                    Visibility="Collapsed"
+                                    IsHitTestVisible="False" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Cool100Brush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Cool500Brush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource Cool700Brush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <ScaleTransform ScaleX="0.92" ScaleY="0.92" />
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4" />
+                                <Setter Property="Cursor" Value="No" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CompactTableIconButtonStyle" TargetType="Button" BasedOn="{StaticResource TableIconButtonStyle}">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="IconBorder"
+                                    Background="{TemplateBinding Background}"
+                                    CornerRadius="7">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Border x:Name="FocusRing"
+                                    Margin="-1.5"
+                                    CornerRadius="8"
+                                    BorderThickness="1.5"
+                                    BorderBrush="{DynamicResource Cool600Brush}"
+                                    Visibility="Collapsed"
+                                    IsHitTestVisible="False" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="IconBorder" Property="Background" Value="{DynamicResource Cool200Brush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                                <Setter Property="Cursor" Value="No" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CompactTableDeleteButtonStyle" TargetType="Button" BasedOn="{StaticResource TableDeleteIconButtonStyle}">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="IconBorder"
+                                    Background="{TemplateBinding Background}"
+                                    CornerRadius="7">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Border x:Name="FocusRing"
+                                    Margin="-1.5"
+                                    CornerRadius="8"
+                                    BorderThickness="1.5"
+                                    BorderBrush="{DynamicResource Cool600Brush}"
+                                    Visibility="Collapsed"
+                                    IsHitTestVisible="False" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="IconBorder" Property="Background" Value="{DynamicResource DangerBgBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                                <Setter Property="Cursor" Value="No" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <DataTemplate x:Key="StockStepperCellTemplate">
+            <StackPanel Orientation="Horizontal"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center">
+                <Button ToolTip="Reducir 1 unidad sin editar"
+                        AutomationProperties.Name="Reducir 1 unidad de stock"
+                        Style="{StaticResource StockStepperButtonStyle}"
+                        Command="{Binding DataContext.QuickDecreaseStockCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}">
+                    <Path Data="M 2,6 H 10"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.8"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round"
+                          Width="10"
+                          Height="10"
+                          Stretch="Uniform" />
+                </Button>
+
+                <TextBlock Text="{Binding TotalStock}"
+                           MinWidth="34"
+                           TextAlignment="Center"
+                           FontWeight="Bold"
+                           VerticalAlignment="Center"
+                           Margin="4,0">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{DynamicResource Stone800Brush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsLowStock}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource Warm600Brush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+
+                <Button ToolTip="Sumar 1 unidad sin editar"
+                        AutomationProperties.Name="Sumar 1 unidad de stock"
+                        Style="{StaticResource StockStepperButtonStyle}"
+                        Command="{Binding DataContext.QuickIncreaseStockCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}">
+                    <Path Data="M 6,2 V 10 M 2,6 H 10"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.8"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round"
+                          Width="10"
+                          Height="10"
+                          Stretch="Uniform" />
+                </Button>
+            </StackPanel>
+        </DataTemplate>
+
         <DataTemplate x:Key="RowActionsTemplate">
             <StackPanel Orientation="Horizontal"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center">
-                <Button ToolTip="Editar"
-                        Style="{StaticResource TableIconButtonStyle}"
-                        Command="{Binding DataContext.EditProductByItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                <Button ToolTip="Ajustar cantidad (+/-) sin editar"
+                        AutomationProperties.Name="Ajuste rápido de cantidad"
+                        Style="{StaticResource CompactTableIconButtonStyle}"
+                        Command="{Binding DataContext.OpenStockAdjustmentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                         CommandParameter="{Binding}"
-                        Margin="0,0,6,0">
-                    <Path Data="M 11.5,1.5 L 14.5,4.5 L 5,14 L 1.5,14.5 L 2,11 Z M 9.5,3.5 L 12.5,6.5"
+                        Margin="0,0,4,0">
+                    <Path Data="M 4,2 V 8 M 1,5 H 7 M 9,11 H 15 M 12.5,2.5 L 3.5,13.5"
                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                           StrokeThickness="1.5"
                           StrokeStartLineCap="Round"
                           StrokeEndLineCap="Round"
+                          Width="13"
+                          Height="13"
+                          Stretch="Uniform" />
+                </Button>
+
+                <Button ToolTip="Ticket de envío (80 mm)"
+                        AutomationProperties.Name="Registrar envío e imprimir ticket"
+                        Style="{StaticResource CompactTableIconButtonStyle}"
+                        Command="{Binding DataContext.OpenDispatchTicketCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}"
+                        Margin="0,0,4,0">
+                    <Path Data="M 1,4 H 10 V 11.5 H 1 Z M 10,6.5 H 13.5 L 15,8.5 V 11.5 H 10 M 4,13.2 A 1.4,1.4 0 1 1 4,10.4 A 1.4,1.4 0 1 1 4,13.2 M 12.5,13.2 A 1.4,1.4 0 1 1 12.5,10.4 A 1.4,1.4 0 1 1 12.5,13.2"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.45"
                           StrokeLineJoin="Round"
                           Width="14"
                           Height="14"
                           Stretch="Uniform" />
                 </Button>
 
-                <Button ToolTip="Eliminar"
-                        Style="{StaticResource TableDeleteIconButtonStyle}"
+                <Button ToolTip="Editar producto"
+                        AutomationProperties.Name="Editar producto"
+                        Style="{StaticResource CompactTableIconButtonStyle}"
+                        Command="{Binding DataContext.EditProductByItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}"
+                        Margin="0,0,4,0">
+                    <Path Data="M 11.5,1.5 L 14.5,4.5 L 5,14 L 1.5,14.5 L 2,11 Z M 9.5,3.5 L 12.5,6.5"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.5"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round"
+                          StrokeLineJoin="Round"
+                          Width="13"
+                          Height="13"
+                          Stretch="Uniform" />
+                </Button>
+
+                <Button ToolTip="Eliminar producto"
+                        AutomationProperties.Name="Eliminar producto"
+                        Style="{StaticResource CompactTableDeleteButtonStyle}"
                         Command="{Binding DataContext.DeleteProductByItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                         CommandParameter="{Binding}">
                     <Path Data="M 2,4 L 14,4 M 5.5,4 L 5.5,2 L 10.5,2 L 10.5,4 M 4,4 L 4.7,13.5 L 11.3,13.5 L 12,4 M 6.7,6.5 L 6.7,11 M 9.3,6.5 L 9.3,11"
@@ -113,8 +333,8 @@
                           StrokeStartLineCap="Round"
                           StrokeEndLineCap="Round"
                           StrokeLineJoin="Round"
-                          Width="14"
-                          Height="14"
+                          Width="13"
+                          Height="13"
                           Stretch="Uniform" />
                 </Button>
             </StackPanel>
@@ -470,7 +690,7 @@
                         </DataGridTextColumn>
 
                         <!-- PRECIO COMPRA -->
-                        <DataGridTemplateColumn Width="166">
+                        <DataGridTemplateColumn Width="140">
                             <DataGridTemplateColumn.Header>
                                 <Button Style="{StaticResource HeaderSortButtonStyle}"
                                         HorizontalContentAlignment="Right"
@@ -502,7 +722,7 @@
                         </DataGridTemplateColumn>
 
                         <!-- PRECIO VENTA -->
-                        <DataGridTemplateColumn Width="156">
+                        <DataGridTemplateColumn Width="136">
                             <DataGridTemplateColumn.Header>
                                 <Button Style="{StaticResource HeaderSortButtonStyle}"
                                         HorizontalContentAlignment="Right"
@@ -533,9 +753,9 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <!-- STOCK -->
-                        <DataGridTextColumn Binding="{Binding TotalStock}" Width="80">
-                            <DataGridTextColumn.Header>
+                        <!-- STOCK CON AJUSTE RÁPIDO EN FILA -->
+                        <DataGridTemplateColumn CellTemplate="{StaticResource StockStepperCellTemplate}" Width="116">
+                            <DataGridTemplateColumn.Header>
                                 <Button Style="{StaticResource HeaderSortButtonStyle}"
                                         HorizontalContentAlignment="Center"
                                         Command="{Binding DataContext.SortByCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -547,31 +767,18 @@
                                                    Margin="4,0,0,0" />
                                     </StackPanel>
                                 </Button>
-                            </DataGridTextColumn.Header>
-                            <DataGridTextColumn.ElementStyle>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="HorizontalAlignment" Value="Center" />
-                                    <Setter Property="FontWeight" Value="Bold" />
-                                    <Setter Property="Foreground" Value="{DynamicResource Stone800Brush}" />
-                                    <Setter Property="VerticalAlignment" Value="Center" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsLowStock}" Value="True">
-                                            <Setter Property="Foreground" Value="{DynamicResource Warm600Brush}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </DataGridTextColumn.ElementStyle>
-                        </DataGridTextColumn>
+                            </DataGridTemplateColumn.Header>
+                        </DataGridTemplateColumn>
 
                         <!-- ESTADO -->
-                        <DataGridTemplateColumn CellTemplate="{StaticResource StockStatusPillTemplate}" Width="108">
+                        <DataGridTemplateColumn CellTemplate="{StaticResource StockStatusPillTemplate}" Width="98">
                             <DataGridTemplateColumn.Header>
                                 <TextBlock Text="ESTADO" HorizontalAlignment="Center" />
                             </DataGridTemplateColumn.Header>
                         </DataGridTemplateColumn>
 
                         <!-- ACCIONES -->
-                        <DataGridTemplateColumn CellTemplate="{StaticResource RowActionsTemplate}" Width="96">
+                        <DataGridTemplateColumn CellTemplate="{StaticResource RowActionsTemplate}" Width="148">
                             <DataGridTemplateColumn.Header>
                                 <TextBlock Text="ACCIONES" HorizontalAlignment="Center" />
                             </DataGridTemplateColumn.Header>

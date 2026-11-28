@@ -39,6 +39,8 @@ public partial class InventoryViewModel : ObservableObject
     private readonly IDialogService _dialogService;
     private readonly ISettingsService? _settingsService;
     private readonly IExcelExportService? _excelExportService;
+    private readonly IPrinterService? _printerService;
+    private readonly IDispatchService? _dispatchService;
 
     private List<ProductStockSummaryDto> _allItems = new();
     private List<ProductStockSummaryDto> _filteredItems = new();
@@ -108,6 +110,11 @@ public partial class InventoryViewModel : ObservableObject
     /// Raised whenever the total number of catalog products changes so shell badges stay synchronized.
     /// </summary>
     public event Action<int>? TotalProductCountChanged;
+
+    /// <summary>
+    /// Raised whenever a new pending dispatch is created from an inventory row so shell badges refresh.
+    /// </summary>
+    public event Action? DispatchCreated;
 
     /// <summary>
     /// Gets the selectable category filter options including "Categoría: Todas".
@@ -220,7 +227,9 @@ public partial class InventoryViewModel : ObservableObject
         IInventoryExportService exportService,
         IDialogService dialogService,
         ISettingsService? settingsService = null,
-        IExcelExportService? excelExportService = null)
+        IExcelExportService? excelExportService = null,
+        IPrinterService? printerService = null,
+        IDispatchService? dispatchService = null)
     {
         _catalogService = catalogService;
         _inventoryService = inventoryService;
@@ -228,6 +237,8 @@ public partial class InventoryViewModel : ObservableObject
         _dialogService = dialogService;
         _settingsService = settingsService;
         _excelExportService = excelExportService;
+        _printerService = printerService;
+        _dispatchService = dispatchService;
         _selectedStatusFilter = StatusFilters[0];
 
         if (_settingsService != null)
@@ -469,6 +480,115 @@ public partial class InventoryViewModel : ObservableObject
         {
             LoadData();
             SetSuccessStatus("Producto agregado al inventario.");
+        }
+    }
+
+    /// <summary>
+    /// Increments the product's stock by 1 unit directly from the table row without opening the product editor.
+    /// </summary>
+    [RelayCommand]
+    public void QuickIncreaseStock(ProductStockSummaryDto? item)
+    {
+        if (item == null)
+            return;
+
+        ClearStatus();
+        try
+        {
+            var modification = _inventoryService.AdjustStockQuick(item.ProductId, 1);
+            LoadData();
+            SetSuccessStatus($"Stock de \"{item.ProductName}\" actualizado a {modification.NewStock} u. (+1).");
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            SetErrorStatus(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Decrements the product's stock by 1 unit directly from the table row without opening the product editor.
+    /// </summary>
+    [RelayCommand]
+    public void QuickDecreaseStock(ProductStockSummaryDto? item)
+    {
+        if (item == null)
+            return;
+
+        ClearStatus();
+        try
+        {
+            var modification = _inventoryService.AdjustStockQuick(item.ProductId, -1);
+            LoadData();
+            SetSuccessStatus($"Stock de \"{item.ProductName}\" actualizado a {modification.NewStock} u. (-1).");
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            SetErrorStatus(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Opens the quick stock adjustment dialog to add or reduce a custom quantity without editing product metadata.
+    /// </summary>
+    [RelayCommand]
+    public void OpenStockAdjustment(ProductStockSummaryDto? item)
+    {
+        if (item == null)
+            return;
+
+        ClearStatus();
+        var formViewModel = new StockAdjustmentFormViewModel(_inventoryService, item, startAsAddition: true);
+        if (_dialogService.ShowStockAdjustmentForm(formViewModel) && formViewModel.AppliedModification != null)
+        {
+            LoadData();
+            var mod = formViewModel.AppliedModification;
+            SetSuccessStatus($"Stock de \"{item.ProductName}\" ajustado ({mod.SignedDeltaText}) a {mod.NewStock} u.");
+        }
+    }
+
+    /// <summary>
+    /// Opens the dispatch ticket dialog to register a product shipping exit and optionally print an 80 mm thermal ticket.
+    /// </summary>
+    [RelayCommand]
+    public void OpenDispatchTicket(ProductStockSummaryDto? item)
+    {
+        if (item == null)
+            return;
+
+        ClearStatus();
+        if (item.TotalStock <= 0)
+        {
+            SetErrorStatus($"No hay stock disponible de \"{item.ProductName}\" para registrar un envío.");
+            return;
+        }
+
+        var formViewModel = new DispatchTicketFormViewModel(
+            _inventoryService,
+            item,
+            _printerService,
+            _settingsService,
+            CurrencyCode,
+            _dispatchService,
+            dialogService: _dialogService);
+
+        if (_dialogService.ShowDispatchTicketForm(formViewModel))
+        {
+            if (formViewModel.CreatedOrder != null)
+            {
+                LoadData();
+                DispatchCreated?.Invoke();
+                SetSuccessStatus($"Envío {formViewModel.CreatedOrder.FolioCode} creado en Pendiente de revisión (revíselo en la pestaña Envíos).");
+                return;
+            }
+
+            if (formViewModel.CreatedTicket != null)
+            {
+                LoadData();
+                var ticket = formViewModel.CreatedTicket;
+                SetSuccessStatus(formViewModel.TicketPrinted
+                    ? $"Envío #{ticket.MovementId:0000} registrado e impreso en ticket 80 mm."
+                    : $"Envío #{ticket.MovementId:0000} registrado para {ticket.RecipientName}.");
+            }
         }
     }
 

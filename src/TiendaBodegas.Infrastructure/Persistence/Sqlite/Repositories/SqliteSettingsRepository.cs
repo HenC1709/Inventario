@@ -1,3 +1,4 @@
+using System.Globalization;
 using TiendaBodegas.Domain.Entities;
 using TiendaBodegas.Domain.Interfaces;
 
@@ -24,7 +25,8 @@ public class SqliteSettingsRepository : ISettingsRepository
         using var connection = _context.CreateOpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT BusinessName, CurrencyCode, DefaultLowStockThreshold, ThemeMode
+            SELECT BusinessName, CurrencyCode, DefaultLowStockThreshold, ThemeMode,
+                   ShippingBaseFee, ShippingRatePerKm, ShippingRatePerMinute
             FROM Settings
             WHERE Id = 1;
             """;
@@ -37,7 +39,10 @@ public class SqliteSettingsRepository : ISettingsRepository
             reader.GetString(0),
             reader.GetString(1),
             reader.GetInt32(2),
-            reader.GetString(3));
+            reader.GetString(3),
+            decimal.Parse(reader.GetString(4), CultureInfo.InvariantCulture),
+            decimal.Parse(reader.GetString(5), CultureInfo.InvariantCulture),
+            decimal.Parse(reader.GetString(6), CultureInfo.InvariantCulture));
     }
 
     /// <inheritdoc />
@@ -48,18 +53,24 @@ public class SqliteSettingsRepository : ISettingsRepository
         using var connection = _context.CreateOpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO Settings (Id, BusinessName, CurrencyCode, DefaultLowStockThreshold, ThemeMode)
-            VALUES (1, @BusinessName, @CurrencyCode, @DefaultLowStockThreshold, @ThemeMode)
+            INSERT INTO Settings (Id, BusinessName, CurrencyCode, DefaultLowStockThreshold, ThemeMode, ShippingBaseFee, ShippingRatePerKm, ShippingRatePerMinute)
+            VALUES (1, @BusinessName, @CurrencyCode, @DefaultLowStockThreshold, @ThemeMode, @ShippingBaseFee, @ShippingRatePerKm, @ShippingRatePerMinute)
             ON CONFLICT(Id) DO UPDATE SET
                 BusinessName = excluded.BusinessName,
                 CurrencyCode = excluded.CurrencyCode,
                 DefaultLowStockThreshold = excluded.DefaultLowStockThreshold,
-                ThemeMode = excluded.ThemeMode;
+                ThemeMode = excluded.ThemeMode,
+                ShippingBaseFee = excluded.ShippingBaseFee,
+                ShippingRatePerKm = excluded.ShippingRatePerKm,
+                ShippingRatePerMinute = excluded.ShippingRatePerMinute;
             """;
         command.Parameters.AddWithValue("@BusinessName", settings.BusinessName);
         command.Parameters.AddWithValue("@CurrencyCode", settings.CurrencyCode);
         command.Parameters.AddWithValue("@DefaultLowStockThreshold", settings.DefaultLowStockThreshold);
         command.Parameters.AddWithValue("@ThemeMode", settings.ThemeMode);
+        command.Parameters.AddWithValue("@ShippingBaseFee", settings.ShippingBaseFee.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@ShippingRatePerKm", settings.ShippingRatePerKm.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@ShippingRatePerMinute", settings.ShippingRatePerMinute.ToString(CultureInfo.InvariantCulture));
         command.ExecuteNonQuery();
     }
 }

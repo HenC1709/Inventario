@@ -13,6 +13,8 @@ public class CatalogManager : ICatalogService
     private readonly IProductRepository _productRepository;
     private readonly ISupplierRepository _supplierRepository;
     private readonly IStockMovementRepository _movementRepository;
+    private readonly IProductModificationRepository? _modificationRepository;
+    private readonly IAuthService? _authService;
 
     /// <summary>
     /// Initializes a new instance of <see cref="CatalogManager"/>.
@@ -20,11 +22,15 @@ public class CatalogManager : ICatalogService
     public CatalogManager(
         IProductRepository productRepository,
         ISupplierRepository supplierRepository,
-        IStockMovementRepository movementRepository)
+        IStockMovementRepository movementRepository,
+        IProductModificationRepository? modificationRepository = null,
+        IAuthService? authService = null)
     {
         _productRepository = productRepository;
         _supplierRepository = supplierRepository;
         _movementRepository = movementRepository;
+        _modificationRepository = modificationRepository;
+        _authService = authService;
     }
 
     /// <summary>
@@ -48,6 +54,15 @@ public class CatalogManager : ICatalogService
 
         var product = new Product(name, sku, category, supplierId, purchasePrice, salePrice, minStock);
         _productRepository.Add(product);
+
+        RecordProductAudit(
+            product.Id,
+            product.SKU,
+            product.Name,
+            "Creación de producto",
+            stock: 0,
+            notes: $"Categoría: {product.Category} · Venta: {product.SalePrice:0.##} · Mín.: {product.MinStock}");
+
         return product;
     }
 
@@ -69,8 +84,21 @@ public class CatalogManager : ICatalogService
 
         ValidateProductInputs(name, sku, category, supplierId, purchasePrice, salePrice, minStock, excludeProductId: id);
 
+        var changes = DescribeProductChanges(existing, name, sku, category, supplierId, purchasePrice, salePrice, minStock);
         existing.Update(name, sku, category, supplierId, purchasePrice, salePrice, minStock);
         _productRepository.Update(existing);
+
+        if (changes.Count > 0)
+        {
+            var currentStock = CalculateCurrentStock(existing.Id);
+            RecordProductAudit(
+                existing.Id,
+                existing.SKU,
+                existing.Name,
+                "Edición de producto",
+                stock: currentStock,
+                notes: string.Join(" · ", changes));
+        }
     }
 
     /// <summary>
@@ -78,13 +106,20 @@ public class CatalogManager : ICatalogService
     /// </summary>
     public void DeleteProduct(int id)
     {
-        _ = _productRepository.GetById(id)
+        var existing = _productRepository.GetById(id)
             ?? throw new ArgumentException("El producto especificado no existe.", nameof(id));
 
         if (_movementRepository.GetByProductId(id).Any())
             throw new InvalidOperationException("No se puede eliminar un producto que ya tiene movimientos registrados.");
 
         _productRepository.Delete(id);
+        RecordProductAudit(
+            existing.Id,
+            existing.SKU,
+            existing.Name,
+            "Eliminación de producto",
+            stock: 0,
+            notes: $"Producto eliminado ({existing.Category})");
     }
 
     /// <summary>
@@ -230,5 +265,71 @@ public class CatalogManager : ICatalogService
 
         if (!string.IsNullOrWhiteSpace(code) && !IsSupplierCodeAvailable(code, excludeSupplierId))
             throw new InvalidOperationException("Ya existe un proveedor con el mismo código.");
+    }
+
+    private int CalculateCurrentStock(int productId)
+    {
+        return _movementRepository.GetByProductId(productId)
+            .Sum(m => m.MovementType == MovementType.Entry ? m.Quantity : -m.Quantity);
+    }
+
+    private void RecordProductAudit(
+        int productId,
+        string sku,
+        string name,
+        string actionType,
+        int stock,
+        string notes)
+    {
+        if (_modificationRepository == null)
+            return;
+
+        var actor = _authService?.CurrentUser?.DisplayName;
+        if (string.IsNullOrWhiteSpace(actor))
+            actor = _authService?.CurrentUser?.Username ?? "Sistema";
+
+        _modificationRepository.Add(new ProductModification(
+            productId,
+            sku,
+            name,
+            actionType,
+            quantityDelta: 0,
+            previousStock: stock,
+            newStock: stock,
+            performedBy: actor,
+            notes: notes));
+    }
+
+    private static List<string> DescribeProductChanges(
+        Product existing,
+        string name,
+        string sku,
+        string category,
+        int? supplierId,
+        decimal purchasePrice,
+        decimal salePrice,
+        int minStock)
+    {
+        var changes = new List<string>();
+        var trimmedName = name.Trim();
+        var trimmedSku = sku.Trim();
+        var trimmedCategory = category.Trim();
+
+        if (!string.Equals(existing.Name, trimmedName, StringComparison.Ordinal))
+            changes.Add($"Nombre: {existing.Name} -> {trimmedName}");
+        if (!string.Equals(existing.SKU, trimmedSku, StringComparison.Ordinal))
+            changes.Add($"SKU: {existing.SKU} -> {trimmedSku}");
+        if (!string.Equals(existing.Category, trimmedCategory, StringComparison.Ordinal))
+            changes.Add($"Categoría: {existing.Category} -> {trimmedCategory}");
+        if (existing.PurchasePrice != purchasePrice)
+            changes.Add($"Compra: {existing.PurchasePrice:0.##} -> {purchasePrice:0.##}");
+        if (existing.SalePrice != salePrice)
+            changes.Add($"Venta: {existing.SalePrice:0.##} -> {salePrice:0.##}");
+        if (existing.MinStock != minStock)
+            changes.Add($"Stock mín.: {existing.MinStock} -> {minStock}");
+        if (existing.SupplierId != supplierId)
+            changes.Add("Proveedor actualizado");
+
+        return changes;
     }
 }

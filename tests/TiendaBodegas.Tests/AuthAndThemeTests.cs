@@ -83,7 +83,7 @@ public class AuthAndThemeTests : IDisposable
         var context = provider.GetRequiredService<SqliteDataContext>();
         context.InitializeSchema();
 
-        Assert.Equal(new[] { 1, 2, 3 }, SqliteSchemaMigrator.GetAppliedVersions(context));
+        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6 }, SqliteSchemaMigrator.GetAppliedVersions(context));
     }
 
     /// <summary>
@@ -269,6 +269,8 @@ public class AuthAndThemeTests : IDisposable
         main.StartSession();
         Assert.Equal("Administrador", main.CurrentUserName);
         Assert.Equal("Administrador", main.CurrentUserRole);
+        Assert.False(main.HasDistinctUserRole);
+        Assert.Contains("Abrir ajustes", main.UserHeaderTooltip);
         Assert.True(main.CanAccessSettings);
 
         main.ShowSettingsCommand.Execute(null);
@@ -282,6 +284,8 @@ public class AuthAndThemeTests : IDisposable
 
         Assert.Equal("María Ventas", main.CurrentUserName);
         Assert.Equal("Empleado", main.CurrentUserRole);
+        Assert.True(main.HasDistinctUserRole);
+        Assert.Equal("María Ventas (Empleado)", main.UserHeaderTooltip);
         Assert.False(main.CanAccessSuppliers);
         Assert.False(main.CanAccessReports);
         Assert.False(main.CanAccessSettings);
@@ -445,11 +449,13 @@ public class AuthAndThemeTests : IDisposable
 
         Assert.False(main.IsDarkTheme);
         Assert.Equal("Modo oscuro", main.ThemeToggleText);
+        Assert.Equal("Cambiar a modo oscuro", main.ThemeToggleTooltip);
         Assert.Equal(ThemeModes.Light, settingsVm.SelectedThemeMode);
 
         main.ToggleThemeCommand.Execute(null);
         Assert.True(main.IsDarkTheme);
         Assert.Equal("Modo claro", main.ThemeToggleText);
+        Assert.Equal("Cambiar a modo claro", main.ThemeToggleTooltip);
         Assert.True(loginVm.IsDarkTheme);
         Assert.Equal(ThemeModes.Dark, settings.GetSettings().ThemeMode);
         Assert.Equal(ThemeModes.Dark, settingsVm.SelectedThemeMode);

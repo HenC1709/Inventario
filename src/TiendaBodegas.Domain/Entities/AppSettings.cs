@@ -26,6 +26,21 @@ public class AppSettings
     [JsonPropertyName("Tema")]
     public string ThemeMode { get; private set; } = ThemeModes.Light;
 
+    /// <summary>Gets the owner-configured base shipping fee applied to dispatches.</summary>
+    [JsonInclude]
+    [JsonPropertyName("TarifaBaseEnvio")]
+    public decimal ShippingBaseFee { get; private set; }
+
+    /// <summary>Gets the owner-configured shipping rate per kilometer.</summary>
+    [JsonInclude]
+    [JsonPropertyName("TarifaPorKm")]
+    public decimal ShippingRatePerKm { get; private set; }
+
+    /// <summary>Gets the owner-configured shipping rate per estimated delivery minute.</summary>
+    [JsonInclude]
+    [JsonPropertyName("TarifaPorMinuto")]
+    public decimal ShippingRatePerMinute { get; private set; }
+
     /// <summary>
     /// Gets the currency symbol corresponding to <see cref="CurrencyCode"/>.
     /// </summary>
@@ -40,18 +55,39 @@ public class AppSettings
     /// <summary>
     /// Initializes a new <see cref="AppSettings"/> instance with explicit configuration values.
     /// </summary>
-    public AppSettings(string businessName, string currencyCode, int defaultLowStockThreshold, string? themeMode = null)
+    public AppSettings(
+        string businessName,
+        string currencyCode,
+        int defaultLowStockThreshold,
+        string? themeMode = null,
+        decimal shippingBaseFee = 0m,
+        decimal shippingRatePerKm = 0m,
+        decimal shippingRatePerMinute = 0m)
     {
-        Update(businessName, currencyCode, defaultLowStockThreshold, themeMode);
+        Update(businessName, currencyCode, defaultLowStockThreshold, themeMode, shippingBaseFee, shippingRatePerKm, shippingRatePerMinute);
     }
 
     /// <summary>
     /// Updates the editable preference fields while normalizing whitespace and currency casing.
     /// </summary>
-    public void Update(string businessName, string currencyCode, int defaultLowStockThreshold, string? themeMode = null)
+    public void Update(
+        string businessName,
+        string currencyCode,
+        int defaultLowStockThreshold,
+        string? themeMode = null,
+        decimal? shippingBaseFee = null,
+        decimal? shippingRatePerKm = null,
+        decimal? shippingRatePerMinute = null)
     {
         if (themeMode != null)
             ThemeMode = ThemeModes.Normalize(themeMode);
+
+        if (shippingBaseFee.HasValue)
+            ShippingBaseFee = Math.Max(0m, shippingBaseFee.Value);
+        if (shippingRatePerKm.HasValue)
+            ShippingRatePerKm = Math.Max(0m, shippingRatePerKm.Value);
+        if (shippingRatePerMinute.HasValue)
+            ShippingRatePerMinute = Math.Max(0m, shippingRatePerMinute.Value);
 
         BusinessName = businessName.Trim();
         CurrencyCode = currencyCode.Trim().ToUpperInvariant();

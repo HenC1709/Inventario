@@ -25,10 +25,26 @@ public partial class ReportsViewModel : ObservableObject
     private readonly IExcelExportService? _excelExportService;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowLowRotationPreview))]
     private bool _hasGeneratedAudit;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowModificationsPreview))]
+    private bool _hasGeneratedModificationsReport;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowLowRotationPreview))]
+    [NotifyPropertyChangedFor(nameof(ShowModificationsPreview))]
+    private bool _isShowingModificationsReport;
+
+    [ObservableProperty]
     private string _auditSummaryText = string.Empty;
+
+    [ObservableProperty]
+    private string _modificationsSummaryText = string.Empty;
+
+    [ObservableProperty]
+    private StringFilterOption? _selectedModificationActionFilter;
 
     [ObservableProperty]
     private string _statusMessage = string.Empty;
@@ -42,9 +58,48 @@ public partial class ReportsViewModel : ObservableObject
     public ObservableCollection<LowRotationProductDto> LowRotationItems { get; } = new();
 
     /// <summary>
+    /// Gets the collection of audited product modifications produced by the latest modifications report query.
+    /// </summary>
+    public ObservableCollection<ProductModificationDto> ModificationItems { get; } = new();
+
+    /// <summary>
+    /// Gets selectable action filters for narrowing the modifications report preview.
+    /// </summary>
+    public IReadOnlyList<StringFilterOption> ModificationActionFilters { get; } = new[]
+    {
+        new StringFilterOption(null, "Acción: Todas"),
+        new StringFilterOption("Suma rápida", "Suma rápida"),
+        new StringFilterOption("Reducción rápida", "Reducción rápida"),
+        new StringFilterOption("Envío pendiente", "Envío pendiente"),
+        new StringFilterOption("Envío aceptado", "Envío aceptado"),
+        new StringFilterOption("Envío despachado", "Envío despachado"),
+        new StringFilterOption("Envío detenido", "Envío detenido"),
+        new StringFilterOption("Devolución de envío", "Devolución de envío"),
+        new StringFilterOption("Envío", "Envío directo"),
+        new StringFilterOption("Edición de producto", "Edición de producto"),
+        new StringFilterOption("Creación de producto", "Creación de producto"),
+        new StringFilterOption("Eliminación de producto", "Eliminación de producto")
+    };
+
+    /// <summary>
     /// Gets a value indicating whether the generated low-rotation audit returned zero items.
     /// </summary>
     public bool HasNoLowRotationItems => LowRotationItems.Count == 0;
+
+    /// <summary>
+    /// Gets a value indicating whether the modifications report returned zero items.
+    /// </summary>
+    public bool HasNoModificationItems => ModificationItems.Count == 0;
+
+    /// <summary>
+    /// Gets whether the low-rotation preview table should be visible.
+    /// </summary>
+    public bool ShowLowRotationPreview => HasGeneratedAudit && !IsShowingModificationsReport;
+
+    /// <summary>
+    /// Gets whether the product modifications preview table should be visible.
+    /// </summary>
+    public bool ShowModificationsPreview => HasGeneratedModificationsReport && IsShowingModificationsReport;
 
     /// <summary>
     /// Gets the page title displayed in the reports header.
@@ -75,16 +130,19 @@ public partial class ReportsViewModel : ObservableObject
         _printerService = printerService;
         _settingsService = settingsService;
         _excelExportService = excelExportService;
+        _selectedModificationActionFilter = ModificationActionFilters[0];
     }
 
     /// <summary>
-    /// Clears stale feedback banners and refreshes the audit table if it was already generated.
+    /// Clears stale feedback banners and refreshes the active preview table if already generated.
     /// </summary>
     public void LoadData()
     {
         ClearStatus();
         if (HasGeneratedAudit)
             PopulateLowRotationAudit();
+        if (HasGeneratedModificationsReport)
+            PopulateModificationsReport();
     }
 
     /// <summary>
@@ -129,7 +187,109 @@ public partial class ReportsViewModel : ObservableObject
         ClearStatus();
         PopulateLowRotationAudit();
         HasGeneratedAudit = true;
+        IsShowingModificationsReport = false;
         SetSuccessStatus("Auditoría de rotación baja generada correctamente.");
+    }
+
+    /// <summary>
+    /// Generates and previews the product modifications audit report.
+    /// </summary>
+    [RelayCommand]
+    public void GenerateModificationsReport()
+    {
+        ClearStatus();
+        PopulateModificationsReport();
+        HasGeneratedModificationsReport = true;
+        IsShowingModificationsReport = true;
+        SetSuccessStatus("Reporte de modificaciones generado correctamente.");
+    }
+
+    /// <summary>
+    /// Exports the product modifications report to an RFC-4180 CSV file.
+    /// </summary>
+    [RelayCommand]
+    public void ExportModificationsCsv()
+    {
+        ClearStatus();
+        PopulateModificationsReport();
+
+        var path = _dialogService.ShowSaveFileDialog(
+            "reporte_modificaciones.csv",
+            "Archivo CSV (*.csv)|*.csv");
+
+        if (string.IsNullOrWhiteSpace(path))
+            return;
+
+        try
+        {
+            var csv = _exportService.GenerateModificationsCsv(ModificationItems);
+            File.WriteAllText(path, csv, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            SetSuccessStatus("Reporte de modificaciones CSV exportado correctamente.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SetErrorStatus($"No se pudo exportar el CSV de modificaciones: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Exports the product modifications report to a formatted Excel workbook.
+    /// </summary>
+    [RelayCommand]
+    public void ExportModificationsExcel()
+    {
+        ClearStatus();
+        if (_excelExportService == null)
+        {
+            SetErrorStatus("El servicio de exportación Excel no está disponible.");
+            return;
+        }
+
+        PopulateModificationsReport();
+
+        TrySaveBinaryReport(
+            "reporte_modificaciones.xlsx",
+            "Libro de Excel (*.xlsx)|*.xlsx",
+            () =>
+            {
+                var settings = _settingsService?.GetSettings();
+                return _excelExportService.GenerateModificationsExcel(ModificationItems, settings?.BusinessName);
+            },
+            "Reporte de modificaciones Excel exportado correctamente.",
+            "No se pudo exportar el Excel de modificaciones");
+    }
+
+    /// <summary>
+    /// Exports the product modifications report to a formatted PDF document.
+    /// </summary>
+    [RelayCommand]
+    public void ExportModificationsPdf()
+    {
+        ClearStatus();
+        if (_pdfExportService == null)
+        {
+            SetErrorStatus("El servicio de exportación PDF no está disponible.");
+            return;
+        }
+
+        PopulateModificationsReport();
+
+        TrySaveBinaryReport(
+            "reporte_modificaciones.pdf",
+            "Documento PDF (*.pdf)|*.pdf",
+            () =>
+            {
+                var settings = _settingsService?.GetSettings();
+                return _pdfExportService.GenerateModificationsPdf(ModificationItems, settings?.BusinessName);
+            },
+            "Reporte de modificaciones PDF exportado correctamente.",
+            "No se pudo exportar el PDF de modificaciones");
+    }
+
+    partial void OnSelectedModificationActionFilterChanged(StringFilterOption? value)
+    {
+        if (HasGeneratedModificationsReport)
+            PopulateModificationsReport();
     }
 
     /// <summary>
@@ -411,6 +571,27 @@ public partial class ReportsViewModel : ObservableObject
             : $"{LowRotationItems.Count} producto(s) sin movimientos en los últimos {DefaultAuditDays} días.";
 
         OnPropertyChanged(nameof(HasNoLowRotationItems));
+    }
+
+    private void PopulateModificationsReport()
+    {
+        var filter = string.IsNullOrWhiteSpace(SelectedModificationActionFilter?.Value)
+            ? null
+            : new ProductModificationFilter(ActionType: SelectedModificationActionFilter.Value);
+
+        var items = _inventoryService.GetProductModifications(filter).ToList();
+
+        ModificationItems.Clear();
+        foreach (var item in items)
+        {
+            ModificationItems.Add(item);
+        }
+
+        ModificationsSummaryText = ModificationItems.Count == 0
+            ? "Sin modificaciones registradas para el criterio actual."
+            : $"{ModificationItems.Count} modificación(es) auditada(s) registradas localmente.";
+
+        OnPropertyChanged(nameof(HasNoModificationItems));
     }
 
     private void TrySaveBinaryReport(

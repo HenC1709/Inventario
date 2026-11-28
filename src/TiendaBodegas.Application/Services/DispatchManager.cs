@@ -1,0 +1,478 @@
+using TiendaBodegas.Application.DTOs;
+using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Domain.Entities;
+using TiendaBodegas.Domain.Enums;
+using TiendaBodegas.Domain.Interfaces;
+
+namespace TiendaBodegas.Application.Services;
+
+/// <summary>
+/// Application service orchestrating dispatch creation (immediate stock reservation),
+/// distance/time shipping fees, owner verification, halts, and automatic stock restoration on stop/return.
+/// </summary>
+public class DispatchManager : IDispatchService
+{
+    private readonly IDispatchRepository _dispatchRepository;
+    private readonly IProductRepository _productRepository;
+    private readonly IStockMovementRepository _movementRepository;
+    private readonly ISettingsService _settingsService;
+    private readonly IProductModificationRepository? _modificationRepository;
+    private readonly IAuthService? _authService;
+
+    /// <summary>
+    /// Initializes a new instance of <see cref="DispatchManager"/>.
+    /// </summary>
+    public DispatchManager(
+        IDispatchRepository dispatchRepository,
+        IProductRepository productRepository,
+        IStockMovementRepository movementRepository,
+        ISettingsService settingsService,
+        IProductModificationRepository? modificationRepository = null,
+        IAuthService? authService = null)
+    {
+        _dispatchRepository = dispatchRepository ?? throw new ArgumentNullException(nameof(dispatchRepository));
+        _productRepository = productRepository ?? throw new ArgumentNullException(nameof(productRepository));
+        _movementRepository = movementRepository ?? throw new ArgumentNullException(nameof(movementRepository));
+        _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
+        _modificationRepository = modificationRepository;
+        _authService = authService;
+    }
+
+    /// <inheritdoc />
+    public decimal CalculateShippingFee(decimal distanceKm, int estimatedMinutes)
+    {
+        if (distanceKm < 0m)
+            throw new ArgumentOutOfRangeException(nameof(distanceKm), "La distancia no puede ser negativa.");
+        if (estimatedMinutes < 0)
+            throw new ArgumentOutOfRangeException(nameof(estimatedMinutes), "El tiempo estimado no puede ser negativo.");
+
+        var settings = _settingsService.GetSettings();
+        var raw = settings.ShippingBaseFee
+            + (distanceKm * settings.ShippingRatePerKm)
+            + (estimatedMinutes * settings.ShippingRatePerMinute);
+
+        var decimals = string.Equals(settings.CurrencyCode, "COP", StringComparison.OrdinalIgnoreCase) ? 0 : 2;
+        return Math.Round(Math.Max(0m, raw), decimals, MidpointRounding.AwayFromZero);
+    }
+
+    /// <inheritdoc />
+    public DispatchOrderDto CreatePendingDispatch(CreateDispatchRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (request.Quantity <= 0)
+            throw new ArgumentOutOfRangeException(nameof(request), "La cantidad a enviar debe ser mayor a cero.");
+
+        if (request.DistanceKm < 0m)
+            throw new ArgumentOutOfRangeException(nameof(request), "La distancia en km no puede ser negativa.");
+
+        if (request.EstimatedMinutes < 0)
+            throw new ArgumentOutOfRangeException(nameof(request), "El tiempo estimado en minutos no puede ser negativo.");
+
+        if (request.CustomShippingFee.HasValue && request.CustomShippingFee.Value < 0m)
+            throw new ArgumentOutOfRangeException(nameof(request), "El costo de envío no puede ser negativo.");
+
+        var product = _productRepository.GetById(request.ProductId)
+            ?? throw new ArgumentException("El producto especificado no existe.", nameof(request));
+
+        var recipient = (request.RecipientName ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(recipient))
+            throw new ArgumentException("El destinatario del envío es obligatorio.", nameof(request));
+
+        var destination = (request.DestinationAddress ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(destination))
+            throw new ArgumentException("La dirección o destino de envío es obligatorio.", nameof(request));
+
+        var isPrepaid = request.PaymentMethod == DispatchPaymentMethod.Prepaid;
+        var referenceCode = isPrepaid ? (request.ReferenceCode ?? string.Empty).Trim() : string.Empty;
+        if (isPrepaid && string.IsNullOrWhiteSpace(referenceCode))
+            throw new ArgumentException("En pago previo, el número de referencia o comprobante es obligatorio.", nameof(request));
+
+        var originChannel = (request.OriginChannel ?? string.Empty).Trim();
+        var paymentPlatform = isPrepaid ? (request.PaymentPlatform ?? string.Empty).Trim() : string.Empty;
+        var proofFilePath = isPrepaid ? (request.ProofFilePath ?? string.Empty).Trim() : string.Empty;
+        var courierName = isPrepaid ? string.Empty : (request.CourierName ?? string.Empty).Trim();
+        var shippingPaidByCustomer = !isPrepaid && request.ShippingPaidByCustomerOnDelivery;
+
+        var previousStock = CalculateProductStock(product.Id);
+        if (previousStock < request.Quantity)
+        {
+            throw new InvalidOperationException(
+                $"Stock insuficiente para reservar el envío. Disponible: {previousStock}, solicitado: {request.Quantity}.");
+        }
+
+        var shippingFee = request.CustomShippingFee ?? CalculateShippingFee(request.DistanceKm, request.EstimatedMinutes);
+        var paymentLabel = isPrepaid ? "Pago previo" : "Contra entrega";
+
+        var noteParts = new List<string>
+        {
+            $"Reserva envío ({paymentLabel}) a {recipient} ({destination})"
+        };
+        if (!string.IsNullOrWhiteSpace(originChannel))
+            noteParts.Add($"Canal: {originChannel}");
+        if (!string.IsNullOrWhiteSpace(paymentPlatform))
+            noteParts.Add($"Medio: {paymentPlatform}");
+        if (!string.IsNullOrWhiteSpace(referenceCode))
+            noteParts.Add($"Ref: {referenceCode}");
+        if (!string.IsNullOrWhiteSpace(courierName))
+            noteParts.Add($"Repartidor: {courierName}");
+        if (shippingPaidByCustomer)
+            noteParts.Add("Domicilio lo paga el cliente al recibir");
+        if (!string.IsNullOrWhiteSpace(request.Notes))
+            noteParts.Add(request.Notes.Trim());
+
+        var movementNote = string.Join(" · ", noteParts);
+        var movement = new StockMovement(product.Id, request.Quantity, MovementType.Exit, movementNote);
+        _movementRepository.Add(movement);
+
+        var actor = ResolveCurrentActor();
+        var order = new DispatchOrder(
+            movement.Id,
+            product.Id,
+            product.SKU,
+            product.Name,
+            request.Quantity,
+            product.SalePrice,
+            request.DistanceKm,
+            request.EstimatedMinutes,
+            shippingFee,
+            request.PaymentMethod,
+            recipient,
+            destination,
+            referenceCode,
+            request.Notes,
+            actor,
+            movement.Date,
+            originChannel,
+            paymentPlatform,
+            proofFilePath,
+            courierName,
+            shippingPaidByCustomer);
+
+        _dispatchRepository.Add(order);
+
+        var newStock = previousStock - request.Quantity;
+        var auditParts = new List<string>
+        {
+            $"#ENV-{order.Id:0000}",
+            paymentLabel
+        };
+        if (!string.IsNullOrWhiteSpace(paymentPlatform))
+            auditParts.Add(paymentPlatform);
+        if (!string.IsNullOrWhiteSpace(originChannel))
+            auditParts.Add(originChannel);
+        auditParts.Add($"{recipient} ({request.DistanceKm:0.##} km, {request.EstimatedMinutes} min)");
+
+        RecordModification(
+            product.Id,
+            product.SKU,
+            product.Name,
+            "Envío pendiente",
+            -request.Quantity,
+            previousStock,
+            newStock,
+            actor,
+            string.Join(" · ", auditParts),
+            order.CreatedAt);
+
+        return ToDto(order);
+    }
+
+    /// <inheritdoc />
+    public DispatchOrderDto ApproveDispatch(int dispatchId, string reviewNotes = "")
+    {
+        EnsureAdministrator("aprobar envíos");
+        var order = GetRequiredOrder(dispatchId);
+        var actor = ResolveCurrentActor();
+
+        order.Approve(actor, reviewNotes);
+        _dispatchRepository.Update(order);
+
+        var currentStock = CalculateProductStock(order.ProductId);
+        var detail = string.IsNullOrWhiteSpace(reviewNotes)
+            ? $"#ENV-{order.Id:0000} aceptado para impresión de ticket"
+            : $"#ENV-{order.Id:0000} aceptado · {reviewNotes.Trim()}";
+
+        RecordModification(
+            order.ProductId,
+            order.ProductSku,
+            order.ProductName,
+            "Envío aceptado",
+            0,
+            currentStock,
+            currentStock,
+            actor,
+            detail,
+            order.UpdatedAt);
+
+        return ToDto(order);
+    }
+
+    /// <inheritdoc />
+    public DispatchOrderDto MarkDispatched(int dispatchId, string reviewNotes = "")
+    {
+        EnsureAdministrator("marcar envíos como despachados");
+        var order = GetRequiredOrder(dispatchId);
+        var actor = ResolveCurrentActor();
+
+        order.MarkDispatched(actor, reviewNotes);
+        _dispatchRepository.Update(order);
+
+        var currentStock = CalculateProductStock(order.ProductId);
+        var detail = string.IsNullOrWhiteSpace(reviewNotes)
+            ? $"#ENV-{order.Id:0000} entregado a transporte"
+            : $"#ENV-{order.Id:0000} despachado · {reviewNotes.Trim()}";
+
+        RecordModification(
+            order.ProductId,
+            order.ProductSku,
+            order.ProductName,
+            "Envío despachado",
+            0,
+            currentStock,
+            currentStock,
+            actor,
+            detail,
+            order.UpdatedAt);
+
+        return ToDto(order);
+    }
+
+    /// <inheritdoc />
+    public DispatchOrderDto StopDispatch(int dispatchId, string reason)
+    {
+        EnsureAdministrator("detener envíos");
+        var order = GetRequiredOrder(dispatchId);
+        var actor = ResolveCurrentActor();
+        var shouldRestore = !order.StockRestored;
+
+        order.Stop(actor, reason);
+        _dispatchRepository.Update(order);
+
+        var previousStock = CalculateProductStock(order.ProductId);
+        var restoredDelta = 0;
+
+        if (shouldRestore)
+        {
+            var restoreNote = $"Reintegro por envío detenido #ENV-{order.Id:0000}: {order.ReviewNotes}";
+            _movementRepository.Add(new StockMovement(order.ProductId, order.Quantity, MovementType.Entry, restoreNote, order.UpdatedAt));
+            restoredDelta = order.Quantity;
+        }
+
+        RecordModification(
+            order.ProductId,
+            order.ProductSku,
+            order.ProductName,
+            "Envío detenido",
+            restoredDelta,
+            previousStock,
+            previousStock + restoredDelta,
+            actor,
+            $"#ENV-{order.Id:0000} detenido · {order.ReviewNotes}",
+            order.UpdatedAt);
+
+        return ToDto(order);
+    }
+
+    /// <inheritdoc />
+    public DispatchOrderDto ReturnDispatch(int dispatchId, string reason)
+    {
+        EnsureAdministrator("registrar devoluciones de envíos");
+        var order = GetRequiredOrder(dispatchId);
+        var actor = ResolveCurrentActor();
+        var shouldRestore = !order.StockRestored;
+
+        order.MarkReturned(actor, reason);
+        _dispatchRepository.Update(order);
+
+        var previousStock = CalculateProductStock(order.ProductId);
+        var restoredDelta = 0;
+
+        if (shouldRestore)
+        {
+            var restoreNote = $"Devolución de envío #ENV-{order.Id:0000}: {order.ReviewNotes}";
+            _movementRepository.Add(new StockMovement(order.ProductId, order.Quantity, MovementType.Entry, restoreNote, order.UpdatedAt));
+            restoredDelta = order.Quantity;
+        }
+
+        RecordModification(
+            order.ProductId,
+            order.ProductSku,
+            order.ProductName,
+            "Devolución de envío",
+            restoredDelta,
+            previousStock,
+            previousStock + restoredDelta,
+            actor,
+            $"#ENV-{order.Id:0000} devuelto · {order.ReviewNotes}",
+            order.UpdatedAt);
+
+        return ToDto(order);
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<DispatchOrderDto> GetDispatches(DispatchFilter? filter = null)
+    {
+        IEnumerable<DispatchOrder> query = _dispatchRepository.GetAll();
+
+        if (filter != null)
+        {
+            if (filter.Status.HasValue)
+                query = query.Where(o => o.Status == filter.Status.Value);
+
+            if (filter.PaymentMethod.HasValue)
+                query = query.Where(o => o.PaymentMethod == filter.PaymentMethod.Value);
+
+            if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
+            {
+                var term = filter.SearchTerm.Trim();
+                query = query.Where(o =>
+                    o.RecipientName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || o.DestinationAddress.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || o.ProductName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || o.ProductSku.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || o.ReferenceCode.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || o.OriginChannel.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || o.PaymentPlatform.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || o.CourierName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || $"#ENV-{o.Id:0000}".Contains(term, StringComparison.OrdinalIgnoreCase));
+            }
+        }
+
+        return query
+            .OrderByDescending(o => o.CreatedAt)
+            .ThenByDescending(o => o.Id)
+            .Select(ToDto)
+            .ToList();
+    }
+
+    /// <inheritdoc />
+    public int GetPendingCount() =>
+        _dispatchRepository.GetAll().Count(o => o.Status == DispatchStatus.PendingReview);
+
+    /// <inheritdoc />
+    public DispatchTicketDto BuildTicketDto(int dispatchId)
+    {
+        var order = GetRequiredOrder(dispatchId);
+        if (order.Status is not (DispatchStatus.Approved or DispatchStatus.Dispatched))
+        {
+            throw new InvalidOperationException(
+                "El ticket de envío solo puede imprimirse cuando el envío ha sido aceptado por el administrador.");
+        }
+
+        var dto = ToDto(order);
+        return new DispatchTicketDto(
+            MovementId: order.Id,
+            Date: order.UpdatedAt,
+            ProductId: order.ProductId,
+            ProductSku: order.ProductSku,
+            ProductName: order.ProductName,
+            Quantity: order.Quantity,
+            UnitPrice: order.UnitPrice,
+            TotalAmount: order.TotalAmount,
+            RecipientName: order.RecipientName,
+            DestinationAddress: order.DestinationAddress,
+            ReferenceCode: order.ReferenceCode,
+            Notes: string.IsNullOrWhiteSpace(order.ReviewNotes) ? order.Notes : $"{order.Notes} · {order.ReviewNotes}".Trim(' ', '·'),
+            DispatchedBy: string.IsNullOrWhiteSpace(order.ReviewedBy) ? order.CreatedBy : order.ReviewedBy,
+            ShippingFee: order.ShippingFee,
+            DistanceKm: order.DistanceKm,
+            EstimatedMinutes: order.EstimatedMinutes,
+            PaymentMethodLabel: dto.PaymentMethodLabel,
+            SubtotalAmount: order.SubtotalAmount,
+            OriginChannel: order.OriginChannel,
+            PaymentPlatform: order.PaymentPlatform,
+            CourierName: order.CourierName,
+            ShippingPaidByCustomerOnDelivery: order.ShippingPaidByCustomerOnDelivery);
+    }
+
+    private DispatchOrder GetRequiredOrder(int dispatchId)
+    {
+        if (dispatchId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(dispatchId), "El identificador del envío debe ser mayor a cero.");
+
+        return _dispatchRepository.GetById(dispatchId)
+            ?? throw new ArgumentException("El envío especificado no existe.", nameof(dispatchId));
+    }
+
+    private void EnsureAdministrator(string actionDescription)
+    {
+        var user = _authService?.CurrentUser;
+        if (user != null && !RolePermissions.CanApproveDispatches(user.Role))
+            throw new InvalidOperationException($"Solo el empleador (administrador) tiene permiso para {actionDescription}.");
+    }
+
+    private int CalculateProductStock(int productId)
+    {
+        return _movementRepository.GetByProductId(productId)
+            .Sum(m => m.MovementType == MovementType.Entry ? m.Quantity : -m.Quantity);
+    }
+
+    private string ResolveCurrentActor()
+    {
+        var user = _authService?.CurrentUser;
+        if (user == null)
+            return "Sistema";
+
+        return string.IsNullOrWhiteSpace(user.DisplayName) ? user.Username : user.DisplayName;
+    }
+
+    private void RecordModification(
+        int productId,
+        string sku,
+        string name,
+        string actionType,
+        int delta,
+        int previousStock,
+        int newStock,
+        string actor,
+        string notes,
+        DateTime date)
+    {
+        _modificationRepository?.Add(new ProductModification(
+            productId,
+            sku,
+            name,
+            actionType,
+            delta,
+            previousStock,
+            newStock,
+            actor,
+            notes,
+            date));
+    }
+
+    private static DispatchOrderDto ToDto(DispatchOrder order)
+    {
+        return new DispatchOrderDto(
+            order.Id,
+            order.CreatedAt,
+            order.UpdatedAt,
+            order.MovementId,
+            order.ProductId,
+            order.ProductSku,
+            order.ProductName,
+            order.Quantity,
+            order.UnitPrice,
+            order.SubtotalAmount,
+            order.DistanceKm,
+            order.EstimatedMinutes,
+            order.ShippingFee,
+            order.TotalAmount,
+            order.PaymentMethod,
+            order.Status,
+            order.RecipientName,
+            order.DestinationAddress,
+            order.ReferenceCode,
+            order.Notes,
+            order.CreatedBy,
+            order.ReviewedBy,
+            order.ReviewNotes,
+            order.StockRestored,
+            order.OriginChannel,
+            order.PaymentPlatform,
+            order.ProofFilePath,
+            order.CourierName,
+            order.ShippingPaidByCustomerOnDelivery);
+    }
+}

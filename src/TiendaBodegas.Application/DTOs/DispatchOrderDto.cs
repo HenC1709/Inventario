@@ -1,0 +1,114 @@
+using TiendaBodegas.Domain.Enums;
+
+namespace TiendaBodegas.Application.DTOs;
+
+/// <summary>
+/// Read projection of a managed <see cref="Domain.Entities.DispatchOrder"/> for rectification and printing workflows.
+/// </summary>
+public sealed record DispatchOrderDto(
+    int Id,
+    DateTime CreatedAt,
+    DateTime UpdatedAt,
+    int MovementId,
+    int ProductId,
+    string ProductSku,
+    string ProductName,
+    int Quantity,
+    decimal UnitPrice,
+    decimal SubtotalAmount,
+    decimal DistanceKm,
+    int EstimatedMinutes,
+    decimal ShippingFee,
+    decimal TotalAmount,
+    DispatchPaymentMethod PaymentMethod,
+    DispatchStatus Status,
+    string RecipientName,
+    string DestinationAddress,
+    string ReferenceCode,
+    string Notes,
+    string CreatedBy,
+    string ReviewedBy,
+    string ReviewNotes,
+    bool StockRestored,
+    string OriginChannel = "",
+    string PaymentPlatform = "",
+    string ProofFilePath = "",
+    string CourierName = "",
+    bool ShippingPaidByCustomerOnDelivery = false)
+{
+    /// <summary>Gets the formatted folio identifier (for example, <c>#ENV-0001</c>).</summary>
+    public string FolioCode => $"#ENV-{Id:0000}";
+
+    /// <summary>Gets the Spanish label for the dispatch lifecycle state.</summary>
+    public string StatusLabel => Status switch
+    {
+        DispatchStatus.PendingReview => "Pendiente revisión",
+        DispatchStatus.Approved => "Aceptado",
+        DispatchStatus.Dispatched => "Enviado",
+        DispatchStatus.Stopped => "Detenido",
+        DispatchStatus.Returned => "Devuelto",
+        _ => Status.ToString()
+    };
+
+    /// <summary>Gets the Spanish label for the payment modality.</summary>
+    public string PaymentMethodLabel => PaymentMethod switch
+    {
+        DispatchPaymentMethod.CashOnDelivery => "Contra entrega",
+        DispatchPaymentMethod.Prepaid => "Pago previo",
+        _ => PaymentMethod.ToString()
+    };
+
+    /// <summary>Gets whether this dispatch uses cash-on-delivery modality.</summary>
+    public bool IsCashOnDelivery => PaymentMethod == DispatchPaymentMethod.CashOnDelivery;
+
+    /// <summary>Gets whether this dispatch uses prepaid transfer modality.</summary>
+    public bool IsPrepaid => PaymentMethod == DispatchPaymentMethod.Prepaid;
+
+    /// <summary>Gets whether an origin channel (WhatsApp, Instagram, Tienda, etc.) was recorded.</summary>
+    public bool HasOriginChannel => !string.IsNullOrWhiteSpace(OriginChannel);
+
+    /// <summary>Gets whether a payment platform (Nequi, Bancolombia, Zelle, etc.) was recorded.</summary>
+    public bool HasPaymentPlatform => !string.IsNullOrWhiteSpace(PaymentPlatform);
+
+    /// <summary>Gets whether a transfer reference code was recorded.</summary>
+    public bool HasReferenceCode => !string.IsNullOrWhiteSpace(ReferenceCode);
+
+    /// <summary>Gets whether a payment proof screenshot/document is attached.</summary>
+    public bool HasProofFile => !string.IsNullOrWhiteSpace(ProofFilePath);
+
+    /// <summary>Gets the file name of the attached payment proof.</summary>
+    public string ProofFileName => string.IsNullOrWhiteSpace(ProofFilePath)
+        ? string.Empty
+        : Path.GetFileName(ProofFilePath);
+
+    /// <summary>Gets whether a courier or carrier name was recorded for COD.</summary>
+    public bool HasCourierName => !string.IsNullOrWhiteSpace(CourierName);
+
+    /// <summary>Gets the shipping collection explanation for COD dispatches.</summary>
+    public string ShippingCollectionLabel => ShippingPaidByCustomerOnDelivery
+        ? "Lo paga el cliente al recibir"
+        : "Incluido en el total";
+
+    /// <summary>Gets the amount to settle for products/total depending on COD shipping payment mode.</summary>
+    public decimal StoreCollectableAmount => IsCashOnDelivery && ShippingPaidByCustomerOnDelivery
+        ? SubtotalAmount
+        : TotalAmount;
+
+    /// <summary>Gets a compact summary of distance and estimated delivery time.</summary>
+    public string RouteSummary => $"{DistanceKm:0.##} km · {EstimatedMinutes} min";
+
+    /// <summary>Gets whether the 80 mm shipping ticket can be printed for this order.</summary>
+    public bool CanPrintTicket => Status is DispatchStatus.Approved or DispatchStatus.Dispatched;
+
+    /// <summary>Gets whether this order is still waiting for owner approval.</summary>
+    public bool IsPending => Status == DispatchStatus.PendingReview;
+
+    /// <summary>Gets whether this order is approved and ready to dispatch.</summary>
+    public bool IsApproved => Status == DispatchStatus.Approved;
+
+    /// <summary>Gets whether this order can be stopped before delivery.</summary>
+    public bool CanStop => Status is DispatchStatus.PendingReview or DispatchStatus.Approved;
+
+    /// <summary>Gets whether a customer return can be registered for this order.</summary>
+    public bool CanReturn => Status is DispatchStatus.Approved or DispatchStatus.Dispatched;
+}

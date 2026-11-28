@@ -91,6 +91,71 @@
                               Background="{DynamicResource Pearl50Brush}"
                               Style="{StaticResource ModernComboBoxStyle}" />
 
+                    <Border Height="1" Background="{DynamicResource Pearl200Brush}" Margin="0,18,0,14" />
+
+                    <TextBlock Text="Criterios de Tarifa de Envío (Distancia y Tiempo)"
+                               FontSize="13.5"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Define tus tarifas propias: Costo envío = Tarifa base + (km × Costo/km) + (min × Costo/min)."
+                               FontSize="12"
+                               Foreground="{DynamicResource Stone600Brush}"
+                               TextWrapping="Wrap"
+                               Margin="0,3,0,10" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Tarifa base"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,0,5" />
+                            <TextBox Text="{Binding ShippingBaseFeeText, UpdateSourceTrigger=PropertyChanged}"
+                                     IsEnabled="{Binding IsNotBusy}"
+                                     Background="{DynamicResource Pearl50Brush}"
+                                     Tag="Ej. 3000"
+                                     AutomationProperties.Name="Tarifa base de envío"
+                                     Style="{StaticResource ModernTextBoxStyle}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Costo por km"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,0,5" />
+                            <TextBox Text="{Binding ShippingRatePerKmText, UpdateSourceTrigger=PropertyChanged}"
+                                     IsEnabled="{Binding IsNotBusy}"
+                                     Background="{DynamicResource Pearl50Brush}"
+                                     Tag="Ej. 800"
+                                     AutomationProperties.Name="Costo de envío por kilómetro"
+                                     Style="{StaticResource ModernTextBoxStyle}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="4">
+                            <TextBlock Text="Costo por minuto"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,0,5" />
+                            <TextBox Text="{Binding ShippingRatePerMinuteText, UpdateSourceTrigger=PropertyChanged}"
+                                     IsEnabled="{Binding IsNotBusy}"
+                                     Background="{DynamicResource Pearl50Brush}"
+                                     Tag="Ej. 150"
+                                     AutomationProperties.Name="Costo de envío por minuto"
+                                     Style="{StaticResource ModernTextBoxStyle}" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="{Binding ShippingRatesError}" Style="{StaticResource FieldErrorTextStyle}" />
+
                     <!-- Aviso de tasa de cambio del día -->
                     <Border Background="{DynamicResource Cool50Brush}"
                             BorderBrush="{DynamicResource Cool200Brush}"

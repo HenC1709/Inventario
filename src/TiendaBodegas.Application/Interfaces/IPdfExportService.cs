@@ -39,4 +39,11 @@ public interface IPdfExportService
         IEnumerable<LowRotationProductDto> items,
         string? businessName = null,
         int auditDays = 30);
+
+    /// <summary>
+    /// Generates a PDF document listing audited product modifications (quick stock adjustments, dispatches, and edits).
+    /// </summary>
+    byte[] GenerateModificationsPdf(
+        IEnumerable<ProductModificationDto> items,
+        string? businessName = null);
 }

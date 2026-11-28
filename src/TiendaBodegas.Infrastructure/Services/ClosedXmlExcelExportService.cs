@@ -264,6 +264,87 @@ public class ClosedXmlExcelExportService : IExcelExportService
         return SaveToBytes(workbook);
     }
 
+    /// <inheritdoc />
+    public byte[] GenerateModificationsExcel(
+        IEnumerable<ProductModificationDto> items,
+        string? businessName = null)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+
+        var rows = items.ToList();
+        var (resolvedBusiness, _) = ResolveContext(businessName, null);
+
+        using var workbook = new XLWorkbook();
+        var sheet = workbook.Worksheets.Add("Modificaciones");
+
+        ComposeSheetHeader(
+            sheet,
+            resolvedBusiness,
+            "Reporte de Modificaciones de Productos",
+            $"Registros auditados: {rows.Count}",
+            columnCount: 9);
+
+        var headers = new[]
+        {
+            "FECHA",
+            "SKU",
+            "PRODUCTO",
+            "ACCIÓN",
+            "VARIACIÓN",
+            "STOCK ANTERIOR",
+            "STOCK NUEVO",
+            "USUARIO",
+            "DETALLE"
+        };
+
+        WriteTableHeader(sheet, rowIndex: 5, headers, rightAlignedColumns: [5, 6, 7]);
+
+        var currentRow = 6;
+        if (rows.Count == 0)
+        {
+            WriteEmptyNotice(sheet, currentRow, "No existen modificaciones registradas hasta el momento.", columnCount: 9);
+        }
+        else
+        {
+            foreach (var item in rows)
+            {
+                sheet.Cell(currentRow, 1).Value = item.Date.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+                sheet.Cell(currentRow, 2).Value = item.ProductSku;
+                sheet.Cell(currentRow, 3).Value = item.ProductName;
+                sheet.Cell(currentRow, 3).Style.Font.Bold = true;
+                sheet.Cell(currentRow, 4).Value = item.ActionType;
+
+                var deltaCell = sheet.Cell(currentRow, 5);
+                deltaCell.Value = item.SignedDeltaText;
+                deltaCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+                deltaCell.Style.Font.Bold = true;
+
+                SetIntegerCell(sheet.Cell(currentRow, 6), item.PreviousStock);
+                SetIntegerCell(sheet.Cell(currentRow, 7), item.NewStock);
+                sheet.Cell(currentRow, 8).Value = item.PerformedBy;
+                sheet.Cell(currentRow, 9).Value = string.IsNullOrWhiteSpace(item.Notes) ? "-" : item.Notes;
+
+                StyleDataRow(sheet, currentRow, columnCount: 9);
+
+                if (item.QuantityDelta > 0)
+                {
+                    deltaCell.Style.Fill.BackgroundColor = XLColor.FromHtml(SuccessBgHex);
+                    deltaCell.Style.Font.FontColor = XLColor.FromHtml(SuccessTextHex);
+                }
+                else if (item.QuantityDelta < 0)
+                {
+                    deltaCell.Style.Fill.BackgroundColor = XLColor.FromHtml(DangerBgHex);
+                    deltaCell.Style.Font.FontColor = XLColor.FromHtml(DangerTextHex);
+                }
+
+                currentRow++;
+            }
+        }
+
+        ConfigureSheetLayout(sheet, headerRow: 5, lastTableRow: Math.Max(5, rows.Count + 5), columnWidths: [18, 15, 30, 20, 13, 15, 14, 18, 42]);
+        return SaveToBytes(workbook);
+    }
+
     private (string BusinessName, string CurrencyCode) ResolveContext(string? businessName, string? currencyCode)
     {
         var settings = _settingsService?.GetSettings();

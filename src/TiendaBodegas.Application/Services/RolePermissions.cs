@@ -15,6 +15,8 @@ public enum AccessArea
     Suppliers,
     /// <summary>Sales and stock movements.</summary>
     Sales,
+    /// <summary>Shipments and dispatch rectification.</summary>
+    Dispatches,
     /// <summary>Reports and exports.</summary>
     Reports,
     /// <summary>System settings, backups, and user management.</summary>
@@ -28,14 +30,19 @@ public static class RolePermissions
 {
     /// <summary>
     /// Returns whether <paramref name="role"/> may open <paramref name="area"/>.
-    /// Administrators access everything; sellers only Dashboard, Inventory, and Sales.
+    /// Administrators access everything; sellers access Dashboard, Inventory, Sales, and Dispatches (pending creation).
     /// </summary>
     public static bool CanAccess(UserRole role, AccessArea area) => role switch
     {
         UserRole.Administrator => true,
-        UserRole.Seller => area is AccessArea.Dashboard or AccessArea.Inventory or AccessArea.Sales,
+        UserRole.Seller => area is AccessArea.Dashboard or AccessArea.Inventory or AccessArea.Sales or AccessArea.Dispatches,
         _ => false
     };
+
+    /// <summary>
+    /// Returns whether <paramref name="role"/> may approve, stop, dispatch, or register returns for shipments.
+    /// </summary>
+    public static bool CanApproveDispatches(UserRole role) => role == UserRole.Administrator;
 
     /// <summary>
     /// Returns the Spanish display label for a role.

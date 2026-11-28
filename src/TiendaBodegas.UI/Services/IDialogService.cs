@@ -41,4 +41,14 @@ public interface IDialogService
     /// Opens a local file using the default OS viewer when it exists on disk.
     /// </summary>
     void OpenLocalFile(string filePath) { }
+
+    /// <summary>
+    /// Opens the quick stock adjustment modal and returns whether the adjustment was saved.
+    /// </summary>
+    bool ShowStockAdjustmentForm(StockAdjustmentFormViewModel viewModel) => false;
+
+    /// <summary>
+    /// Opens the shipping/dispatch ticket modal and returns whether the dispatch was registered.
+    /// </summary>
+    bool ShowDispatchTicketForm(DispatchTicketFormViewModel viewModel) => false;
 }

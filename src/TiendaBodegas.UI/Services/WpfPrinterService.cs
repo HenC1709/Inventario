@@ -198,6 +198,232 @@ public class WpfPrinterService : IPrinterService
         return _printExecutor(document, jobDescription);
     }
 
+    /// <summary>
+    /// Builds a single-column 80 mm thermal <see cref="FlowDocument"/> for a product shipping/dispatch ticket.
+    /// </summary>
+    public FlowDocument BuildDispatchTicketDocument(
+        DispatchTicketDto ticket,
+        string? businessName = null,
+        string? currencyCode = null)
+    {
+        ArgumentNullException.ThrowIfNull(ticket);
+
+        var settings = _settingsService?.GetSettings();
+        var resolvedBusinessName = string.IsNullOrWhiteSpace(businessName)
+            ? (string.IsNullOrWhiteSpace(settings?.BusinessName) ? DefaultBusinessName : settings.BusinessName.Trim())
+            : businessName.Trim();
+
+        var resolvedCurrency = CurrencyFormatter.NormalizeCurrencyCode(currencyCode ?? settings?.CurrencyCode);
+        var formattedUnitPrice = CurrencyFormatter.Format(ticket.UnitPrice, resolvedCurrency);
+        var formattedSubtotal = CurrencyFormatter.Format(ticket.ResolvedSubtotal, resolvedCurrency);
+        var formattedShippingFee = CurrencyFormatter.Format(ticket.ShippingFee, resolvedCurrency);
+        var formattedTotal = CurrencyFormatter.Format(ticket.TotalAmount, resolvedCurrency);
+        var folioCode = $"#ENV-{ticket.MovementId:0000}";
+
+        var document = new FlowDocument
+        {
+            PageWidth = ThermalPrintableWidthDips,
+            PagePadding = ThermalPagePadding,
+            ColumnWidth = ThermalPrintableWidthDips,
+            ColumnGap = 0,
+            FontFamily = new FontFamily("Consolas, Segoe UI"),
+            FontSize = 10.5,
+            Foreground = Brushes.Black,
+            Background = Brushes.White
+        };
+
+        document.Blocks.Add(new Paragraph(new Run(resolvedBusinessName))
+        {
+            TextAlignment = TextAlignment.Center,
+            FontSize = 13,
+            FontWeight = FontWeights.Bold,
+            Margin = new Thickness(0, 0, 0, 2)
+        });
+
+        document.Blocks.Add(new Paragraph
+        {
+            TextAlignment = TextAlignment.Center,
+            FontSize = 9.5,
+            Margin = new Thickness(0, 0, 0, 4),
+            Inlines =
+            {
+                new Run("TICKET DE ENVÍO") { FontWeight = FontWeights.Bold },
+                new LineBreak(),
+                new Run($"Folio: {folioCode}"),
+                new LineBreak(),
+                new Run($"Fecha: {ticket.Date.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)}"),
+                new LineBreak(),
+                new Run($"Despachó: {ticket.DispatchedBy}")
+            }
+        });
+
+        document.Blocks.Add(CreateDividerParagraph());
+
+        var destinationParagraph = new Paragraph
+        {
+            FontSize = 9.5,
+            Margin = new Thickness(0, 2, 0, 2),
+            Inlines =
+            {
+                new Run("Modalidad: ") { FontWeight = FontWeights.Bold },
+                new Run(ticket.PaymentMethodLabel),
+                new LineBreak(),
+                new Run("Destinatario: ") { FontWeight = FontWeights.Bold },
+                new Run(ticket.RecipientName),
+                new LineBreak(),
+                new Run("Destino: ") { FontWeight = FontWeights.Bold },
+                new Run(ticket.DestinationAddress)
+            }
+        };
+
+        if (!string.IsNullOrWhiteSpace(ticket.OriginChannel))
+        {
+            destinationParagraph.Inlines.Add(new LineBreak());
+            destinationParagraph.Inlines.Add(new Run("Canal: ") { FontWeight = FontWeights.Bold });
+            destinationParagraph.Inlines.Add(new Run(ticket.OriginChannel));
+        }
+
+        if (!string.IsNullOrWhiteSpace(ticket.PaymentPlatform))
+        {
+            destinationParagraph.Inlines.Add(new LineBreak());
+            destinationParagraph.Inlines.Add(new Run("Medio pago: ") { FontWeight = FontWeights.Bold });
+            destinationParagraph.Inlines.Add(new Run(ticket.PaymentPlatform));
+        }
+
+        if (!string.IsNullOrWhiteSpace(ticket.CourierName))
+        {
+            destinationParagraph.Inlines.Add(new LineBreak());
+            destinationParagraph.Inlines.Add(new Run("Repartidor: ") { FontWeight = FontWeights.Bold });
+            destinationParagraph.Inlines.Add(new Run(ticket.CourierName));
+        }
+
+        if (ticket.ShippingPaidByCustomerOnDelivery)
+        {
+            destinationParagraph.Inlines.Add(new LineBreak());
+            destinationParagraph.Inlines.Add(new Run("Domicilio: ") { FontWeight = FontWeights.Bold });
+            destinationParagraph.Inlines.Add(new Run("Lo paga el cliente al recibir"));
+        }
+
+        if (ticket.DistanceKm > 0m || ticket.EstimatedMinutes > 0)
+        {
+            destinationParagraph.Inlines.Add(new LineBreak());
+            destinationParagraph.Inlines.Add(new Run("Ruta: ") { FontWeight = FontWeights.Bold });
+            destinationParagraph.Inlines.Add(new Run($"{ticket.DistanceKm:0.##} km · {ticket.EstimatedMinutes} min"));
+        }
+
+        if (!string.IsNullOrWhiteSpace(ticket.ReferenceCode))
+        {
+            destinationParagraph.Inlines.Add(new LineBreak());
+            destinationParagraph.Inlines.Add(new Run("Referencia: ") { FontWeight = FontWeights.Bold });
+            destinationParagraph.Inlines.Add(new Run(ticket.ReferenceCode));
+        }
+
+        document.Blocks.Add(destinationParagraph);
+        document.Blocks.Add(CreateDividerParagraph());
+
+        document.Blocks.Add(new Paragraph
+        {
+            Margin = new Thickness(0, 2, 0, 2),
+            Inlines =
+            {
+                new Run(ticket.ProductName) { FontWeight = FontWeights.Bold },
+                new LineBreak(),
+                new Run($"SKU: {ticket.ProductSku} | Cantidad: {ticket.Quantity} u.") { FontSize = 9.5 }
+            }
+        });
+
+        var contentWidth = ThermalPrintableWidthDips - ThermalPagePadding.Left - ThermalPagePadding.Right;
+        var lineTable = new Table
+        {
+            CellSpacing = 0,
+            Margin = new Thickness(0, 2, 0, 4)
+        };
+        lineTable.Columns.Add(new TableColumn { Width = new GridLength(contentWidth * 0.58) });
+        lineTable.Columns.Add(new TableColumn { Width = new GridLength(contentWidth * 0.42) });
+
+        var rowGroup = new TableRowGroup();
+        var detailRow = new TableRow();
+        detailRow.Cells.Add(new TableCell(new Paragraph(new Run($"{ticket.Quantity} x {formattedUnitPrice}"))
+        {
+            Margin = new Thickness(0),
+            FontSize = 10
+        }));
+        detailRow.Cells.Add(new TableCell(new Paragraph(new Run(formattedSubtotal))
+        {
+            Margin = new Thickness(0),
+            FontSize = 10,
+            FontWeight = FontWeights.SemiBold,
+            TextAlignment = TextAlignment.Right
+        }));
+        rowGroup.Rows.Add(detailRow);
+
+        if (ticket.ShippingFee > 0m)
+        {
+            var feeRow = new TableRow();
+            feeRow.Cells.Add(new TableCell(new Paragraph(new Run("Tarifa de envío"))
+            {
+                Margin = new Thickness(0, 2, 0, 0),
+                FontSize = 9.5
+            }));
+            feeRow.Cells.Add(new TableCell(new Paragraph(new Run(formattedShippingFee))
+            {
+                Margin = new Thickness(0, 2, 0, 0),
+                FontSize = 9.5,
+                FontWeight = FontWeights.SemiBold,
+                TextAlignment = TextAlignment.Right
+            }));
+            rowGroup.Rows.Add(feeRow);
+        }
+
+        lineTable.RowGroups.Add(rowGroup);
+        document.Blocks.Add(lineTable);
+
+        if (!string.IsNullOrWhiteSpace(ticket.Notes))
+        {
+            document.Blocks.Add(new Paragraph(new Run($"Obs.: {ticket.Notes.Trim()}"))
+            {
+                FontSize = 9.5,
+                Margin = new Thickness(0, 0, 0, 4)
+            });
+        }
+
+        document.Blocks.Add(CreateDividerParagraph());
+
+        document.Blocks.Add(new Paragraph(new Run($"VALOR ENVÍO ({resolvedCurrency}): {formattedTotal}"))
+        {
+            TextAlignment = TextAlignment.Right,
+            FontSize = 11,
+            FontWeight = FontWeights.Bold,
+            Margin = new Thickness(0, 2, 0, 10)
+        });
+
+        document.Blocks.Add(new Paragraph(new Run("Recibido conforme: ________________"))
+        {
+            TextAlignment = TextAlignment.Center,
+            FontSize = 9,
+            Margin = new Thickness(0, 4, 0, 6)
+        });
+
+        document.Blocks.Add(new Paragraph(new Run("Documento de envío generado localmente"))
+        {
+            TextAlignment = TextAlignment.Center,
+            FontSize = 8.5,
+            Margin = new Thickness(0)
+        });
+
+        return document;
+    }
+
+    /// <inheritdoc />
+    public bool PrintDispatchTicket(
+        DispatchTicketDto ticket,
+        string? businessName = null,
+        string? currencyCode = null)
+    {
+        var document = BuildDispatchTicketDocument(ticket, businessName, currencyCode);
+        return _printExecutor(document, $"Ticket Envío ENV-{ticket.MovementId:0000}");
+    }
+
     private static Paragraph CreateDividerParagraph()
     {
         return new Paragraph(new Run(DividerLine))

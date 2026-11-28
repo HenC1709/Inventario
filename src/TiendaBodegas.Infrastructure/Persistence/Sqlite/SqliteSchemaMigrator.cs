@@ -91,6 +91,81 @@ public static class SqliteSchemaMigrator
                     IsActive INTEGER NOT NULL DEFAULT 1 CHECK (IsActive IN (0, 1)),
                     CreatedAtUtc TEXT NOT NULL
                 );
+                """),
+        new SchemaMigration(
+            Version: 4,
+            Description: "Add ProductModifications audit table for stock adjustments, dispatches, and catalog changes",
+            Sql: """
+                CREATE TABLE IF NOT EXISTS ProductModifications (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    Date TEXT NOT NULL,
+                    ProductId INTEGER NOT NULL,
+                    ProductSku TEXT NOT NULL,
+                    ProductName TEXT NOT NULL,
+                    ActionType TEXT NOT NULL,
+                    QuantityDelta INTEGER NOT NULL,
+                    PreviousStock INTEGER NOT NULL,
+                    NewStock INTEGER NOT NULL,
+                    PerformedBy TEXT NOT NULL DEFAULT 'Sistema',
+                    Notes TEXT NOT NULL DEFAULT ''
+                );
+
+                CREATE INDEX IF NOT EXISTS IX_ProductModifications_Date
+                    ON ProductModifications (Date);
+
+                CREATE INDEX IF NOT EXISTS IX_ProductModifications_ProductId
+                    ON ProductModifications (ProductId);
+                """),
+        new SchemaMigration(
+            Version: 5,
+            Description: "Add owner shipping rate criteria to Settings and Dispatches table for shipment rectification",
+            Sql: """
+                ALTER TABLE Settings ADD COLUMN ShippingBaseFee TEXT NOT NULL DEFAULT '0';
+                ALTER TABLE Settings ADD COLUMN ShippingRatePerKm TEXT NOT NULL DEFAULT '0';
+                ALTER TABLE Settings ADD COLUMN ShippingRatePerMinute TEXT NOT NULL DEFAULT '0';
+
+                CREATE TABLE IF NOT EXISTS Dispatches (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    CreatedAt TEXT NOT NULL,
+                    UpdatedAt TEXT NOT NULL,
+                    MovementId INTEGER NOT NULL,
+                    ProductId INTEGER NOT NULL,
+                    ProductSku TEXT NOT NULL,
+                    ProductName TEXT NOT NULL,
+                    Quantity INTEGER NOT NULL CHECK (Quantity > 0),
+                    UnitPrice TEXT NOT NULL,
+                    SubtotalAmount TEXT NOT NULL,
+                    DistanceKm TEXT NOT NULL DEFAULT '0',
+                    EstimatedMinutes INTEGER NOT NULL DEFAULT 0,
+                    ShippingFee TEXT NOT NULL DEFAULT '0',
+                    TotalAmount TEXT NOT NULL,
+                    PaymentMethod INTEGER NOT NULL CHECK (PaymentMethod IN (0, 1)),
+                    Status INTEGER NOT NULL CHECK (Status IN (0, 1, 2, 3, 4)),
+                    RecipientName TEXT NOT NULL,
+                    DestinationAddress TEXT NOT NULL,
+                    ReferenceCode TEXT NOT NULL DEFAULT '',
+                    Notes TEXT NOT NULL DEFAULT '',
+                    CreatedBy TEXT NOT NULL DEFAULT 'Sistema',
+                    ReviewedBy TEXT NOT NULL DEFAULT '',
+                    ReviewNotes TEXT NOT NULL DEFAULT '',
+                    StockRestored INTEGER NOT NULL DEFAULT 0 CHECK (StockRestored IN (0, 1))
+                );
+
+                CREATE INDEX IF NOT EXISTS IX_Dispatches_Status
+                    ON Dispatches (Status);
+
+                CREATE INDEX IF NOT EXISTS IX_Dispatches_CreatedAt
+                    ON Dispatches (CreatedAt);
+                """),
+        new SchemaMigration(
+            Version: 6,
+            Description: "Add origin channel, payment platform, proof file path, courier name, and COD shipping collection mode to Dispatches",
+            Sql: """
+                ALTER TABLE Dispatches ADD COLUMN OriginChannel TEXT NOT NULL DEFAULT '';
+                ALTER TABLE Dispatches ADD COLUMN PaymentPlatform TEXT NOT NULL DEFAULT '';
+                ALTER TABLE Dispatches ADD COLUMN ProofFilePath TEXT NOT NULL DEFAULT '';
+                ALTER TABLE Dispatches ADD COLUMN CourierName TEXT NOT NULL DEFAULT '';
+                ALTER TABLE Dispatches ADD COLUMN ShippingPaidByCustomerOnDelivery INTEGER NOT NULL DEFAULT 0 CHECK (ShippingPaidByCustomerOnDelivery IN (0, 1));
                 """)
     ];
 

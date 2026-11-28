@@ -276,6 +276,87 @@ public class QuestPdfExportService : IPdfExportService
         }).GeneratePdf();
     }
 
+    /// <inheritdoc />
+    public byte[] GenerateModificationsPdf(
+        IEnumerable<ProductModificationDto> items,
+        string? businessName = null)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+
+        var rows = items.ToList();
+        var (resolvedBusiness, _) = ResolveContext(businessName, null);
+
+        return Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                ConfigureStandardPage(page, PageSizes.A4.Landscape());
+                page.Header().Element(h => ComposeHeader(
+                    h,
+                    resolvedBusiness,
+                    "Reporte de Modificaciones de Productos",
+                    $"Registros auditados: {rows.Count}"));
+
+                page.Content().PaddingVertical(12).Column(column =>
+                {
+                    if (rows.Count == 0)
+                    {
+                        column.Item()
+                            .Text("No existen modificaciones registradas hasta el momento.")
+                            .FontColor(TextMutedHex)
+                            .Italic();
+                        return;
+                    }
+
+                    column.Item().Table(table =>
+                    {
+                        table.ColumnsDefinition(columns =>
+                        {
+                            columns.ConstantColumn(86);
+                            columns.ConstantColumn(72);
+                            columns.RelativeColumn(1.6f);
+                            columns.ConstantColumn(96);
+                            columns.ConstantColumn(56);
+                            columns.ConstantColumn(74);
+                            columns.ConstantColumn(84);
+                            columns.RelativeColumn(2.1f);
+                        });
+
+                        table.Header(header =>
+                        {
+                            StyleHeaderCell(header.Cell()).Text("FECHA");
+                            StyleHeaderCell(header.Cell()).Text("SKU");
+                            StyleHeaderCell(header.Cell()).Text("PRODUCTO");
+                            StyleHeaderCell(header.Cell()).Text("ACCIÓN");
+                            StyleHeaderCell(header.Cell()).AlignRight().Text("DELTA");
+                            StyleHeaderCell(header.Cell()).AlignCenter().Text("STOCK");
+                            StyleHeaderCell(header.Cell()).Text("USUARIO");
+                            StyleHeaderCell(header.Cell()).Text("DETALLE");
+                        });
+
+                        foreach (var item in rows)
+                        {
+                            var deltaColor = item.QuantityDelta > 0
+                                ? "#065F46"
+                                : (item.QuantityDelta < 0 ? "#B91C1C" : TextMutedHex);
+
+                            StyleBodyCell(table.Cell()).Text(item.Date.ToString("dd/MM/yy HH:mm", CultureInfo.InvariantCulture));
+                            StyleBodyCell(table.Cell()).Text(item.ProductSku);
+                            StyleBodyCell(table.Cell()).Text(item.ProductName).SemiBold();
+                            StyleBodyCell(table.Cell()).Text(item.ActionType);
+                            StyleBodyCell(table.Cell()).AlignRight().Text(item.SignedDeltaText).Bold().FontColor(deltaColor);
+                            StyleBodyCell(table.Cell()).AlignCenter().Text(item.StockTransitionText);
+                            StyleBodyCell(table.Cell()).Text(item.PerformedBy);
+                            StyleBodyCell(table.Cell()).Text(string.IsNullOrWhiteSpace(item.Notes) ? "-" : item.Notes);
+                        }
+                    });
+                });
+
+                page.Footer().Element(ComposeFooter);
+            });
+        }).GeneratePdf();
+    }
+
     private (string BusinessName, string CurrencyCode) ResolveContext(string? businessName, string? currencyCode)
     {
         var settings = _settingsService?.GetSettings();

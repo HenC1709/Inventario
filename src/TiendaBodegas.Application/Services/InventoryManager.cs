@@ -14,6 +14,8 @@ public class InventoryManager : IInventoryService
     private readonly IStockMovementRepository _movementRepository;
     private readonly IProductRepository _productRepository;
     private readonly ISupplierRepository? _supplierRepository;
+    private readonly IProductModificationRepository? _modificationRepository;
+    private readonly IAuthService? _authService;
 
     /// <summary>
     /// Initializes a new instance of <see cref="InventoryManager"/>.
@@ -21,11 +23,15 @@ public class InventoryManager : IInventoryService
     public InventoryManager(
         IStockMovementRepository movementRepository,
         IProductRepository productRepository,
-        ISupplierRepository? supplierRepository = null)
+        ISupplierRepository? supplierRepository = null,
+        IProductModificationRepository? modificationRepository = null,
+        IAuthService? authService = null)
     {
         _movementRepository = movementRepository;
         _productRepository = productRepository;
         _supplierRepository = supplierRepository;
+        _modificationRepository = modificationRepository;
+        _authService = authService;
     }
 
     /// <summary>
@@ -299,6 +305,218 @@ public class InventoryManager : IInventoryService
             .ThenBy(row => row.LastMovementDate)
             .ThenBy(row => row.ProductName, StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    /// <summary>
+    /// Applies a signed quick stock adjustment (+N or -N) without editing product catalog metadata
+    /// and persists an auditable modification entry.
+    /// </summary>
+    public ProductModificationDto AdjustStockQuick(int productId, int quantityDelta, string notes = "")
+    {
+        if (quantityDelta == 0)
+            throw new ArgumentOutOfRangeException(nameof(quantityDelta), "La cantidad de ajuste debe ser distinta de cero.");
+
+        var product = GetRequiredProduct(productId);
+        var previousStock = GetTotalStockByProduct(productId);
+        var cleanNotes = (notes ?? string.Empty).Trim();
+
+        if (quantityDelta > 0)
+        {
+            var movementNote = string.IsNullOrEmpty(cleanNotes)
+                ? "Suma rápida desde inventario"
+                : $"Suma rápida: {cleanNotes}";
+            RegisterEntry(productId, quantityDelta, movementNote);
+        }
+        else
+        {
+            var reduction = -quantityDelta;
+            var movementNote = string.IsNullOrEmpty(cleanNotes)
+                ? "Reducción rápida desde inventario"
+                : $"Reducción rápida: {cleanNotes}";
+            RegisterExit(productId, reduction, movementNote);
+        }
+
+        var newStock = previousStock + quantityDelta;
+        var actionType = quantityDelta > 0 ? "Suma rápida" : "Reducción rápida";
+        var detailNotes = string.IsNullOrEmpty(cleanNotes)
+            ? (quantityDelta > 0 ? "Incremento directo desde fila de inventario" : "Reducción directa desde fila de inventario")
+            : cleanNotes;
+
+        var record = new ProductModification(
+            product.Id,
+            product.SKU,
+            product.Name,
+            actionType,
+            quantityDelta,
+            previousStock,
+            newStock,
+            ResolveCurrentActor(),
+            detailNotes);
+
+        _modificationRepository?.Add(record);
+        return ToModificationDto(record);
+    }
+
+    /// <summary>
+    /// Registers a stock dispatch exit with recipient/destination metadata, persists an audit modification,
+    /// and returns a <see cref="DispatchTicketDto"/> for thermal 80 mm printing.
+    /// </summary>
+    public DispatchTicketDto RegisterDispatch(
+        int productId,
+        int quantity,
+        string recipientName,
+        string destinationAddress,
+        string referenceCode = "",
+        string notes = "")
+    {
+        ValidateQuantity(quantity);
+        var product = GetRequiredProduct(productId);
+
+        var recipient = (recipientName ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(recipient))
+            throw new ArgumentException("El destinatario del envío es obligatorio.", nameof(recipientName));
+
+        var destination = (destinationAddress ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(destination))
+            throw new ArgumentException("La dirección o destino de envío es obligatorio.", nameof(destinationAddress));
+
+        var previousStock = GetTotalStockByProduct(productId);
+        if (previousStock < quantity)
+        {
+            throw new InvalidOperationException(
+                $"Stock insuficiente para envío. Disponible: {previousStock}, solicitado: {quantity}.");
+        }
+
+        var cleanReference = (referenceCode ?? string.Empty).Trim();
+        var cleanNotes = (notes ?? string.Empty).Trim();
+
+        var summaryParts = new List<string>
+        {
+            $"Envío a {recipient} ({destination})"
+        };
+        if (!string.IsNullOrEmpty(cleanReference))
+            summaryParts.Add($"Ref: {cleanReference}");
+        if (!string.IsNullOrEmpty(cleanNotes))
+            summaryParts.Add(cleanNotes);
+
+        var combinedNote = string.Join(" · ", summaryParts);
+        var movement = new StockMovement(productId, quantity, MovementType.Exit, combinedNote);
+        _movementRepository.Add(movement);
+
+        var actor = ResolveCurrentActor();
+        var newStock = previousStock - quantity;
+        var modification = new ProductModification(
+            product.Id,
+            product.SKU,
+            product.Name,
+            "Envío",
+            -quantity,
+            previousStock,
+            newStock,
+            actor,
+            combinedNote,
+            movement.Date);
+
+        _modificationRepository?.Add(modification);
+
+        return new DispatchTicketDto(
+            movement.Id,
+            movement.Date,
+            product.Id,
+            product.SKU,
+            product.Name,
+            quantity,
+            product.SalePrice,
+            product.SalePrice * quantity,
+            recipient,
+            destination,
+            cleanReference,
+            cleanNotes,
+            actor);
+    }
+
+    /// <summary>
+    /// Retrieves audited product modifications matching optional filter criteria, ordered from newest to oldest.
+    /// </summary>
+    public IEnumerable<ProductModificationDto> GetProductModifications(ProductModificationFilter? filter = null)
+    {
+        if (_modificationRepository == null)
+            return Enumerable.Empty<ProductModificationDto>();
+
+        IEnumerable<ProductModification> query = _modificationRepository.GetAll();
+
+        if (filter != null)
+        {
+            if (filter.FromDate.HasValue)
+            {
+                var fromDate = filter.FromDate.Value;
+                query = query.Where(m => m.Date >= fromDate);
+            }
+
+            if (filter.ToDate.HasValue)
+            {
+                var toDate = filter.ToDate.Value;
+                query = toDate.TimeOfDay == TimeSpan.Zero
+                    ? query.Where(m => m.Date < toDate.Date.AddDays(1))
+                    : query.Where(m => m.Date <= toDate);
+            }
+
+            if (!string.IsNullOrWhiteSpace(filter.ActionType))
+            {
+                var actionType = filter.ActionType.Trim();
+                query = query.Where(m => string.Equals(m.ActionType, actionType, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
+            {
+                var term = filter.SearchTerm.Trim();
+                query = query.Where(m =>
+                    m.ProductName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || m.ProductSku.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || m.Notes.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || m.PerformedBy.Contains(term, StringComparison.OrdinalIgnoreCase));
+            }
+        }
+
+        return query
+            .OrderByDescending(m => m.Date)
+            .ThenByDescending(m => m.Id)
+            .Select(ToModificationDto)
+            .ToList();
+    }
+
+    private Product GetRequiredProduct(int productId)
+    {
+        if (productId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(productId), "El identificador del producto debe ser mayor a cero.");
+
+        return _productRepository.GetById(productId)
+            ?? throw new ArgumentException("El producto especificado no existe.", nameof(productId));
+    }
+
+    private string ResolveCurrentActor()
+    {
+        var user = _authService?.CurrentUser;
+        if (user == null)
+            return "Sistema";
+
+        return string.IsNullOrWhiteSpace(user.DisplayName) ? user.Username : user.DisplayName;
+    }
+
+    private static ProductModificationDto ToModificationDto(ProductModification record)
+    {
+        return new ProductModificationDto(
+            record.Id,
+            record.Date,
+            record.ProductId,
+            record.ProductSku,
+            record.ProductName,
+            record.ActionType,
+            record.QuantityDelta,
+            record.PreviousStock,
+            record.NewStock,
+            record.PerformedBy,
+            record.Notes);
     }
 
     /// <summary>

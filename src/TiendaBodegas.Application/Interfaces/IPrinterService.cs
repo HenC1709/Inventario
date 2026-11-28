@@ -18,4 +18,13 @@ public interface IPrinterService
         StockMovementDisplayDto movement,
         string? businessName = null,
         string? currencyCode = null);
+
+    /// <summary>
+    /// Opens the system print dialog and dispatches an 80 mm shipping/dispatch ticket for a product exit.
+    /// Returns <c>true</c> if the user confirmed printing; <c>false</c> if cancelled.
+    /// </summary>
+    bool PrintDispatchTicket(
+        DispatchTicketDto ticket,
+        string? businessName = null,
+        string? currencyCode = null) => false;
 }

@@ -1,0 +1,405 @@
+<UserControl x:Class="TiendaBodegas.UI.Views.DispatchesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:conv="clr-namespace:TiendaBodegas.UI.Converters"
+             mc:Ignorable="d"
+             d:DesignHeight="660" d:DesignWidth="980">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <conv:CurrencyAmountConverter x:Key="CurrencyAmountConverter" />
+
+        <DataTemplate x:Key="DispatchStatusPillTemplate">
+            <Border HorizontalAlignment="Center" VerticalAlignment="Center" Padding="9,3" CornerRadius="8" BorderThickness="1">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="{DynamicResource WarningBgBrush}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding StatusLabel}" Value="Aceptado">
+                                <Setter Property="Background" Value="{DynamicResource Cool50Brush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource Cool200Brush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding StatusLabel}" Value="Enviado">
+                                <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource SuccessBorderBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding StatusLabel}" Value="Detenido">
+                                <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding StatusLabel}" Value="Devuelto">
+                                <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TextBlock Text="{Binding StatusLabel}" FontSize="11" FontWeight="SemiBold">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding StatusLabel}" Value="Aceptado">
+                                    <Setter Property="Foreground" Value="{DynamicResource Cool700Brush}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding StatusLabel}" Value="Enviado">
+                                    <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding StatusLabel}" Value="Detenido">
+                                    <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding StatusLabel}" Value="Devuelto">
+                                    <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,16">
+            <StackPanel>
+                <TextBlock Text="Rectificación y Control de Envíos" Style="{StaticResource PageTitleTextStyle}" />
+                <TextBlock Text="Verifica comprobantes o modalidad contra entrega antes de aprobar e imprimir tickets 80 mm, y gestiona detenciones o devoluciones."
+                           Style="{StaticResource PageSubtitleTextStyle}"
+                           Margin="0,3,0,0" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Tarjetas resumen clicables -->
+        <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,14">
+            <Button Command="{Binding FilterPendingCommand}" Style="{StaticResource KpiCardButtonStyle}" Margin="0,0,10,0">
+                <Border Style="{StaticResource KpiPrimaryFocusCardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="Pendientes de revisión" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource Stone600Brush}" />
+                        <TextBlock Text="{Binding PendingCount}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource Warm600Brush}" Margin="0,8,0,0" />
+                    </StackPanel>
+                </Border>
+            </Button>
+
+            <Button Command="{Binding FilterApprovedCommand}" Style="{StaticResource KpiCardButtonStyle}" Margin="0,0,10,0">
+                <Border Style="{StaticResource KpiCardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="Aceptados (ticket listo)" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource Stone600Brush}" />
+                        <TextBlock Text="{Binding ApprovedCount}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource Cool600Brush}" Margin="0,8,0,0" />
+                    </StackPanel>
+                </Border>
+            </Button>
+
+            <Button Command="{Binding FilterDispatchedCommand}" Style="{StaticResource KpiCardButtonStyle}" Margin="0,0,10,0">
+                <Border Style="{StaticResource KpiCardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="Enviados" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource Stone600Brush}" />
+                        <TextBlock Text="{Binding DispatchedCount}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource SuccessTextBrush}" Margin="0,8,0,0" />
+                    </StackPanel>
+                </Border>
+            </Button>
+
+            <Button Command="{Binding ResetFiltersCommand}" Style="{StaticResource KpiCardButtonStyle}">
+                <Border Style="{StaticResource KpiCardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="Detenidos / Devueltos" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource Stone600Brush}" />
+                        <TextBlock Text="{Binding StoppedOrReturnedCount}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource DangerTextBrush}" Margin="0,8,0,0" />
+                    </StackPanel>
+                </Border>
+            </Button>
+        </UniformGrid>
+
+        <!-- Barra de filtros y creación -->
+        <Grid Grid.Row="2" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBox Width="250"
+                         Margin="0,0,10,4"
+                         Style="{StaticResource ModernTextBoxStyle}"
+                         Tag="Buscar folio, destinatario, SKU..."
+                         AutomationProperties.Name="Buscar envíos por folio, destinatario o producto"
+                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+
+                <ComboBox Width="170"
+                          Margin="0,0,10,4"
+                          Style="{StaticResource ModernComboBoxStyle}"
+                          ItemsSource="{Binding StatusFilters}"
+                          SelectedItem="{Binding SelectedStatusFilter, Mode=TwoWay}"
+                          DisplayMemberPath="Label"
+                          AutomationProperties.Name="Filtrar envíos por estado" />
+
+                <ComboBox Width="165"
+                          Margin="0,0,10,4"
+                          Style="{StaticResource ModernComboBoxStyle}"
+                          ItemsSource="{Binding PaymentFilters}"
+                          SelectedItem="{Binding SelectedPaymentFilter, Mode=TwoWay}"
+                          DisplayMemberPath="Label"
+                          AutomationProperties.Name="Filtrar envíos por modalidad de pago" />
+
+                <Button Content="Limpiar"
+                        Command="{Binding ResetFiltersCommand}"
+                        Style="{StaticResource NeutralButtonStyle}"
+                        Margin="0,0,0,4" />
+            </WrapPanel>
+
+            <Button Grid.Column="1"
+                    Content="+ Nuevo envío"
+                    Command="{Binding CreateDispatchCommand}"
+                    Style="{StaticResource PrimaryButtonStyle}"
+                    VerticalAlignment="Top" />
+        </Grid>
+
+        <Border Grid.Row="3" Style="{StaticResource StatusBannerBorderStyle}">
+            <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource StatusBannerTextStyle}" />
+        </Border>
+
+        <!-- Tabla de envíos + Panel de rectificación -->
+        <Grid Grid.Row="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="340" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Padding="0">
+                <Grid>
+                    <DataGrid ItemsSource="{Binding Dispatches}"
+                              SelectedItem="{Binding SelectedDispatch, Mode=TwoWay}"
+                              AutoGenerateColumns="False"
+                              CanUserSortColumns="False"
+                              BorderThickness="0"
+                              Style="{StaticResource ModernDataGridStyle}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="FOLIO" Binding="{Binding FolioCode}" Width="92">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="FontFamily" Value="{StaticResource MonoFontFamily}" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="DESTINATARIO" Binding="{Binding RecipientName}" Width="135" />
+                            <DataGridTextColumn Header="PRODUCTO" Binding="{Binding ProductName}" Width="*" />
+                            <DataGridTextColumn Header="CANT." Binding="{Binding Quantity}" Width="56" />
+                            <DataGridTextColumn Header="MODALIDAD" Binding="{Binding PaymentMethodLabel}" Width="105" />
+                            <DataGridTemplateColumn Header="TOTAL" Width="108">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock HorizontalAlignment="Right" FontWeight="SemiBold" VerticalAlignment="Center">
+                                            <TextBlock.Text>
+                                                <MultiBinding Converter="{StaticResource CurrencyAmountConverter}">
+                                                    <Binding Path="TotalAmount" />
+                                                    <Binding Path="DataContext.CurrencyCode" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                                </MultiBinding>
+                                            </TextBlock.Text>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="ESTADO" CellTemplate="{StaticResource DispatchStatusPillTemplate}" Width="128" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <TextBlock Text="No hay envíos registrados para los filtros seleccionados."
+                               Foreground="{DynamicResource Stone600Brush}"
+                               FontSize="13"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Margin="0,36,0,0"
+                               Visibility="{Binding HasNoDispatches, Converter={StaticResource BoolToVisibility}}" />
+                </Grid>
+            </Border>
+
+            <!-- Panel lateral de rectificación -->
+            <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}" Padding="18">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <Grid>
+                        <TextBlock Text="Seleccione un envío de la lista para revisar sus datos, aceptar la impresión del ticket, detenerlo o registrar una devolución."
+                                   Foreground="{DynamicResource Stone600Brush}"
+                                   FontSize="12.5"
+                                   TextWrapping="Wrap"
+                                   VerticalAlignment="Center"
+                                   Visibility="{Binding HasNoDispatches, Converter={StaticResource BoolToVisibility}}" />
+
+                        <StackPanel Visibility="{Binding HasSelectedDispatch, Converter={StaticResource BoolToVisibility}}">
+                            <Grid Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding SelectedDispatch.FolioCode}"
+                                               FontFamily="{StaticResource MonoFontFamily}"
+                                               FontSize="13"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource Cool600Brush}" />
+                                    <TextBlock Text="{Binding SelectedDispatch.RecipientName}"
+                                               FontSize="16"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+
+                            <Border Background="{DynamicResource Pearl50Brush}"
+                                    BorderBrush="{DynamicResource Pearl200Brush}"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="12,10"
+                                    Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap">
+                                        <Run Text="Producto: " FontWeight="SemiBold" />
+                                        <Run Text="{Binding SelectedDispatch.ProductName, Mode=OneWay}" />
+                                        <Run Text="{Binding SelectedDispatch.Quantity, Mode=OneWay, StringFormat=' ({0} u.)'}" FontWeight="Bold" />
+                                    </TextBlock>
+                                    <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0">
+                                        <Run Text="Destino: " FontWeight="SemiBold" />
+                                        <Run Text="{Binding SelectedDispatch.DestinationAddress, Mode=OneWay}" />
+                                    </TextBlock>
+                                    <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0">
+                                        <Run Text="Modalidad: " FontWeight="SemiBold" />
+                                        <Run Text="{Binding SelectedDispatch.PaymentMethodLabel, Mode=OneWay}" />
+                                    </TextBlock>
+                                    <TextBlock FontSize="12"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               Margin="0,4,0,0"
+                                               Visibility="{Binding SelectedDispatch.HasOriginChannel, Converter={StaticResource BoolToVisibility}}">
+                                        <Run Text="Canal: " FontWeight="SemiBold" />
+                                        <Run Text="{Binding SelectedDispatch.OriginChannel, Mode=OneWay}" />
+                                    </TextBlock>
+                                    <TextBlock FontSize="12"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               Margin="0,4,0,0"
+                                               Visibility="{Binding SelectedDispatch.HasPaymentPlatform, Converter={StaticResource BoolToVisibility}}">
+                                        <Run Text="Medio de pago: " FontWeight="SemiBold" />
+                                        <Run Text="{Binding SelectedDispatch.PaymentPlatform, Mode=OneWay}" />
+                                    </TextBlock>
+                                    <TextBlock FontSize="12"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               Margin="0,4,0,0"
+                                               Visibility="{Binding SelectedDispatch.HasReferenceCode, Converter={StaticResource BoolToVisibility}}">
+                                        <Run Text="Referencia: " FontWeight="SemiBold" />
+                                        <Run Text="{Binding SelectedDispatch.ReferenceCode, Mode=OneWay}" FontFamily="{StaticResource MonoFontFamily}" />
+                                    </TextBlock>
+                                    <TextBlock FontSize="12"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               Margin="0,4,0,0"
+                                               Visibility="{Binding SelectedDispatch.HasCourierName, Converter={StaticResource BoolToVisibility}}">
+                                        <Run Text="Repartidor: " FontWeight="SemiBold" />
+                                        <Run Text="{Binding SelectedDispatch.CourierName, Mode=OneWay}" />
+                                    </TextBlock>
+                                    <TextBlock FontSize="12"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               Margin="0,4,0,0"
+                                               Visibility="{Binding SelectedDispatch.IsCashOnDelivery, Converter={StaticResource BoolToVisibility}}">
+                                        <Run Text="Domicilio: " FontWeight="SemiBold" />
+                                        <Run Text="{Binding SelectedDispatch.ShippingCollectionLabel, Mode=OneWay}" />
+                                    </TextBlock>
+                                    <Button Content="{Binding SelectedDispatch.ProofFileName, StringFormat='Ver captura: {0}'}"
+                                            Command="{Binding OpenSelectedProofCommand}"
+                                            Style="{StaticResource NeutralButtonStyle}"
+                                            Margin="0,6,0,2"
+                                            Visibility="{Binding CanOpenSelectedProof, Converter={StaticResource BoolToVisibility}}"
+                                            AutomationProperties.Name="Abrir captura de comprobante de pago" />
+                                    <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0">
+                                        <Run Text="Ruta: " FontWeight="SemiBold" />
+                                        <Run Text="{Binding SelectedDispatch.RouteSummary, Mode=OneWay}" />
+                                    </TextBlock>
+                                    <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0">
+                                        <Run Text="Estado: " FontWeight="SemiBold" />
+                                        <Run Text="{Binding SelectedDispatch.StatusLabel, Mode=OneWay}" FontWeight="Bold" />
+                                    </TextBlock>
+                                    <Border Height="1" Background="{DynamicResource Pearl200Brush}" Margin="0,8" />
+                                    <Grid>
+                                        <TextBlock Text="Subtotal producto" FontSize="11.5" Foreground="{DynamicResource Stone600Brush}" />
+                                        <TextBlock Text="{Binding SelectedSubtotalFormatted}" HorizontalAlignment="Right" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    </Grid>
+                                    <Grid Margin="0,3,0,0">
+                                        <TextBlock Text="Tarifa envío" FontSize="11.5" Foreground="{DynamicResource Stone600Brush}" />
+                                        <TextBlock Text="{Binding SelectedShippingFeeFormatted}" HorizontalAlignment="Right" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    </Grid>
+                                    <Grid Margin="0,4,0,0">
+                                        <TextBlock Text="Total" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <TextBlock Text="{Binding SelectedTotalFormatted}" HorizontalAlignment="Right" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource Cool600Brush}" />
+                                    </Grid>
+                                    <TextBlock FontSize="11" Foreground="{DynamicResource Stone600Brush}" TextWrapping="Wrap" Margin="0,8,0,0">
+                                        <Run Text="Registró: " FontWeight="SemiBold" />
+                                        <Run Text="{Binding SelectedDispatch.CreatedBy, Mode=OneWay}" />
+                                    </TextBlock>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Background="{DynamicResource Cool50Brush}"
+                                    BorderBrush="{DynamicResource Cool200Brush}"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="10,8"
+                                    Margin="0,0,0,12"
+                                    Visibility="{Binding IsEmployeeReadOnlyMode, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="Como empleado puedes registrar envíos pendientes. Solo el empleador puede aprobar comprobantes, imprimir tickets o registrar devoluciones."
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource Cool800Brush}"
+                                           TextWrapping="Wrap" />
+                            </Border>
+
+                            <StackPanel Visibility="{Binding CanManageDispatches, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="Motivo o nota de rectificación"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Stone600Brush}"
+                                           Margin="0,0,0,4" />
+                                <TextBox Text="{Binding ReviewReasonText, UpdateSourceTrigger=PropertyChanged}"
+                                         Tag="Ej. Transferencia verificada / Comprobante falso / Cliente devolvió"
+                                         AutomationProperties.Name="Motivo o nota de rectificación del envío"
+                                         Style="{StaticResource ModernTextBoxStyle}"
+                                         Margin="0,0,0,12" />
+
+                                <Button Content="Aceptar envío (habilitar ticket)"
+                                        Command="{Binding ApproveSelectedCommand}"
+                                        IsEnabled="{Binding CanApproveSelected}"
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        Margin="0,0,0,8" />
+
+                                <Button Content="Imprimir ticket de envío (80 mm)"
+                                        Command="{Binding PrintSelectedTicketCommand}"
+                                        IsEnabled="{Binding CanPrintSelected}"
+                                        Style="{StaticResource SecondaryCoolButtonStyle}"
+                                        Margin="0,0,0,8" />
+
+                                <Button Content="Marcar como enviado"
+                                        Command="{Binding MarkDispatchedSelectedCommand}"
+                                        IsEnabled="{Binding CanMarkDispatchedSelected}"
+                                        Style="{StaticResource NeutralButtonStyle}"
+                                        Margin="0,0,0,10" />
+
+                                <Border Height="1" Background="{DynamicResource Pearl200Brush}" Margin="0,2,0,10" />
+
+                                <Button Content="Detener envío (reintegrar stock)"
+                                        Command="{Binding StopSelectedCommand}"
+                                        IsEnabled="{Binding CanStopSelected}"
+                                        Style="{StaticResource DangerSoftButtonStyle}"
+                                        Margin="0,0,0,8" />
+
+                                <Button Content="Registrar devolución (reintegrar stock)"
+                                        Command="{Binding ReturnSelectedCommand}"
+                                        IsEnabled="{Binding CanReturnSelected}"
+                                        Style="{StaticResource DangerSoftButtonStyle}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

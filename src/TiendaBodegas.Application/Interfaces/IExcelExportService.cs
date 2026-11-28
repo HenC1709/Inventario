@@ -39,4 +39,11 @@ public interface IExcelExportService
         IEnumerable<LowRotationProductDto> items,
         string? businessName = null,
         int auditDays = 30);
+
+    /// <summary>
+    /// Generates an Excel workbook listing audited product modifications (quick stock adjustments, dispatches, and edits).
+    /// </summary>
+    byte[] GenerateModificationsExcel(
+        IEnumerable<ProductModificationDto> items,
+        string? businessName = null);
 }

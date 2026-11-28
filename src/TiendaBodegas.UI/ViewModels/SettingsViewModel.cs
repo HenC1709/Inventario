@@ -49,10 +49,22 @@ public partial class SettingsViewModel : ValidatableViewModel
     private string _lowStockThresholdText = "10";
 
     [ObservableProperty]
+    private string _shippingBaseFeeText = "0";
+
+    [ObservableProperty]
+    private string _shippingRatePerKmText = "0";
+
+    [ObservableProperty]
+    private string _shippingRatePerMinuteText = "0";
+
+    [ObservableProperty]
     private string _businessNameError = string.Empty;
 
     [ObservableProperty]
     private string _lowStockThresholdError = string.Empty;
+
+    [ObservableProperty]
+    private string _shippingRatesError = string.Empty;
 
     [ObservableProperty]
     private string _statusMessage = string.Empty;
@@ -197,11 +209,16 @@ public partial class SettingsViewModel : ValidatableViewModel
             SelectedCurrencyCode = normalizedCurrency;
             LowStockThresholdText = settings.DefaultLowStockThreshold.ToString(CultureInfo.InvariantCulture);
             SelectedThemeMode = settings.ThemeMode;
+            ShippingBaseFeeText = settings.ShippingBaseFee.ToString("0.##", CultureInfo.InvariantCulture);
+            ShippingRatePerKmText = settings.ShippingRatePerKm.ToString("0.##", CultureInfo.InvariantCulture);
+            ShippingRatePerMinuteText = settings.ShippingRatePerMinute.ToString("0.##", CultureInfo.InvariantCulture);
 
             BusinessNameError = string.Empty;
             SetPropertyError(nameof(BusinessName), null);
             LowStockThresholdError = string.Empty;
             SetPropertyError(nameof(LowStockThresholdText), null);
+            ShippingRatesError = string.Empty;
+            SetPropertyError(nameof(ShippingBaseFeeText), null);
             ExchangeRatePreviewText = string.Empty;
             ClearStatus();
             Users?.LoadData();
@@ -250,15 +267,29 @@ public partial class SettingsViewModel : ValidatableViewModel
         ClearStatus();
         ValidateBusinessName();
         ValidateLowStockThreshold();
+        ValidateShippingRates();
 
-        if (HasErrors || !TryParseNonNegativeInt(LowStockThresholdText, out var threshold))
+        if (HasErrors
+            || !TryParseNonNegativeInt(LowStockThresholdText, out var threshold)
+            || !TryParseNonNegativeDecimal(ShippingBaseFeeText, out var baseFee)
+            || !TryParseNonNegativeDecimal(ShippingRatePerKmText, out var perKm)
+            || !TryParseNonNegativeDecimal(ShippingRatePerMinuteText, out var perMin))
+        {
             return;
+        }
 
         CancelPreviewRequest();
         IsBusy = true;
         try
         {
-            var result = await _settingsService.UpdateSettingsAsync(BusinessName, SelectedCurrencyCode, threshold, SelectedThemeMode);
+            var result = await _settingsService.UpdateSettingsAsync(
+                BusinessName,
+                SelectedCurrencyCode,
+                threshold,
+                SelectedThemeMode,
+                shippingBaseFee: baseFee,
+                shippingRatePerKm: perKm,
+                shippingRatePerMinute: perMin);
             _savedCurrencyCode = result.Settings.CurrencyCode;
             ExchangeRatePreviewText = string.Empty;
 
@@ -433,6 +464,28 @@ public partial class SettingsViewModel : ValidatableViewModel
 
         LowStockThresholdError = error;
         SetPropertyError(nameof(LowStockThresholdText), error);
+    }
+
+    private void ValidateShippingRates()
+    {
+        var valid = TryParseNonNegativeDecimal(ShippingBaseFeeText, out _)
+            && TryParseNonNegativeDecimal(ShippingRatePerKmText, out _)
+            && TryParseNonNegativeDecimal(ShippingRatePerMinuteText, out _);
+
+        var error = valid ? string.Empty : "Las tarifas de envío (base, km y minuto) deben ser valores numéricos mayores o iguales a 0.";
+        ShippingRatesError = error;
+        SetPropertyError(nameof(ShippingBaseFeeText), error);
+    }
+
+    private static bool TryParseNonNegativeDecimal(string? text, out decimal value)
+    {
+        value = 0m;
+        if (string.IsNullOrWhiteSpace(text))
+            return true;
+
+        var normalized = text.Trim().Replace(',', '.');
+        return decimal.TryParse(normalized, NumberStyles.Number, CultureInfo.InvariantCulture, out value)
+            && value >= 0m;
     }
 
     private static bool TryParseNonNegativeInt(string? text, out int value)

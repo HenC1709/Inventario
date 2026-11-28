@@ -19,11 +19,13 @@ public partial class MainViewModel : ObservableObject
     private readonly InventoryViewModel _inventoryViewModel;
     private readonly SuppliersViewModel _suppliersViewModel;
     private readonly MovementsViewModel _movementsViewModel;
+    private readonly DispatchesViewModel? _dispatchesViewModel;
     private readonly ReportsViewModel _reportsViewModel;
     private readonly SettingsViewModel _settingsViewModel;
     private readonly IAuthService? _authService;
     private readonly ISettingsService? _settingsService;
     private readonly IToastService? _toastService;
+    private readonly IDispatchService? _dispatchService;
     private readonly ObservableCollection<ToastItem> _fallbackToasts = new();
 
     [ObservableProperty]
@@ -39,9 +41,20 @@ public partial class MainViewModel : ObservableObject
     private int _inventoryCount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPendingDispatches))]
+    private int _pendingDispatchesCount;
+
+    /// <summary>Gets whether there are pending shipments awaiting owner approval.</summary>
+    public bool HasPendingDispatches => PendingDispatchesCount > 0;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDistinctUserRole))]
+    [NotifyPropertyChangedFor(nameof(UserHeaderTooltip))]
     private string _currentUserName = "Admin";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDistinctUserRole))]
+    [NotifyPropertyChangedFor(nameof(UserHeaderTooltip))]
     private string _currentUserRole = "Usuario";
 
     [ObservableProperty]
@@ -57,14 +70,32 @@ public partial class MainViewModel : ObservableObject
     private bool _canAccessReports = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UserHeaderTooltip))]
     private bool _canAccessSettings = true;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ThemeToggleText))]
+    [NotifyPropertyChangedFor(nameof(ThemeToggleTooltip))]
     private bool _isDarkTheme;
 
     /// <summary>Gets the caption for the quick light/dark theme toggle button.</summary>
     public string ThemeToggleText => IsDarkTheme ? "Modo claro" : "Modo oscuro";
+
+    /// <summary>Gets the tooltip and accessible label for the compact theme icon button.</summary>
+    public string ThemeToggleTooltip => IsDarkTheme ? "Cambiar a modo claro" : "Cambiar a modo oscuro";
+
+    /// <summary>Gets whether the user's role label differs from their display name to avoid showing duplicate text.</summary>
+    public bool HasDistinctUserRole =>
+        !string.Equals(CurrentUserName?.Trim(), CurrentUserRole?.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Gets the accessible tooltip for the top-bar user identity control.</summary>
+    public string UserHeaderTooltip => CanAccessSettings
+        ? (HasDistinctUserRole
+            ? $"{CurrentUserName} ({CurrentUserRole}) · Abrir ajustes"
+            : $"{CurrentUserName} · Abrir ajustes")
+        : (HasDistinctUserRole
+            ? $"{CurrentUserName} ({CurrentUserRole})"
+            : CurrentUserName);
 
     /// <summary>Gets a concise description of the currently active workspace section.</summary>
     public string CurrentSectionDescription => ActiveSection switch
@@ -73,6 +104,7 @@ public partial class MainViewModel : ObservableObject
         NavigationSection.Inventory => "Catálogo de productos y existencias",
         NavigationSection.Suppliers => "Directorio comercial de proveedores",
         NavigationSection.Sales => "Historial de entradas, salidas y tickets",
+        NavigationSection.Dispatches => "Rectificación, aprobación, tickets y devoluciones de envíos",
         NavigationSection.Reports => "Exportación de reportes y auditoría",
         NavigationSection.Settings => "Preferencias, respaldos y empleados",
         _ => string.Empty
@@ -98,6 +130,9 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Gets whether the Sales/Movements section is currently active.</summary>
     public bool IsSalesActive => ActiveSection == NavigationSection.Sales;
 
+    /// <summary>Gets whether the Dispatches section is currently active.</summary>
+    public bool IsDispatchesActive => ActiveSection == NavigationSection.Dispatches;
+
     /// <summary>Gets whether the Reports section is currently active.</summary>
     public bool IsReportsActive => ActiveSection == NavigationSection.Reports;
 
@@ -117,23 +152,31 @@ public partial class MainViewModel : ObservableObject
         IDatabaseBackupService? backupService = null,
         IAuthService? authService = null,
         ISettingsService? settingsService = null,
-        IToastService? toastService = null)
+        IToastService? toastService = null,
+        DispatchesViewModel? dispatchesViewModel = null,
+        IDispatchService? dispatchService = null)
     {
         _authService = authService;
         _settingsService = settingsService;
         _toastService = toastService;
+        _dispatchService = dispatchService;
         _dashboardViewModel = dashboardViewModel;
         _inventoryViewModel = inventoryViewModel;
         _suppliersViewModel = suppliersViewModel;
         _movementsViewModel = movementsViewModel;
+        _dispatchesViewModel = dispatchesViewModel;
         _reportsViewModel = reportsViewModel;
         _settingsViewModel = settingsViewModel;
 
         _currentViewModel = _inventoryViewModel;
         _inventoryCount = _inventoryViewModel.TotalProductsCount;
         _inventoryViewModel.TotalProductCountChanged += count => InventoryCount = count;
+        _inventoryViewModel.DispatchCreated += RefreshPendingDispatchesCount;
         _dashboardViewModel.NavigateToInventoryRequested += ShowInventory;
         _dashboardViewModel.NavigateToCriticalAlertsRequested += ShowInventoryLowStock;
+
+        if (_dispatchesViewModel != null)
+            _dispatchesViewModel.DispatchesChanged += RefreshPendingDispatchesCount;
 
         if (backupService != null)
             backupService.DatabaseRestored += OnDatabaseRestored;
@@ -144,6 +187,7 @@ public partial class MainViewModel : ObservableObject
             _settingsService.SettingsChanged += SyncFromSettings;
         }
 
+        RefreshPendingDispatchesCount();
         ObserveStatusNotifications();
     }
 
@@ -166,6 +210,7 @@ public partial class MainViewModel : ObservableObject
             SyncFromSettings(_settingsService.GetSettings());
 
         _toastService?.Clear();
+        RefreshPendingDispatchesCount();
         ShowInventory();
     }
 
@@ -209,6 +254,7 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsInventoryActive));
         OnPropertyChanged(nameof(IsSuppliersActive));
         OnPropertyChanged(nameof(IsSalesActive));
+        OnPropertyChanged(nameof(IsDispatchesActive));
         OnPropertyChanged(nameof(IsReportsActive));
         OnPropertyChanged(nameof(IsSettingsActive));
         OnPropertyChanged(nameof(CurrentSectionDescription));
@@ -281,6 +327,22 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Navigates to the Dispatches rectification section and refreshes shipment data.
+    /// </summary>
+    [RelayCommand]
+    public void ShowDispatches()
+    {
+        if (_dispatchesViewModel == null)
+            return;
+
+        _dispatchesViewModel.LoadData();
+        RefreshPendingDispatchesCount();
+        ActiveSection = NavigationSection.Dispatches;
+        CurrentViewModel = _dispatchesViewModel;
+        CurrentSectionTitle = "Envíos";
+    }
+
+    /// <summary>
     /// Navigates to the Reports section and resets stale banners.
     /// </summary>
     [RelayCommand]
@@ -321,7 +383,17 @@ public partial class MainViewModel : ObservableObject
         _movementsViewModel.LoadData();
         _dashboardViewModel.LoadData();
         _reportsViewModel.LoadData();
+        _dispatchesViewModel?.LoadData();
         InventoryCount = _inventoryViewModel.TotalProductsCount;
+        RefreshPendingDispatchesCount();
+    }
+
+    private void RefreshPendingDispatchesCount()
+    {
+        if (_dispatchService != null)
+            PendingDispatchesCount = _dispatchService.GetPendingCount();
+        else if (_dispatchesViewModel != null)
+            PendingDispatchesCount = _dispatchesViewModel.PendingCount;
     }
 
     private void ObserveStatusNotifications()
@@ -332,6 +404,8 @@ public partial class MainViewModel : ObservableObject
         SubscribeStatus(_inventoryViewModel, () => _inventoryViewModel.StatusMessage, () => _inventoryViewModel.IsErrorMessage, "Inventario");
         SubscribeStatus(_suppliersViewModel, () => _suppliersViewModel.StatusMessage, () => _suppliersViewModel.IsErrorMessage, "Proveedores");
         SubscribeStatus(_movementsViewModel, () => _movementsViewModel.StatusMessage, () => _movementsViewModel.IsErrorMessage, "Ventas");
+        if (_dispatchesViewModel != null)
+            SubscribeStatus(_dispatchesViewModel, () => _dispatchesViewModel.StatusMessage, () => _dispatchesViewModel.IsErrorMessage, "Envíos");
         SubscribeStatus(_reportsViewModel, () => _reportsViewModel.StatusMessage, () => _reportsViewModel.IsErrorMessage, "Reportes");
         SubscribeStatus(_settingsViewModel, () => _settingsViewModel.StatusMessage, () => _settingsViewModel.IsErrorMessage, "Ajustes");
 

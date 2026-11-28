@@ -52,4 +52,27 @@ public interface IInventoryService
     /// Finds products that have had no inventory movements within the specified trailing <paramref name="days"/> window.
     /// </summary>
     IEnumerable<LowRotationProductDto> GetLowRotationProducts(int days = 30, DateTime? referenceDate = null);
+
+    /// <summary>
+    /// Applies a quick signed stock adjustment (+N to add, -N to subtract) directly from inventory without editing product metadata,
+    /// recording both the underlying stock movement and an auditable modification entry.
+    /// </summary>
+    ProductModificationDto AdjustStockQuick(int productId, int quantityDelta, string notes = "");
+
+    /// <summary>
+    /// Registers a stock dispatch exit with recipient and destination metadata, records the modification audit entry,
+    /// and returns a ticket projection ready for 80 mm shipping receipt printing.
+    /// </summary>
+    DispatchTicketDto RegisterDispatch(
+        int productId,
+        int quantity,
+        string recipientName,
+        string destinationAddress,
+        string referenceCode = "",
+        string notes = "");
+
+    /// <summary>
+    /// Retrieves audited product modifications matching optional filter criteria, ordered from newest to oldest.
+    /// </summary>
+    IEnumerable<ProductModificationDto> GetProductModifications(ProductModificationFilter? filter = null);
 }

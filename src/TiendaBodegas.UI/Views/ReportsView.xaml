@@ -4,9 +4,45 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              mc:Ignorable="d"
-             d:DesignHeight="620" d:DesignWidth="980">
+             d:DesignHeight="640" d:DesignWidth="980">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+        <DataTemplate x:Key="ModificationDeltaPillTemplate">
+            <Border HorizontalAlignment="Center" VerticalAlignment="Center" Padding="8,2" CornerRadius="7" BorderThickness="1">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="{DynamicResource Pearl100Brush}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsPositiveDelta}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource SuccessBorderBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsNegativeDelta}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TextBlock Text="{Binding SignedDeltaText}" FontSize="11.5" FontWeight="Bold">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsPositiveDelta}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsNegativeDelta}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Border>
+        </DataTemplate>
     </UserControl.Resources>
 
     <Grid>
@@ -17,19 +53,18 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Cabecera -->
-        <StackPanel Grid.Row="0" Margin="0,0,0,20">
+        <StackPanel Grid.Row="0" Margin="0,0,0,18">
             <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitleTextStyle}" />
             <TextBlock Text="{Binding Subtitle}"
                        Style="{StaticResource PageSubtitleTextStyle}"
                        Margin="0,3,0,0" />
         </StackPanel>
 
-        <!-- Tarjetas de Acción -->
-        <UniformGrid Grid.Row="1" Columns="3" Margin="0,0,0,16">
+        <!-- Cuadrícula 2x2 de reportes con espacio equilibrado para acciones -->
+        <UniformGrid Grid.Row="1" Columns="2" Margin="0,0,0,14">
             <Border Style="{StaticResource CardBorderStyle}"
-                    Padding="22"
-                    Margin="0,0,10,0">
+                    Padding="20"
+                    Margin="0,0,8,12">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*" />
@@ -42,38 +77,36 @@
                                    FontWeight="Bold"
                                    Foreground="{DynamicResource Warm600Brush}" />
                         <TextBlock Text="Valoración de Inventario"
-                                   FontSize="18"
+                                   FontSize="17"
                                    FontWeight="Bold"
                                    Foreground="{DynamicResource TextPrimaryBrush}"
-                                   Margin="0,6,0,6" />
-                        <TextBlock Text="Detalle de costos de compra vs. precio de venta por categoría."
-                                   FontSize="13"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   Margin="0,4,0,4" />
+                        <TextBlock Text="Detalle de costos de compra frente a precio de venta por categoría."
+                                   FontSize="12.5"
+                                   Foreground="{DynamicResource Stone600Brush}"
                                    TextWrapping="Wrap" />
                     </StackPanel>
 
-                    <WrapPanel Grid.Row="1"
-                               Orientation="Horizontal"
-                               Margin="0,18,0,0">
+                    <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,14,0,0">
                         <Button Content="Descargar CSV"
                                 Command="{Binding ExportValuationCsvCommand}"
                                 Style="{StaticResource PrimaryButtonStyle}"
-                                Margin="0,0,8,6" />
+                                Margin="0,0,8,4" />
                         <Button Content="Descargar PDF"
                                 Command="{Binding ExportValuationPdfCommand}"
                                 Style="{StaticResource SecondaryCoolButtonStyle}"
-                                Margin="0,0,8,6" />
+                                Margin="0,0,8,4" />
                         <Button Content="Descargar Excel"
                                 Command="{Binding ExportValuationExcelCommand}"
                                 Style="{StaticResource SecondaryCoolButtonStyle}"
-                                Margin="0,0,0,6" />
+                                Margin="0,0,0,4" />
                     </WrapPanel>
                 </Grid>
             </Border>
 
             <Border Style="{StaticResource CardBorderStyle}"
-                    Padding="22"
-                    Margin="5,0,5,0">
+                    Padding="20"
+                    Margin="8,0,0,12">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*" />
@@ -86,34 +119,32 @@
                                    FontWeight="Bold"
                                    Foreground="{DynamicResource Warm600Brush}" />
                         <TextBlock Text="Inventario General"
-                                   FontSize="18"
+                                   FontSize="17"
                                    FontWeight="Bold"
                                    Foreground="{DynamicResource TextPrimaryBrush}"
-                                   Margin="0,6,0,6" />
+                                   Margin="0,4,0,4" />
                         <TextBlock Text="Resumen completo de existencias, costos, precios de venta y alertas."
-                                   FontSize="13"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   FontSize="12.5"
+                                   Foreground="{DynamicResource Stone600Brush}"
                                    TextWrapping="Wrap" />
                     </StackPanel>
 
-                    <WrapPanel Grid.Row="1"
-                               Orientation="Horizontal"
-                               Margin="0,18,0,0">
+                    <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,14,0,0">
                         <Button Content="Descargar PDF"
                                 Command="{Binding ExportInventoryPdfCommand}"
                                 Style="{StaticResource PrimaryButtonStyle}"
-                                Margin="0,0,8,6" />
+                                Margin="0,0,8,4" />
                         <Button Content="Descargar Excel"
                                 Command="{Binding ExportInventoryExcelCommand}"
                                 Style="{StaticResource SecondaryCoolButtonStyle}"
-                                Margin="0,0,0,6" />
+                                Margin="0,0,0,4" />
                     </WrapPanel>
                 </Grid>
             </Border>
 
             <Border Style="{StaticResource CardBorderStyle}"
-                    Padding="22"
-                    Margin="10,0,0,0">
+                    Padding="20"
+                    Margin="0,0,8,0">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*" />
@@ -121,41 +152,86 @@
                     </Grid.RowDefinitions>
 
                     <StackPanel Grid.Row="0">
-                        <TextBlock Text="AUDITORÍA"
+                        <TextBlock Text="AUDITORÍA DE STOCK"
                                    FontSize="11"
                                    FontWeight="Bold"
                                    Foreground="{DynamicResource Warm600Brush}" />
                         <TextBlock Text="Productos con Rotación Baja"
-                                   FontSize="18"
+                                   FontSize="17"
                                    FontWeight="Bold"
                                    Foreground="{DynamicResource TextPrimaryBrush}"
-                                   Margin="0,6,0,6" />
-                        <TextBlock Text="Listado de SKU sin movimientos en los últimos 30 días."
-                                   FontSize="13"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   Margin="0,4,0,4" />
+                        <TextBlock Text="Listado de SKU sin movimientos registrados en los últimos 30 días."
+                                   FontSize="12.5"
+                                   Foreground="{DynamicResource Stone600Brush}"
                                    TextWrapping="Wrap" />
                     </StackPanel>
 
-                    <Button Grid.Row="1"
-                            Content="Generar Reporte"
-                            Command="{Binding GenerateLowRotationReportCommand}"
-                            Style="{StaticResource SecondaryCoolButtonStyle}"
-                            HorizontalAlignment="Left"
-                            Margin="0,18,0,0" />
+                    <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,14,0,0">
+                        <Button Content="Generar Reporte"
+                                Command="{Binding GenerateLowRotationReportCommand}"
+                                Style="{StaticResource SecondaryCoolButtonStyle}"
+                                Margin="0,0,8,4" />
+                    </WrapPanel>
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}"
+                    Padding="20"
+                    Margin="8,0,0,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0">
+                        <TextBlock Text="TRAZABILIDAD DE PRODUCTOS"
+                                   FontSize="11"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource Warm600Brush}" />
+                        <TextBlock Text="Reporte de Modificaciones"
+                                   FontSize="17"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   Margin="0,4,0,4" />
+                        <TextBlock Text="Historial de ajustes rápidos (+/-), envíos con ticket y ediciones de catálogo."
+                                   FontSize="12.5"
+                                   Foreground="{DynamicResource Stone600Brush}"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,14,0,0">
+                        <Button Content="Ver Modificaciones"
+                                Command="{Binding GenerateModificationsReportCommand}"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                Margin="0,0,8,4" />
+                        <Button Content="CSV"
+                                Command="{Binding ExportModificationsCsvCommand}"
+                                Style="{StaticResource SecondaryCoolButtonStyle}"
+                                Margin="0,0,6,4" />
+                        <Button Content="Excel"
+                                Command="{Binding ExportModificationsExcelCommand}"
+                                Style="{StaticResource SecondaryCoolButtonStyle}"
+                                Margin="0,0,6,4" />
+                        <Button Content="PDF"
+                                Command="{Binding ExportModificationsPdfCommand}"
+                                Style="{StaticResource SecondaryCoolButtonStyle}"
+                                Margin="0,0,0,4" />
+                    </WrapPanel>
                 </Grid>
             </Border>
         </UniformGrid>
 
-        <!-- Banner de estado -->
         <Border Grid.Row="2" Style="{StaticResource StatusBannerBorderStyle}">
             <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource StatusBannerTextStyle}" />
         </Border>
 
-        <!-- Vista previa de auditoría de rotación baja -->
+        <!-- Vista previa 1: auditoría de rotación baja -->
         <Border Grid.Row="3"
                 Style="{StaticResource CardBorderStyle}"
                 Padding="0"
-                Visibility="{Binding HasGeneratedAudit, Converter={StaticResource BoolToVisibility}}">
+                Visibility="{Binding ShowLowRotationPreview, Converter={StaticResource BoolToVisibility}}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -174,7 +250,7 @@
                                        Style="{StaticResource SectionHeadingTextStyle}" />
                             <TextBlock Text="{Binding AuditSummaryText}"
                                        FontSize="12"
-                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Foreground="{DynamicResource Stone600Brush}"
                                        Margin="0,2,0,0" />
                         </StackPanel>
 
@@ -208,7 +284,7 @@
                                 <Style TargetType="TextBlock">
                                     <Setter Property="FontFamily" Value="{StaticResource MonoFontFamily}" />
                                     <Setter Property="FontSize" Value="12" />
-                                    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
                                     <Setter Property="VerticalAlignment" Value="Center" />
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
@@ -220,19 +296,113 @@
                                             Binding="{Binding LastMovementDate, StringFormat='dd/MM/yyyy HH:mm', TargetNullValue='Sin movimientos'}"
                                             Width="155" />
                         <DataGridTextColumn Header="DÍAS SIN ROTACIÓN"
-                                            Binding="{Binding DaysWithoutMovement, TargetNullValue='—'}"
+                                            Binding="{Binding DaysWithoutMovement, TargetNullValue='-'}"
                                             Width="135" />
                     </DataGrid.Columns>
                 </DataGrid>
 
                 <TextBlock Grid.Row="1"
                            Text="Todos los productos presentan movimientos recientes en los últimos 30 días."
-                           Foreground="{DynamicResource TextSubtleBrush}"
+                           Foreground="{DynamicResource Stone600Brush}"
                            FontSize="13"
                            HorizontalAlignment="Center"
                            VerticalAlignment="Center"
                            Margin="0,36,0,0"
                            Visibility="{Binding HasNoLowRotationItems, Converter={StaticResource BoolToVisibility}}" />
+            </Grid>
+        </Border>
+
+        <!-- Vista previa 2: historial de modificaciones de productos -->
+        <Border Grid.Row="3"
+                Style="{StaticResource CardBorderStyle}"
+                Padding="0"
+                Visibility="{Binding ShowModificationsPreview, Converter={StaticResource BoolToVisibility}}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0"
+                        Background="{DynamicResource Pearl50Brush}"
+                        BorderBrush="{DynamicResource Pearl200Brush}"
+                        BorderThickness="0,0,0,1"
+                        CornerRadius="15,15,0,0"
+                        Padding="20,14">
+                    <Grid>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Historial de Modificaciones de Productos"
+                                       Style="{StaticResource SectionHeadingTextStyle}" />
+                            <TextBlock Text="{Binding ModificationsSummaryText}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource Stone600Brush}"
+                                       Margin="0,2,0,0" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center">
+                            <ComboBox Width="175"
+                                      Margin="0,0,10,0"
+                                      Style="{StaticResource ModernComboBoxStyle}"
+                                      ItemsSource="{Binding ModificationActionFilters}"
+                                      SelectedItem="{Binding SelectedModificationActionFilter, Mode=TwoWay}"
+                                      DisplayMemberPath="Label"
+                                      AutomationProperties.Name="Filtrar modificaciones por tipo de acción" />
+                            <Button Content="Exportar CSV"
+                                    Command="{Binding ExportModificationsCsvCommand}"
+                                    Style="{StaticResource SecondaryCoolButtonStyle}"
+                                    Margin="0,0,8,0" />
+                            <Button Content="Exportar Excel"
+                                    Command="{Binding ExportModificationsExcelCommand}"
+                                    Style="{StaticResource SecondaryCoolButtonStyle}"
+                                    Margin="0,0,8,0" />
+                            <Button Content="Exportar PDF"
+                                    Command="{Binding ExportModificationsPdfCommand}"
+                                    Style="{StaticResource PrimaryButtonStyle}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <DataGrid Grid.Row="1"
+                          ItemsSource="{Binding ModificationItems}"
+                          AutoGenerateColumns="False"
+                          CanUserSortColumns="False"
+                          BorderThickness="0"
+                          Style="{StaticResource ModernDataGridStyle}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="FECHA"
+                                            Binding="{Binding Date, StringFormat='dd/MM/yyyy HH:mm'}"
+                                            Width="126" />
+                        <DataGridTextColumn Header="SKU" Binding="{Binding ProductSku}" Width="96">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="FontFamily" Value="{StaticResource MonoFontFamily}" />
+                                    <Setter Property="FontSize" Value="12" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
+                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="PRODUCTO" Binding="{Binding ProductName}" Width="165" />
+                        <DataGridTextColumn Header="ACCIÓN" Binding="{Binding ActionType}" Width="125" />
+                        <DataGridTemplateColumn Header="VARIACIÓN"
+                                                CellTemplate="{StaticResource ModificationDeltaPillTemplate}"
+                                                Width="88" />
+                        <DataGridTextColumn Header="STOCK" Binding="{Binding StockTransitionText}" Width="92" />
+                        <DataGridTextColumn Header="USUARIO" Binding="{Binding PerformedBy}" Width="110" />
+                        <DataGridTextColumn Header="DETALLE" Binding="{Binding Notes}" Width="*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <TextBlock Grid.Row="1"
+                           Text="Aún no hay modificaciones de productos registradas para este filtro."
+                           Foreground="{DynamicResource Stone600Brush}"
+                           FontSize="13"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           Margin="0,36,0,0"
+                           Visibility="{Binding HasNoModificationItems, Converter={StaticResource BoolToVisibility}}" />
             </Grid>
         </Border>
     </Grid>
