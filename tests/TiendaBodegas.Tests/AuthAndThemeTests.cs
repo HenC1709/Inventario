@@ -593,6 +593,132 @@ public class AuthAndThemeTests : IDisposable
     }
 
     /// <summary>
+    /// Verifies <see cref="LoginViewModel"/> exposes accessible copy without em dashes,
+    /// strength labels, dynamic visibility tooltips, and <see cref="LoginViewModel.ValidationFailed"/>.
+    /// </summary>
+    [Fact]
+    public async Task LoginViewModel_ExposesAccessibleCopyTooltipsStrengthLabelsAndValidationEvent()
+    {
+        using var provider = BuildProvider();
+        DependencyInjection.InitializeDatabase(provider);
+
+        var setupVm = provider.GetRequiredService<LoginViewModel>();
+        Assert.DoesNotContain("—", setupVm.WindowTitle);
+        Assert.Equal("Inicialización del sistema", setupVm.WelcomeTitle);
+        Assert.Equal("Mínimo 6 caracteres", setupVm.PasswordStrengthLabel);
+        Assert.Equal("Mostrar contraseña", setupVm.PasswordVisibilityTooltip);
+        Assert.Equal("Mostrar confirmación", setupVm.ConfirmPasswordVisibilityTooltip);
+
+        setupVm.Password = "abc";
+        Assert.Equal("Fortaleza: débil", setupVm.PasswordStrengthLabel);
+        setupVm.Password = "abcdef";
+        Assert.Equal("Fortaleza: aceptable", setupVm.PasswordStrengthLabel);
+        setupVm.Password = "abcde1";
+        Assert.Equal("Fortaleza: buena", setupVm.PasswordStrengthLabel);
+        setupVm.Password = "Abcde1";
+        Assert.Equal("Fortaleza: fuerte", setupVm.PasswordStrengthLabel);
+
+        setupVm.TogglePasswordVisibilityCommand.Execute(null);
+        setupVm.ToggleConfirmPasswordVisibilityCommand.Execute(null);
+        Assert.Equal("Ocultar contraseña", setupVm.PasswordVisibilityTooltip);
+        Assert.Equal("Ocultar confirmación", setupVm.ConfirmPasswordVisibilityTooltip);
+
+        var validationFailures = 0;
+        setupVm.ValidationFailed += () => validationFailures++;
+        setupVm.Username = "admin";
+        setupVm.DisplayName = "Henry";
+        setupVm.ConfirmPassword = "distinta";
+        await setupVm.SubmitCommand.ExecuteAsync(null);
+        Assert.Equal(1, validationFailures);
+
+        setupVm.ConfirmPassword = setupVm.Password;
+        await setupVm.SubmitCommand.ExecuteAsync(null);
+
+        var auth = provider.GetRequiredService<IAuthService>();
+        auth.Logout();
+
+        var loginVm = provider.GetRequiredService<LoginViewModel>();
+        Assert.DoesNotContain("—", loginVm.WindowTitle);
+        Assert.Equal("Bienvenido a StockFlow", loginVm.WelcomeTitle);
+
+        loginVm.OpenRecoveryCommand.Execute(null);
+        Assert.DoesNotContain("—", loginVm.WindowTitle);
+        Assert.Equal("Verificación de titularidad", loginVm.WelcomeTitle);
+    }
+
+    /// <summary>
+    /// Verifies <see cref="AnimationHelper"/> executes entrance, directional, feedback,
+    /// scale, and exit helpers cleanly in both full-motion and reduced-motion modes.
+    /// </summary>
+    [Fact]
+    public void AnimationHelper_ExecutesTransitionsAndRespectsReducedMotionOnStaThread()
+    {
+        Exception? threadException = null;
+
+        var staThread = new Thread(() =>
+        {
+            try
+            {
+                var panel = new Border();
+                var icon = new System.Windows.Shapes.Path();
+                var bar = new Border();
+
+                AnimationHelper.ReducedMotionOverride = false;
+                AnimationHelper.PlayStaggeredEntrance(panel, delayMs: 40, offsetX: -8, offsetY: 6, durationMs: 120);
+                AnimationHelper.PlayDirectionalTransition(panel, offsetX: 12, offsetY: 0, fromOpacity: 0.1, durationMs: 120);
+                AnimationHelper.PlayBannerReveal(panel, durationMs: 100);
+                AnimationHelper.PlayErrorShake(panel, durationMs: 120);
+                AnimationHelper.PlayMicroSwap(icon, fromAngle: -24, durationMs: 100);
+                AnimationHelper.AnimateScaleX(bar, 1.0, durationMs: 100);
+
+                var exitCalledWhenHidden = false;
+                AnimationHelper.PlayExitTransition(panel, () => exitCalledWhenHidden = true, durationMs: 80);
+                Assert.True(exitCalledWhenHidden);
+
+                AnimationHelper.ReducedMotionOverride = true;
+                Assert.True(AnimationHelper.ShouldReduceMotion);
+
+                AnimationHelper.PlayStaggeredEntrance(panel, delayMs: 40, offsetX: -8, offsetY: 6, durationMs: 120);
+                Assert.Equal(1.0, panel.Opacity);
+                var translate = Assert.IsType<TranslateTransform>(panel.RenderTransform);
+                Assert.Equal(0.0, translate.X);
+                Assert.Equal(0.0, translate.Y);
+
+                AnimationHelper.PlayErrorShake(panel, durationMs: 120);
+                Assert.Equal(0.0, translate.X);
+
+                AnimationHelper.PlayMicroSwap(icon, fromAngle: -24, durationMs: 100);
+                Assert.Equal(1.0, icon.Opacity);
+                var rotate = Assert.IsType<RotateTransform>(icon.RenderTransform);
+                Assert.Equal(0.0, rotate.Angle);
+
+                AnimationHelper.AnimateScaleX(bar, 1.0, durationMs: 100);
+                var scale = Assert.IsType<ScaleTransform>(bar.RenderTransform);
+                Assert.Equal(1.0, scale.ScaleX);
+
+                var exitCalledInReduced = false;
+                AnimationHelper.PlayExitTransition(panel, () => exitCalledInReduced = true, durationMs: 80);
+                Assert.True(exitCalledInReduced);
+            }
+            catch (Exception ex)
+            {
+                threadException = ex;
+            }
+            finally
+            {
+                AnimationHelper.ReducedMotionOverride = null;
+            }
+        });
+
+        staThread.SetApartmentState(ApartmentState.STA);
+        staThread.Start();
+        staThread.Join();
+
+        if (threadException != null)
+            throw threadException;
+    }
+
+    /// <summary>
     /// Verifies <see cref="UserManagementViewModel"/> creates users, toggles state, and reports errors.
     /// </summary>
     [Fact]

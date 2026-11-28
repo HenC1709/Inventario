@@ -27,6 +27,7 @@ public partial class LoginViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(PasswordLengthCaption))]
     [NotifyPropertyChangedFor(nameof(HasMinPasswordLength))]
     [NotifyPropertyChangedFor(nameof(PasswordStrengthScore))]
+    [NotifyPropertyChangedFor(nameof(PasswordStrengthLabel))]
     [NotifyPropertyChangedFor(nameof(PasswordsMatch))]
     [NotifyPropertyChangedFor(nameof(PasswordsMismatch))]
     private string _password = string.Empty;
@@ -43,9 +44,11 @@ public partial class LoginViewModel : ObservableObject
     private bool _rememberUsername = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PasswordVisibilityTooltip))]
     private bool _isPasswordVisible;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ConfirmPasswordVisibilityTooltip))]
     private bool _isConfirmPasswordVisible;
 
     [ObservableProperty]
@@ -94,6 +97,11 @@ public partial class LoginViewModel : ObservableObject
     public event Action<bool>? RequestClose;
 
     /// <summary>
+    /// Raised whenever a validation or authentication error occurs so the view can animate feedback.
+    /// </summary>
+    public event Action? ValidationFailed;
+
+    /// <summary>
     /// Gets a value indicating whether the first-run employer setup form is active.
     /// </summary>
     public bool IsSetupMode { get; }
@@ -107,10 +115,10 @@ public partial class LoginViewModel : ObservableObject
     /// Gets the window title bar caption.
     /// </summary>
     public string WindowTitle => IsSetupMode
-        ? "StockFlow — Asistente de Instalación"
+        ? "StockFlow · Asistente de instalación"
         : IsRecoveryMode
-            ? "StockFlow — Recuperación de Acceso"
-            : "StockFlow — Control de Acceso";
+            ? "StockFlow · Recuperación de acceso"
+            : "StockFlow · Control de acceso";
 
     /// <summary>
     /// Gets the context pill badge shown at the top of the form.
@@ -143,10 +151,10 @@ public partial class LoginViewModel : ObservableObject
     /// Gets the executive greeting title displayed on the left branding card.
     /// </summary>
     public string WelcomeTitle => IsSetupMode
-        ? "INICIALIZACIÓN DEL SISTEMA"
+        ? "Inicialización del sistema"
         : IsRecoveryMode
-            ? "VERIFICACIÓN DE TITULARIDAD"
-            : "BIENVENIDO A STOCKFLOW";
+            ? "Verificación de titularidad"
+            : "Bienvenido a StockFlow";
 
     /// <summary>
     /// Gets the professional greeting copy displayed on the left branding card.
@@ -171,7 +179,7 @@ public partial class LoginViewModel : ObservableObject
     /// Gets the caption of the primary submit button.
     /// </summary>
     public string SubmitText => IsBusy
-        ? "Configurando entorno..."
+        ? (IsSetupMode ? "Configurando entorno..." : "Verificando acceso...")
         : IsSetupMode
             ? "Finalizar configuración y crear Empleador"
             : "Iniciar sesión";
@@ -202,6 +210,16 @@ public partial class LoginViewModel : ObservableObject
     public string ThemeToggleTooltip => IsDarkTheme ? "Cambiar a modo claro" : "Cambiar a modo oscuro";
 
     /// <summary>
+    /// Gets the accessible label and tooltip for the primary password visibility toggle.
+    /// </summary>
+    public string PasswordVisibilityTooltip => IsPasswordVisible ? "Ocultar contraseña" : "Mostrar contraseña";
+
+    /// <summary>
+    /// Gets the accessible label and tooltip for the confirm password visibility toggle.
+    /// </summary>
+    public string ConfirmPasswordVisibilityTooltip => IsConfirmPasswordVisible ? "Ocultar confirmación" : "Mostrar confirmación";
+
+    /// <summary>
     /// Gets whether the password meets the minimum 6-character requirement.
     /// </summary>
     public bool HasMinPasswordLength => Password.Length >= 6;
@@ -212,6 +230,18 @@ public partial class LoginViewModel : ObservableObject
     public string PasswordLengthCaption => HasMinPasswordLength
         ? $"✓ {Password.Length} car."
         : $"{Password.Length}/6 mín.";
+
+    /// <summary>
+    /// Gets the accessible text description of the current setup password strength.
+    /// </summary>
+    public string PasswordStrengthLabel => PasswordStrengthScore switch
+    {
+        0 => "Mínimo 6 caracteres",
+        1 => "Fortaleza: débil",
+        2 => "Fortaleza: aceptable",
+        3 => "Fortaleza: buena",
+        _ => "Fortaleza: fuerte"
+    };
 
     /// <summary>
     /// Gets the 0–4 password strength score used by the setup meter.
@@ -335,6 +365,7 @@ public partial class LoginViewModel : ObservableObject
                 if (!string.Equals(Password, ConfirmPassword, StringComparison.Ordinal))
                 {
                     ErrorMessage = "Las contraseñas no coinciden.";
+                    ValidationFailed?.Invoke();
                     return;
                 }
 
@@ -371,6 +402,7 @@ public partial class LoginViewModel : ObservableObject
             }
 
             ErrorMessage = ex.Message;
+            ValidationFailed?.Invoke();
         }
         finally
         {
@@ -427,6 +459,7 @@ public partial class LoginViewModel : ObservableObject
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
             ErrorMessage = ex.Message;
+            ValidationFailed?.Invoke();
         }
     }
 
@@ -454,6 +487,7 @@ public partial class LoginViewModel : ObservableObject
             if (!string.Equals(RecoveryNewPassword, RecoveryConfirmPassword, StringComparison.Ordinal))
             {
                 ErrorMessage = "Las contraseñas no coinciden.";
+                ValidationFailed?.Invoke();
                 return;
             }
 
@@ -468,6 +502,7 @@ public partial class LoginViewModel : ObservableObject
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
             ErrorMessage = ex.Message;
+            ValidationFailed?.Invoke();
         }
     }
 
