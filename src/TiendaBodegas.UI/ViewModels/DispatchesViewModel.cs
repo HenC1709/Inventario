@@ -12,9 +12,12 @@ using TiendaBodegas.UI.Services;
 namespace TiendaBodegas.UI.ViewModels;
 
 /// <summary>
-/// Filter option pairing an optional <see cref="DispatchStatus"/> with its Spanish label.
+/// Filter option pairing an optional <see cref="DispatchStatus"/> (or combined Stopped/Returned bucket) with its Spanish label.
 /// </summary>
-public sealed record DispatchStatusFilterOption(DispatchStatus? Status, string Label);
+public sealed record DispatchStatusFilterOption(
+    DispatchStatus? Status,
+    string Label,
+    bool StoppedOrReturnedOnly = false);
 
 /// <summary>
 /// Filter option pairing an optional <see cref="DispatchPaymentMethod"/> with its Spanish label.
@@ -39,6 +42,10 @@ public partial class DispatchesViewModel : ObservableObject
     private string _searchText = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPendingFilterActive))]
+    [NotifyPropertyChangedFor(nameof(IsApprovedFilterActive))]
+    [NotifyPropertyChangedFor(nameof(IsDispatchedFilterActive))]
+    [NotifyPropertyChangedFor(nameof(IsStoppedOrReturnedFilterActive))]
     private DispatchStatusFilterOption? _selectedStatusFilter;
 
     [ObservableProperty]
@@ -46,19 +53,29 @@ public partial class DispatchesViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedDispatch))]
+    [NotifyPropertyChangedFor(nameof(HasNoSelectedDispatch))]
     [NotifyPropertyChangedFor(nameof(CanApproveSelected))]
     [NotifyPropertyChangedFor(nameof(CanPrintSelected))]
     [NotifyPropertyChangedFor(nameof(CanMarkDispatchedSelected))]
     [NotifyPropertyChangedFor(nameof(CanStopSelected))]
     [NotifyPropertyChangedFor(nameof(CanReturnSelected))]
+    [NotifyPropertyChangedFor(nameof(ShowReturnAction))]
+    [NotifyPropertyChangedFor(nameof(CanTakeRectificationAction))]
+    [NotifyPropertyChangedFor(nameof(ShowPrepaidVerificationNotes))]
+    [NotifyPropertyChangedFor(nameof(ShowCodIncidentReasonBox))]
     [NotifyPropertyChangedFor(nameof(CanOpenSelectedProof))]
     [NotifyPropertyChangedFor(nameof(SelectedSubtotalFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedShippingFeeFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedTotalFormatted))]
+    [NotifyPropertyChangedFor(nameof(SelectedFinalTotalFormatted))]
     private DispatchOrderDto? _selectedDispatch;
 
     [ObservableProperty]
     private string _reviewReasonText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowCodIncidentReasonBox))]
+    private bool _isCodIncidentReasonVisible;
 
     [ObservableProperty]
     private int _pendingCount;
@@ -73,9 +90,14 @@ public partial class DispatchesViewModel : ObservableObject
     private int _stoppedOrReturnedCount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FilteredSummaryText))]
+    private int _totalDispatchesCount;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedSubtotalFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedShippingFeeFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedTotalFormatted))]
+    [NotifyPropertyChangedFor(nameof(SelectedFinalTotalFormatted))]
     private string _currencyCode = "USD";
 
     [ObservableProperty]
@@ -107,7 +129,8 @@ public partial class DispatchesViewModel : ObservableObject
         new DispatchStatusFilterOption(DispatchStatus.Approved, "Aceptado"),
         new DispatchStatusFilterOption(DispatchStatus.Dispatched, "Enviado"),
         new DispatchStatusFilterOption(DispatchStatus.Stopped, "Detenido"),
-        new DispatchStatusFilterOption(DispatchStatus.Returned, "Devuelto")
+        new DispatchStatusFilterOption(DispatchStatus.Returned, "Devuelto"),
+        new DispatchStatusFilterOption(null, "Detenidos / Devueltos", StoppedOrReturnedOnly: true)
     };
 
     /// <summary>Gets selectable payment modality filter options.</summary>
@@ -121,8 +144,27 @@ public partial class DispatchesViewModel : ObservableObject
     /// <summary>Gets whether the current filter returned zero dispatches.</summary>
     public bool HasNoDispatches => Dispatches.Count == 0;
 
+    /// <summary>Gets whether the Pending Review KPI filter tab is currently active.</summary>
+    public bool IsPendingFilterActive => SelectedStatusFilter?.Status == DispatchStatus.PendingReview;
+
+    /// <summary>Gets whether the Approved KPI filter tab is currently active.</summary>
+    public bool IsApprovedFilterActive => SelectedStatusFilter?.Status == DispatchStatus.Approved;
+
+    /// <summary>Gets whether the Dispatched KPI filter tab is currently active.</summary>
+    public bool IsDispatchedFilterActive => SelectedStatusFilter?.Status == DispatchStatus.Dispatched;
+
+    /// <summary>Gets whether the Stopped/Returned KPI filter tab is currently active.</summary>
+    public bool IsStoppedOrReturnedFilterActive => SelectedStatusFilter?.StoppedOrReturnedOnly == true
+        || SelectedStatusFilter?.Status is DispatchStatus.Stopped or DispatchStatus.Returned;
+
+    /// <summary>Gets a compact footer label showing visible vs. total dispatches.</summary>
+    public string FilteredSummaryText => $"Mostrando {Dispatches.Count} de {TotalDispatchesCount} envíos";
+
     /// <summary>Gets whether an order is currently selected for rectification details.</summary>
     public bool HasSelectedDispatch => SelectedDispatch != null;
+
+    /// <summary>Gets whether no order is currently selected in the inspection panel.</summary>
+    public bool HasNoSelectedDispatch => SelectedDispatch == null;
 
     /// <summary>Gets whether the current user is an employee who can create pending dispatches but not approve them.</summary>
     public bool IsEmployeeReadOnlyMode => !CanManageDispatches;
@@ -142,6 +184,18 @@ public partial class DispatchesViewModel : ObservableObject
     /// <summary>Gets whether a customer return can be registered on the selected dispatch.</summary>
     public bool CanReturnSelected => CanManageDispatches && SelectedDispatch is { CanReturn: true };
 
+    /// <summary>Gets whether the secondary danger button should display customer return (once dispatched).</summary>
+    public bool ShowReturnAction => CanReturnSelected && !CanStopSelected;
+
+    /// <summary>Gets whether rectification controls should be visible for an active order.</summary>
+    public bool CanTakeRectificationAction => CanManageDispatches && SelectedDispatch is { IsClosed: false };
+
+    /// <summary>Gets whether the transfer-receipt verification notes field should be shown (Prepaid orders only).</summary>
+    public bool ShowPrepaidVerificationNotes => CanTakeRectificationAction && SelectedDispatch is { IsPrepaid: true };
+
+    /// <summary>Gets whether the inline incident reason input is visible when stopping or returning a COD order.</summary>
+    public bool ShowCodIncidentReasonBox => CanTakeRectificationAction && SelectedDispatch is { IsCashOnDelivery: true } && IsCodIncidentReasonVisible;
+
     /// <summary>Gets whether the selected dispatch includes an attached payment proof file.</summary>
     public bool CanOpenSelectedProof => SelectedDispatch is { HasProofFile: true };
 
@@ -159,6 +213,11 @@ public partial class DispatchesViewModel : ObservableObject
     public string SelectedTotalFormatted => SelectedDispatch == null
         ? "-"
         : CurrencyAmountConverter.Format(SelectedDispatch.TotalAmount, CurrencyCode);
+
+    /// <summary>Gets the formatted collectable/final total adapting to COD shipping collection mode.</summary>
+    public string SelectedFinalTotalFormatted => SelectedDispatch == null
+        ? "-"
+        : CurrencyAmountConverter.Format(SelectedDispatch.StoreCollectableAmount, CurrencyCode);
 
     /// <summary>
     /// Initializes a new instance of <see cref="DispatchesViewModel"/>.
@@ -201,6 +260,7 @@ public partial class DispatchesViewModel : ObservableObject
         CanManageDispatches = currentUser == null || RolePermissions.CanApproveDispatches(currentUser.Role);
 
         var all = _dispatchService.GetDispatches().ToList();
+        TotalDispatchesCount = all.Count;
         PendingCount = all.Count(d => d.Status == DispatchStatus.PendingReview);
         ApprovedCount = all.Count(d => d.Status == DispatchStatus.Approved);
         DispatchedCount = all.Count(d => d.Status == DispatchStatus.Dispatched);
@@ -210,7 +270,8 @@ public partial class DispatchesViewModel : ObservableObject
         var filtered = _dispatchService.GetDispatches(new DispatchFilter(
             Status: SelectedStatusFilter?.Status,
             PaymentMethod: SelectedPaymentFilter?.Method,
-            SearchTerm: SearchText)).ToList();
+            SearchTerm: SearchText,
+            StoppedOrReturnedOnly: SelectedStatusFilter?.StoppedOrReturnedOnly == true)).ToList();
 
         Dispatches.Clear();
         foreach (var item in filtered)
@@ -223,20 +284,25 @@ public partial class DispatchesViewModel : ObservableObject
             : Dispatches.FirstOrDefault();
 
         OnPropertyChanged(nameof(HasNoDispatches));
+        OnPropertyChanged(nameof(FilteredSummaryText));
         NotifyActionAvailability();
     }
 
-    /// <summary>Filters the list to show only pending dispatches awaiting owner review.</summary>
+    /// <summary>Toggles filtering by pending dispatches awaiting owner review.</summary>
     [RelayCommand]
-    public void FilterPending() => ApplyQuickStatusFilter(DispatchStatus.PendingReview);
+    public void FilterPending() => ToggleQuickStatusFilter(StatusFilters.First(f => f.Status == DispatchStatus.PendingReview));
 
-    /// <summary>Filters the list to show approved dispatches ready for ticket printing.</summary>
+    /// <summary>Toggles filtering by approved dispatches ready for ticket printing.</summary>
     [RelayCommand]
-    public void FilterApproved() => ApplyQuickStatusFilter(DispatchStatus.Approved);
+    public void FilterApproved() => ToggleQuickStatusFilter(StatusFilters.First(f => f.Status == DispatchStatus.Approved));
 
-    /// <summary>Filters the list to show already dispatched orders.</summary>
+    /// <summary>Toggles filtering by already dispatched orders.</summary>
     [RelayCommand]
-    public void FilterDispatched() => ApplyQuickStatusFilter(DispatchStatus.Dispatched);
+    public void FilterDispatched() => ToggleQuickStatusFilter(StatusFilters.First(f => f.Status == DispatchStatus.Dispatched));
+
+    /// <summary>Toggles filtering by stopped or returned dispatches.</summary>
+    [RelayCommand]
+    public void FilterStoppedOrReturned() => ToggleQuickStatusFilter(StatusFilters.First(f => f.StoppedOrReturnedOnly));
 
     /// <summary>Clears filters and displays all dispatch orders.</summary>
     [RelayCommand]
@@ -293,6 +359,10 @@ public partial class DispatchesViewModel : ObservableObject
             SetSuccessStatus($"Envío {formViewModel.CreatedOrder.FolioCode} creado en Pendiente de revisión (stock reservado).");
         }
     }
+
+    /// <summary>Clears the currently selected dispatch in the side inspection panel.</summary>
+    [RelayCommand]
+    public void ClearSelection() => SelectedDispatch = null;
 
     /// <summary>Opens the attached transfer proof screenshot or PDF in the system viewer.</summary>
     [RelayCommand]
@@ -397,7 +467,16 @@ public partial class DispatchesViewModel : ObservableObject
         var reason = ReviewReasonText.Trim();
         if (string.IsNullOrWhiteSpace(reason))
         {
-            SetErrorStatus("Indique el motivo en el campo de rectificación para detener el envío (ej. comprobante falso).");
+            if (SelectedDispatch.IsCashOnDelivery)
+            {
+                IsCodIncidentReasonVisible = true;
+                SetErrorStatus("Indique el motivo de detención (ej. cliente canceló o dirección incorrecta) y vuelva a pulsar Detener envío.");
+            }
+            else
+            {
+                SetErrorStatus("Indique el motivo en la observación de comprobante para detener el envío (ej. comprobante falso).");
+            }
+
             return;
         }
 
@@ -412,6 +491,7 @@ public partial class DispatchesViewModel : ObservableObject
         {
             var updated = _dispatchService.StopDispatch(SelectedDispatch.Id, reason);
             ReviewReasonText = string.Empty;
+            IsCodIncidentReasonVisible = false;
             LoadData();
             SelectedDispatch = Dispatches.FirstOrDefault(d => d.Id == updated.Id) ?? SelectedDispatch;
             DispatchesChanged?.Invoke();
@@ -434,7 +514,16 @@ public partial class DispatchesViewModel : ObservableObject
         var reason = ReviewReasonText.Trim();
         if (string.IsNullOrWhiteSpace(reason))
         {
-            SetErrorStatus("Indique el motivo de la devolución en el campo de rectificación.");
+            if (SelectedDispatch.IsCashOnDelivery)
+            {
+                IsCodIncidentReasonVisible = true;
+                SetErrorStatus("Indique el motivo de la devolución (ej. cliente rechazó o empaque dañado) y vuelva a pulsar Devolución.");
+            }
+            else
+            {
+                SetErrorStatus("Indique el motivo de la devolución en la observación.");
+            }
+
             return;
         }
 
@@ -449,6 +538,7 @@ public partial class DispatchesViewModel : ObservableObject
         {
             var updated = _dispatchService.ReturnDispatch(SelectedDispatch.Id, reason);
             ReviewReasonText = string.Empty;
+            IsCodIncidentReasonVisible = false;
             LoadData();
             SelectedDispatch = Dispatches.FirstOrDefault(d => d.Id == updated.Id) ?? SelectedDispatch;
             DispatchesChanged?.Invoke();
@@ -478,15 +568,22 @@ public partial class DispatchesViewModel : ObservableObject
             LoadData();
     }
 
-    partial void OnSelectedDispatchChanged(DispatchOrderDto? value) => NotifyActionAvailability();
+    partial void OnSelectedDispatchChanged(DispatchOrderDto? value)
+    {
+        IsCodIncidentReasonVisible = false;
+        NotifyActionAvailability();
+    }
 
-    private void ApplyQuickStatusFilter(DispatchStatus status)
+    private void ToggleQuickStatusFilter(DispatchStatusFilterOption targetFilter)
     {
         ClearStatus();
+        var isAlreadySelected = ReferenceEquals(SelectedStatusFilter, targetFilter)
+            || (targetFilter.StoppedOrReturnedOnly && IsStoppedOrReturnedFilterActive);
+
         _isUpdatingFilters = true;
         try
         {
-            SelectedStatusFilter = StatusFilters.First(f => f.Status == status);
+            SelectedStatusFilter = isAlreadySelected ? StatusFilters[0] : targetFilter;
         }
         finally
         {
@@ -499,15 +596,21 @@ public partial class DispatchesViewModel : ObservableObject
     private void NotifyActionAvailability()
     {
         OnPropertyChanged(nameof(HasSelectedDispatch));
+        OnPropertyChanged(nameof(HasNoSelectedDispatch));
         OnPropertyChanged(nameof(CanApproveSelected));
         OnPropertyChanged(nameof(CanPrintSelected));
         OnPropertyChanged(nameof(CanMarkDispatchedSelected));
         OnPropertyChanged(nameof(CanStopSelected));
         OnPropertyChanged(nameof(CanReturnSelected));
+        OnPropertyChanged(nameof(ShowReturnAction));
+        OnPropertyChanged(nameof(CanTakeRectificationAction));
+        OnPropertyChanged(nameof(ShowPrepaidVerificationNotes));
+        OnPropertyChanged(nameof(ShowCodIncidentReasonBox));
         OnPropertyChanged(nameof(CanOpenSelectedProof));
         OnPropertyChanged(nameof(SelectedSubtotalFormatted));
         OnPropertyChanged(nameof(SelectedShippingFeeFormatted));
         OnPropertyChanged(nameof(SelectedTotalFormatted));
+        OnPropertyChanged(nameof(SelectedFinalTotalFormatted));
     }
 
     private void ClearStatus()

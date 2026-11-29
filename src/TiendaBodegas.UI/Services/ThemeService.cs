@@ -53,7 +53,24 @@ public sealed class ThemeService
         new("DangerBg", "#FEE2E2", "#3F1D1D"),
         new("DangerBorder", "#FECACA", "#6B2A2A"),
         new("DangerText", "#B91C1C", "#FCA5A5"),
-        new("DangerStrong", "#DC2626", "#F87171")
+        new("DangerStrong", "#DC2626", "#F87171"),
+        new("FeedAmberBg", "#FFF1E0", "#381F10"),
+        new("FeedAmberBorder", "#FB923C", "#F97316"),
+        new("FeedAmberAccent", "#EA580C", "#FB923C"),
+        new("FeedAmberText", "#9A3412", "#FDBA74"),
+        new("FeedBlueBg", "#E0EEFF", "#162447"),
+        new("FeedBlueBorder", "#60A5FA", "#3B82F6"),
+        new("FeedBlueAccent", "#2563EB", "#60A5FA"),
+        new("FeedBlueText", "#1D4ED8", "#93C5FD"),
+        new("FeedGreenBg", "#DCFCE7", "#0C2D1E"),
+        new("FeedGreenBorder", "#4ADE80", "#22C55E"),
+        new("FeedGreenAccent", "#16A34A", "#4ADE80"),
+        new("FeedGreenText", "#166534", "#86EFAC"),
+        new("FeedRedBg", "#FEE2E2", "#3A1519"),
+        new("FeedRedRowBg", "#FEF2F2", "#2D1518"),
+        new("FeedRedBorder", "#F87171", "#EF4444"),
+        new("FeedRedAccent", "#DC2626", "#F87171"),
+        new("FeedRedText", "#991B1B", "#FCA5A5")
     ];
 
     private static readonly (string Name, string[] Light, string[] Dark)[] Gradients =

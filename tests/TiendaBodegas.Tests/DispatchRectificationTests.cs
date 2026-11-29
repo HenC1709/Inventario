@@ -142,6 +142,7 @@ public class DispatchRectificationTests : IDisposable
                 var text = new TextRange(doc.ContentStart, doc.ContentEnd).Text;
                 Assert.Contains("TICKET DE ENVÍO", text);
                 Assert.Contains("Contra entrega", text);
+                Assert.Contains("Solo efectivo al entregar", text);
                 Assert.Contains("3 km · 10 min", text);
                 Assert.Contains("Tarifa de envío", text);
                 Assert.Contains("Laura Gómez", text);
@@ -320,12 +321,53 @@ public class DispatchRectificationTests : IDisposable
         Assert.True(codForm.CreatedOrder.ShippingPaidByCustomerOnDelivery);
         Assert.Equal("Lo paga el cliente al recibir", codForm.CreatedOrder.ShippingCollectionLabel);
 
-        // 3. DispatchesViewModel can open the attached proof file for the Prepaid order.
+        // 3. DispatchesViewModel shows receipt verification notes only for Prepaid, never for COD, and opens proof files.
         var dispatchesVm = new DispatchesViewModel(dispatchService, inventory, dialogStub, settingsService: settings);
         dispatchesVm.SelectedDispatch = dispatchesVm.Dispatches.First(d => d.Id == prepaidForm.CreatedOrder.Id);
         Assert.True(dispatchesVm.CanOpenSelectedProof);
+        Assert.True(dispatchesVm.ShowPrepaidVerificationNotes);
+        Assert.False(dispatchesVm.ShowCodIncidentReasonBox);
         dispatchesVm.OpenSelectedProofCommand.Execute(null);
         Assert.Equal(proofFile, dialogStub.LastOpenedFilePath);
+
+        dispatchesVm.SelectedDispatch = dispatchesVm.Dispatches.First(d => d.Id == codForm.CreatedOrder.Id);
+        Assert.False(dispatchesVm.ShowPrepaidVerificationNotes);
+        Assert.False(dispatchesVm.ShowCodIncidentReasonBox);
+        Assert.Equal("Pendiente", dispatchesVm.SelectedDispatch.ShortStatusLabel);
+
+        // Clicking Stop on COD without a reason reveals the inline incident reason input without mentioning receipts.
+        dispatchesVm.StopSelectedCommand.Execute(null);
+        Assert.True(dispatchesVm.ShowCodIncidentReasonBox);
+        Assert.DoesNotContain("comprobante", dispatchesVm.StatusMessage, StringComparison.OrdinalIgnoreCase);
+
+        // 4. KPI filter tabs toggle active state and filter Stopped/Returned accurately.
+        Assert.False(dispatchesVm.IsPendingFilterActive);
+        Assert.False(dispatchesVm.IsApprovedFilterActive);
+        Assert.False(dispatchesVm.IsDispatchedFilterActive);
+        Assert.False(dispatchesVm.IsStoppedOrReturnedFilterActive);
+        Assert.Equal("Mostrando 2 de 2 envíos", dispatchesVm.FilteredSummaryText);
+
+        dispatchService.ApproveDispatch(codForm.CreatedOrder.Id);
+        dispatchService.StopDispatch(prepaidForm.CreatedOrder.Id, "Comprobante no coincide");
+        dispatchesVm.LoadData();
+
+        dispatchesVm.FilterApprovedCommand.Execute(null);
+        Assert.True(dispatchesVm.IsApprovedFilterActive);
+        Assert.False(dispatchesVm.IsStoppedOrReturnedFilterActive);
+        Assert.Single(dispatchesVm.Dispatches);
+        Assert.Equal("Mostrando 1 de 2 envíos", dispatchesVm.FilteredSummaryText);
+
+        dispatchesVm.FilterStoppedOrReturnedCommand.Execute(null);
+        Assert.False(dispatchesVm.IsApprovedFilterActive);
+        Assert.True(dispatchesVm.IsStoppedOrReturnedFilterActive);
+        Assert.Single(dispatchesVm.Dispatches);
+        Assert.Equal(DispatchStatus.Stopped, dispatchesVm.Dispatches[0].Status);
+
+        // Clicking the already-active KPI tab toggles back to all dispatches.
+        dispatchesVm.FilterStoppedOrReturnedCommand.Execute(null);
+        Assert.False(dispatchesVm.IsStoppedOrReturnedFilterActive);
+        Assert.Equal(2, dispatchesVm.Dispatches.Count);
+        Assert.Equal("Mostrando 2 de 2 envíos", dispatchesVm.FilteredSummaryText);
     }
 
     private sealed class ProofPickerDialogStub : IDialogService

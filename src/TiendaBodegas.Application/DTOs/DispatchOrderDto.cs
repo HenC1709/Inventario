@@ -1,3 +1,4 @@
+using System.Globalization;
 using TiendaBodegas.Domain.Enums;
 
 namespace TiendaBodegas.Application.DTOs;
@@ -39,11 +40,41 @@ public sealed record DispatchOrderDto(
     /// <summary>Gets the formatted folio identifier (for example, <c>#ENV-0001</c>).</summary>
     public string FolioCode => $"#ENV-{Id:0000}";
 
+    /// <summary>Gets a compact timestamp label for the detail header.</summary>
+    public string CreatedAtShort => CreatedAt.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+
+    /// <summary>Gets whether customer delivery notes were provided.</summary>
+    public bool HasNotes => !string.IsNullOrWhiteSpace(Notes);
+
+    /// <summary>Gets whether an administrator review or halt/return note was recorded.</summary>
+    public bool HasReviewNotes => !string.IsNullOrWhiteSpace(ReviewNotes);
+
+    /// <summary>Gets the contextual label for the shipping cost line in the detail summary.</summary>
+    public string ShippingLineLabel => IsCashOnDelivery
+        ? (ShippingPaidByCustomerOnDelivery ? "Domicilio (Al recibir)" : "Domicilio (Incluido)")
+        : "Tarifa envío";
+
+    /// <summary>Gets the contextual label for the final total line in the detail summary.</summary>
+    public string FinalTotalLabel => IsCashOnDelivery
+        ? (ShippingPaidByCustomerOnDelivery ? "Cobrar productos" : "Cobrar al entregar")
+        : "Total envío";
+
     /// <summary>Gets the Spanish label for the dispatch lifecycle state.</summary>
     public string StatusLabel => Status switch
     {
         DispatchStatus.PendingReview => "Pendiente revisión",
         DispatchStatus.Approved => "Aceptado",
+        DispatchStatus.Dispatched => "Enviado",
+        DispatchStatus.Stopped => "Detenido",
+        DispatchStatus.Returned => "Devuelto",
+        _ => Status.ToString()
+    };
+
+    /// <summary>Gets a compact lifecycle badge label designed for dense table columns.</summary>
+    public string ShortStatusLabel => Status switch
+    {
+        DispatchStatus.PendingReview => "Pendiente",
+        DispatchStatus.Approved => "Ticket listo",
         DispatchStatus.Dispatched => "Enviado",
         DispatchStatus.Stopped => "Detenido",
         DispatchStatus.Returned => "Devuelto",
@@ -105,6 +136,12 @@ public sealed record DispatchOrderDto(
 
     /// <summary>Gets whether this order is approved and ready to dispatch.</summary>
     public bool IsApproved => Status == DispatchStatus.Approved;
+
+    /// <summary>Gets whether this order has already been dispatched out for delivery.</summary>
+    public bool IsDispatched => Status == DispatchStatus.Dispatched;
+
+    /// <summary>Gets whether this order is closed (stopped or returned).</summary>
+    public bool IsClosed => Status is DispatchStatus.Stopped or DispatchStatus.Returned;
 
     /// <summary>Gets whether this order can be stopped before delivery.</summary>
     public bool CanStop => Status is DispatchStatus.PendingReview or DispatchStatus.Approved;

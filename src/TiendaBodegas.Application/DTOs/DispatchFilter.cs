@@ -8,4 +8,5 @@ namespace TiendaBodegas.Application.DTOs;
 public sealed record DispatchFilter(
     DispatchStatus? Status = null,
     DispatchPaymentMethod? PaymentMethod = null,
-    string? SearchTerm = null);
+    string? SearchTerm = null,
+    bool StoppedOrReturnedOnly = false);

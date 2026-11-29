@@ -317,7 +317,9 @@ public class DispatchManager : IDispatchService
 
         if (filter != null)
         {
-            if (filter.Status.HasValue)
+            if (filter.StoppedOrReturnedOnly)
+                query = query.Where(o => o.Status is DispatchStatus.Stopped or DispatchStatus.Returned);
+            else if (filter.Status.HasValue)
                 query = query.Where(o => o.Status == filter.Status.Value);
 
             if (filter.PaymentMethod.HasValue)

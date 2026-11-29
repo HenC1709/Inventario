@@ -276,6 +276,13 @@ public class WpfPrinterService : IPrinterService
             }
         };
 
+        if (string.Equals(ticket.PaymentMethodLabel, "Contra entrega", StringComparison.OrdinalIgnoreCase))
+        {
+            destinationParagraph.Inlines.Add(new LineBreak());
+            destinationParagraph.Inlines.Add(new Run("Cobro: ") { FontWeight = FontWeights.Bold });
+            destinationParagraph.Inlines.Add(new Run("Solo efectivo al entregar"));
+        }
+
         if (!string.IsNullOrWhiteSpace(ticket.OriginChannel))
         {
             destinationParagraph.Inlines.Add(new LineBreak());
