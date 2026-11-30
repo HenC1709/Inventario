@@ -282,7 +282,7 @@ public class ClosedXmlExcelExportService : IExcelExportService
             resolvedBusiness,
             "Reporte de Modificaciones de Productos",
             $"Registros auditados: {rows.Count}",
-            columnCount: 9);
+            columnCount: 10);
 
         var headers = new[]
         {
@@ -294,6 +294,7 @@ public class ClosedXmlExcelExportService : IExcelExportService
             "STOCK ANTERIOR",
             "STOCK NUEVO",
             "USUARIO",
+            "GUID USUARIO",
             "DETALLE"
         };
 
@@ -302,7 +303,7 @@ public class ClosedXmlExcelExportService : IExcelExportService
         var currentRow = 6;
         if (rows.Count == 0)
         {
-            WriteEmptyNotice(sheet, currentRow, "No existen modificaciones registradas hasta el momento.", columnCount: 9);
+            WriteEmptyNotice(sheet, currentRow, "No existen modificaciones registradas hasta el momento.", columnCount: 10);
         }
         else
         {
@@ -322,9 +323,10 @@ public class ClosedXmlExcelExportService : IExcelExportService
                 SetIntegerCell(sheet.Cell(currentRow, 6), item.PreviousStock);
                 SetIntegerCell(sheet.Cell(currentRow, 7), item.NewStock);
                 sheet.Cell(currentRow, 8).Value = item.PerformedBy;
-                sheet.Cell(currentRow, 9).Value = string.IsNullOrWhiteSpace(item.Notes) ? "-" : item.Notes;
+                sheet.Cell(currentRow, 9).Value = string.IsNullOrWhiteSpace(item.FullActorGuid) ? "-" : item.FullActorGuid;
+                sheet.Cell(currentRow, 10).Value = string.IsNullOrWhiteSpace(item.Notes) ? "-" : item.Notes;
 
-                StyleDataRow(sheet, currentRow, columnCount: 9);
+                StyleDataRow(sheet, currentRow, columnCount: 10);
 
                 if (item.QuantityDelta > 0)
                 {
@@ -341,7 +343,136 @@ public class ClosedXmlExcelExportService : IExcelExportService
             }
         }
 
-        ConfigureSheetLayout(sheet, headerRow: 5, lastTableRow: Math.Max(5, rows.Count + 5), columnWidths: [18, 15, 30, 20, 13, 15, 14, 18, 42]);
+        ConfigureSheetLayout(sheet, headerRow: 5, lastTableRow: Math.Max(5, rows.Count + 5), columnWidths: [18, 15, 28, 20, 13, 15, 14, 18, 38, 40]);
+        return SaveToBytes(workbook);
+    }
+
+    /// <inheritdoc />
+    public byte[] GenerateEmployeeAuditExcel(
+        IEnumerable<EmployeeAuditSummaryDto> summaries,
+        IEnumerable<EmployeeAuditEventDto> events,
+        string? businessName = null,
+        string? currencyCode = null)
+    {
+        ArgumentNullException.ThrowIfNull(summaries);
+        ArgumentNullException.ThrowIfNull(events);
+
+        var summaryRows = summaries.ToList();
+        var eventRows = events.ToList();
+        var (resolvedBusiness, resolvedCurrency) = ResolveContext(businessName, currencyCode);
+        var currencyFormat = GetCurrencyFormat(resolvedCurrency);
+
+        using var workbook = new XLWorkbook();
+
+        var summarySheet = workbook.Worksheets.Add("Resumen Empleados");
+        ComposeSheetHeader(
+            summarySheet,
+            resolvedBusiness,
+            "Auditoría Separada por Empleado (GUID)",
+            $"Moneda: {resolvedCurrency} · Cuentas: {summaryRows.Count}",
+            columnCount: 11);
+
+        var summaryHeaders = new[]
+        {
+            "EMPLEADO",
+            "USUARIO",
+            "GUID EMPLEADO",
+            "ROL",
+            "ESTADO",
+            "VENTAS",
+            "UNIDADES VENDIDAS",
+            $"MONTO VENTAS ({resolvedCurrency})",
+            "ENTRADAS",
+            "AJUSTES INV.",
+            "ENVÍOS"
+        };
+
+        WriteTableHeader(summarySheet, rowIndex: 5, summaryHeaders, rightAlignedColumns: [6, 7, 8, 9, 10, 11]);
+
+        var summaryRow = 6;
+        if (summaryRows.Count == 0)
+        {
+            WriteEmptyNotice(summarySheet, summaryRow, "No hay cuentas de usuario registradas para auditar.", columnCount: 11);
+        }
+        else
+        {
+            foreach (var item in summaryRows)
+            {
+                summarySheet.Cell(summaryRow, 1).Value = item.DisplayName;
+                summarySheet.Cell(summaryRow, 1).Style.Font.Bold = true;
+                summarySheet.Cell(summaryRow, 2).Value = item.Username;
+                summarySheet.Cell(summaryRow, 3).Value = item.FullGuidText;
+                summarySheet.Cell(summaryRow, 4).Value = item.RoleLabel;
+                summarySheet.Cell(summaryRow, 5).Value = item.StatusLabel;
+                SetIntegerCell(summarySheet.Cell(summaryRow, 6), item.SalesCount);
+                SetIntegerCell(summarySheet.Cell(summaryRow, 7), item.SalesUnits);
+                SetCurrencyCell(summarySheet.Cell(summaryRow, 8), item.SalesTotalAmount, currencyFormat);
+                SetIntegerCell(summarySheet.Cell(summaryRow, 9), item.EntriesCount);
+                SetIntegerCell(summarySheet.Cell(summaryRow, 10), item.AdjustmentsCount);
+                SetIntegerCell(summarySheet.Cell(summaryRow, 11), item.DispatchesCount);
+
+                StyleDataRow(summarySheet, summaryRow, columnCount: 11);
+                summaryRow++;
+            }
+        }
+
+        ConfigureSheetLayout(summarySheet, headerRow: 5, lastTableRow: Math.Max(5, summaryRows.Count + 5), columnWidths: [22, 16, 38, 15, 13, 10, 16, 18, 11, 13, 10]);
+
+        var eventsSheet = workbook.Worksheets.Add("Auditoría Detallada");
+        ComposeSheetHeader(
+            eventsSheet,
+            resolvedBusiness,
+            "Bitácora Detallada por GUID de Empleado",
+            $"Eventos registrados: {eventRows.Count}",
+            columnCount: 10);
+
+        var eventHeaders = new[]
+        {
+            "FECHA",
+            "EMPLEADO",
+            "GUID EMPLEADO",
+            "CATEGORÍA",
+            "ACCIÓN",
+            "REFERENCIA",
+            "SKU",
+            "PRODUCTO",
+            "VARIACIÓN",
+            "DETALLE"
+        };
+
+        WriteTableHeader(eventsSheet, rowIndex: 5, eventHeaders, rightAlignedColumns: [9]);
+
+        var eventRow = 6;
+        if (eventRows.Count == 0)
+        {
+            WriteEmptyNotice(eventsSheet, eventRow, "No existen eventos de auditoría para el criterio seleccionado.", columnCount: 10);
+        }
+        else
+        {
+            foreach (var item in eventRows)
+            {
+                eventsSheet.Cell(eventRow, 1).Value = item.Date.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+                eventsSheet.Cell(eventRow, 2).Value = item.ActorName;
+                eventsSheet.Cell(eventRow, 2).Style.Font.Bold = true;
+                eventsSheet.Cell(eventRow, 3).Value = string.IsNullOrWhiteSpace(item.FullActorGuid) ? "-" : item.FullActorGuid;
+                eventsSheet.Cell(eventRow, 4).Value = item.Category;
+                eventsSheet.Cell(eventRow, 5).Value = item.ActionLabel;
+                eventsSheet.Cell(eventRow, 6).Value = item.Reference;
+                eventsSheet.Cell(eventRow, 7).Value = item.ProductSku;
+                eventsSheet.Cell(eventRow, 8).Value = item.ProductName;
+
+                var deltaCell = eventsSheet.Cell(eventRow, 9);
+                deltaCell.Value = item.SignedDeltaText;
+                deltaCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+                deltaCell.Style.Font.Bold = true;
+
+                eventsSheet.Cell(eventRow, 10).Value = string.IsNullOrWhiteSpace(item.Notes) ? "-" : item.Notes;
+                StyleDataRow(eventsSheet, eventRow, columnCount: 10);
+                eventRow++;
+            }
+        }
+
+        ConfigureSheetLayout(eventsSheet, headerRow: 5, lastTableRow: Math.Max(5, eventRows.Count + 5), columnWidths: [18, 20, 38, 13, 20, 13, 14, 28, 12, 38]);
         return SaveToBytes(workbook);
     }
 

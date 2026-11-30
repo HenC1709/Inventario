@@ -137,4 +137,13 @@ public class DialogService : IDialogService
 
         return window.ShowDialog() == true;
     }
+
+    /// <summary>
+    /// Copies the supplied text to the Windows clipboard.
+    /// </summary>
+    public void CopyTextToClipboard(string text)
+    {
+        if (!string.IsNullOrEmpty(text))
+            System.Windows.Clipboard.SetText(text);
+    }
 }

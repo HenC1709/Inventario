@@ -310,6 +310,7 @@
                         Style="{StaticResource CompactTableIconButtonStyle}"
                         Command="{Binding DataContext.EditProductByItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                         CommandParameter="{Binding}"
+                        Visibility="{Binding DataContext.CanManageCatalog, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}"
                         Margin="0,0,4,0">
                     <Path Data="M 11.5,1.5 L 14.5,4.5 L 5,14 L 1.5,14.5 L 2,11 Z M 9.5,3.5 L 12.5,6.5"
                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
@@ -326,7 +327,8 @@
                         AutomationProperties.Name="Eliminar producto"
                         Style="{StaticResource CompactTableDeleteButtonStyle}"
                         Command="{Binding DataContext.DeleteProductByItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                        CommandParameter="{Binding}">
+                        CommandParameter="{Binding}"
+                        Visibility="{Binding DataContext.CanManageCatalog, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}">
                     <Path Data="M 2,4 L 14,4 M 5.5,4 L 5.5,2 L 10.5,2 L 10.5,4 M 4,4 L 4.7,13.5 L 11.3,13.5 L 12,4 M 6.7,6.5 L 6.7,11 M 9.3,6.5 L 9.3,11"
                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                           StrokeThickness="1.5"
@@ -377,7 +379,7 @@
                              Fill="{DynamicResource SuccessDotBrush}"
                              Margin="0,0,7,0"
                              VerticalAlignment="Center" />
-                    <TextBlock Text="Sincronizado localmente"
+                    <TextBlock Text="{Binding InventoryScopeBadgeText}"
                                FontSize="12"
                                FontWeight="Medium"
                                Foreground="{DynamicResource TextMutedBrush}"
@@ -549,6 +551,7 @@
                         Margin="8,0,0,0">
                 <Button Content="+ Agregar Producto"
                         Command="{Binding CreateProductCommand}"
+                        Visibility="{Binding CanManageCatalog, Converter={StaticResource BoolToVisibility}}"
                         Style="{StaticResource PrimaryButtonStyle}"
                         Margin="0,0,10,0" />
 

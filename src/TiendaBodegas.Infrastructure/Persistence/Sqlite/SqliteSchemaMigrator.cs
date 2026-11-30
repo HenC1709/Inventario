@@ -166,6 +166,41 @@ public static class SqliteSchemaMigrator
                 ALTER TABLE Dispatches ADD COLUMN ProofFilePath TEXT NOT NULL DEFAULT '';
                 ALTER TABLE Dispatches ADD COLUMN CourierName TEXT NOT NULL DEFAULT '';
                 ALTER TABLE Dispatches ADD COLUMN ShippingPaidByCustomerOnDelivery INTEGER NOT NULL DEFAULT 0 CHECK (ShippingPaidByCustomerOnDelivery IN (0, 1));
+                """),
+        new SchemaMigration(
+            Version: 7,
+            Description: "Add immutable UserGuid to Users and actor GUID attribution to StockMovements, ProductModifications, and Dispatches for per-employee audits",
+            Sql: """
+                ALTER TABLE Users ADD COLUMN UserGuid TEXT NOT NULL DEFAULT '';
+                UPDATE Users
+                SET UserGuid = lower(
+                    hex(randomblob(4)) || '-' ||
+                    hex(randomblob(2)) || '-4' ||
+                    substr(hex(randomblob(2)), 2) || '-' ||
+                    substr('89ab', abs(random()) % 4 + 1, 1) ||
+                    substr(hex(randomblob(2)), 2) || '-' ||
+                    hex(randomblob(6)))
+                WHERE UserGuid = '';
+
+                CREATE UNIQUE INDEX IF NOT EXISTS IX_Users_UserGuid
+                    ON Users (UserGuid);
+
+                ALTER TABLE StockMovements ADD COLUMN PerformedByGuid TEXT NOT NULL DEFAULT '';
+                ALTER TABLE StockMovements ADD COLUMN PerformedByName TEXT NOT NULL DEFAULT 'Sistema';
+
+                CREATE INDEX IF NOT EXISTS IX_StockMovements_PerformedByGuid
+                    ON StockMovements (PerformedByGuid);
+
+                ALTER TABLE ProductModifications ADD COLUMN PerformedByGuid TEXT NOT NULL DEFAULT '';
+
+                CREATE INDEX IF NOT EXISTS IX_ProductModifications_PerformedByGuid
+                    ON ProductModifications (PerformedByGuid);
+
+                ALTER TABLE Dispatches ADD COLUMN CreatedByGuid TEXT NOT NULL DEFAULT '';
+                ALTER TABLE Dispatches ADD COLUMN ReviewedByGuid TEXT NOT NULL DEFAULT '';
+
+                CREATE INDEX IF NOT EXISTS IX_Dispatches_CreatedByGuid
+                    ON Dispatches (CreatedByGuid);
                 """)
     ];
 

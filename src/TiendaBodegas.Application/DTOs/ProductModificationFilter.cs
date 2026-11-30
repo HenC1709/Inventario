@@ -7,4 +7,5 @@ public sealed record ProductModificationFilter(
     DateTime? FromDate = null,
     DateTime? ToDate = null,
     string? ActionType = null,
-    string? SearchTerm = null);
+    string? SearchTerm = null,
+    Guid? PerformedByGuid = null);

@@ -149,7 +149,7 @@ public partial class SettingsViewModel : ValidatableViewModel
     /// <summary>
     /// Gets the application version and persistence summary caption.
     /// </summary>
-    public string AppVersionText => "StockFlow v1.0.0 — Persistencia SQLite local · Licencia MIT";
+    public string AppVersionText => "StockFlow v1.1.0 · Persistencia SQLite local · Licencia MIT";
 
     /// <summary>
     /// Initializes a new instance of <see cref="SettingsViewModel"/> and loads current settings.

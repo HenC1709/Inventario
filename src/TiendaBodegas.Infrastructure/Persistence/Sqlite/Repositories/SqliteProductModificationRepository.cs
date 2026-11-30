@@ -27,7 +27,7 @@ public class SqliteProductModificationRepository : IProductModificationRepositor
         using var connection = _context.CreateOpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT Id, Date, ProductId, ProductSku, ProductName, ActionType, QuantityDelta, PreviousStock, NewStock, PerformedBy, Notes
+            SELECT Id, Date, ProductId, ProductSku, ProductName, ActionType, QuantityDelta, PreviousStock, NewStock, PerformedBy, Notes, PerformedByGuid
             FROM ProductModifications
             ORDER BY Date DESC, Id DESC;
             """;
@@ -48,7 +48,7 @@ public class SqliteProductModificationRepository : IProductModificationRepositor
         using var connection = _context.CreateOpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT Id, Date, ProductId, ProductSku, ProductName, ActionType, QuantityDelta, PreviousStock, NewStock, PerformedBy, Notes
+            SELECT Id, Date, ProductId, ProductSku, ProductName, ActionType, QuantityDelta, PreviousStock, NewStock, PerformedBy, Notes, PerformedByGuid
             FROM ProductModifications
             WHERE ProductId = @ProductId
             ORDER BY Date DESC, Id DESC;
@@ -72,8 +72,8 @@ public class SqliteProductModificationRepository : IProductModificationRepositor
         using var connection = _context.CreateOpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO ProductModifications (Date, ProductId, ProductSku, ProductName, ActionType, QuantityDelta, PreviousStock, NewStock, PerformedBy, Notes)
-            VALUES (@Date, @ProductId, @ProductSku, @ProductName, @ActionType, @QuantityDelta, @PreviousStock, @NewStock, @PerformedBy, @Notes);
+            INSERT INTO ProductModifications (Date, ProductId, ProductSku, ProductName, ActionType, QuantityDelta, PreviousStock, NewStock, PerformedBy, Notes, PerformedByGuid)
+            VALUES (@Date, @ProductId, @ProductSku, @ProductName, @ActionType, @QuantityDelta, @PreviousStock, @NewStock, @PerformedBy, @Notes, @PerformedByGuid);
             SELECT last_insert_rowid();
             """;
         command.Parameters.AddWithValue("@Date", modification.Date.ToString("O", CultureInfo.InvariantCulture));
@@ -86,6 +86,7 @@ public class SqliteProductModificationRepository : IProductModificationRepositor
         command.Parameters.AddWithValue("@NewStock", modification.NewStock);
         command.Parameters.AddWithValue("@PerformedBy", modification.PerformedBy);
         command.Parameters.AddWithValue("@Notes", modification.Notes);
+        command.Parameters.AddWithValue("@PerformedByGuid", modification.PerformedByGuid.HasValue ? modification.PerformedByGuid.Value.ToString("D") : string.Empty);
 
         var newId = Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
         modification.AssignId(newId);
@@ -104,6 +105,8 @@ public class SqliteProductModificationRepository : IProductModificationRepositor
         var newStock = reader.GetInt32(8);
         var performedBy = reader.GetString(9);
         var notes = reader.GetString(10);
+        var guidText = reader.GetString(11);
+        Guid? performedByGuid = Guid.TryParse(guidText, out var parsed) ? parsed : null;
 
         var record = new ProductModification(
             productId,
@@ -115,7 +118,8 @@ public class SqliteProductModificationRepository : IProductModificationRepositor
             newStock,
             performedBy,
             notes,
-            date);
+            date,
+            performedByGuid);
         record.AssignId(id);
         return record;
     }

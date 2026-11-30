@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Application.Services;
 using TiendaBodegas.Domain.Entities;
 using TiendaBodegas.UI.Converters;
 using TiendaBodegas.UI.Services;
@@ -41,6 +42,7 @@ public partial class InventoryViewModel : ObservableObject
     private readonly IExcelExportService? _excelExportService;
     private readonly IPrinterService? _printerService;
     private readonly IDispatchService? _dispatchService;
+    private readonly IAuthService? _authService;
 
     private List<ProductStockSummaryDto> _allItems = new();
     private List<ProductStockSummaryDto> _filteredItems = new();
@@ -105,6 +107,23 @@ public partial class InventoryViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _isErrorMessage;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmployeeInventoryMode))]
+    [NotifyPropertyChangedFor(nameof(InventoryScopeBadgeText))]
+    private bool _canManageCatalog = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InventoryScopeBadgeText))]
+    private string _activeActorShortGuid = string.Empty;
+
+    /// <summary>Gets whether the signed-in user is an employee operating on the shared inventory without catalog edit rights.</summary>
+    public bool IsEmployeeInventoryMode => !CanManageCatalog;
+
+    /// <summary>Gets the header status badge showing shared-inventory employee GUID tracking when applicable.</summary>
+    public string InventoryScopeBadgeText => IsEmployeeInventoryMode && !string.IsNullOrWhiteSpace(ActiveActorShortGuid)
+        ? $"Inventario compartido · ID {ActiveActorShortGuid}"
+        : "Sincronizado localmente";
 
     /// <summary>
     /// Raised whenever the total number of catalog products changes so shell badges stay synchronized.
@@ -229,7 +248,8 @@ public partial class InventoryViewModel : ObservableObject
         ISettingsService? settingsService = null,
         IExcelExportService? excelExportService = null,
         IPrinterService? printerService = null,
-        IDispatchService? dispatchService = null)
+        IDispatchService? dispatchService = null,
+        IAuthService? authService = null)
     {
         _catalogService = catalogService;
         _inventoryService = inventoryService;
@@ -239,6 +259,7 @@ public partial class InventoryViewModel : ObservableObject
         _excelExportService = excelExportService;
         _printerService = printerService;
         _dispatchService = dispatchService;
+        _authService = authService;
         _selectedStatusFilter = StatusFilters[0];
 
         if (_settingsService != null)
@@ -255,6 +276,10 @@ public partial class InventoryViewModel : ObservableObject
     /// </summary>
     public void LoadData()
     {
+        var currentUser = _authService?.CurrentUser;
+        CanManageCatalog = currentUser == null || RolePermissions.CanManageCatalog(currentUser.Role);
+        ActiveActorShortGuid = currentUser?.ShortGuid ?? string.Empty;
+
         if (_settingsService != null)
         {
             var settings = _settingsService.GetSettings();
@@ -469,6 +494,12 @@ public partial class InventoryViewModel : ObservableObject
     public void CreateProduct()
     {
         ClearStatus();
+        if (!CanManageCatalog)
+        {
+            SetErrorStatus("Solo el empleador (administrador) puede agregar productos al catálogo.");
+            return;
+        }
+
         var defaultMinStock = _settingsService?.GetSettings().DefaultLowStockThreshold ?? 10;
         var formViewModel = new ProductFormViewModel(
             _catalogService,
@@ -602,6 +633,12 @@ public partial class InventoryViewModel : ObservableObject
             return;
 
         ClearStatus();
+        if (!CanManageCatalog)
+        {
+            SetErrorStatus("Solo el empleador (administrador) puede editar productos del catálogo.");
+            return;
+        }
+
         var product = _catalogService.GetAllProducts().FirstOrDefault(p => p.Id == item.ProductId);
         if (product == null)
         {
@@ -632,6 +669,12 @@ public partial class InventoryViewModel : ObservableObject
             return;
 
         ClearStatus();
+        if (!CanManageCatalog)
+        {
+            SetErrorStatus("Solo el empleador (administrador) puede eliminar productos del catálogo.");
+            return;
+        }
+
         if (!_dialogService.Confirm(
             $"Se eliminará \"{item.ProductName}\" ({item.ProductSku}) del inventario.",
             "¿Eliminar producto?"))

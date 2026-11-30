@@ -155,7 +155,16 @@ public class Mvp3MovementsViewModelsTests : IDisposable
     {
         var constructorParams = typeof(MovementsViewModel).GetConstructors().Single().GetParameters();
         Assert.Equal(
-            new[] { typeof(IInventoryService), typeof(ICatalogService), typeof(IDialogService), typeof(ISettingsService), typeof(IPrinterService) },
+            new[]
+            {
+                typeof(IInventoryService),
+                typeof(ICatalogService),
+                typeof(IDialogService),
+                typeof(ISettingsService),
+                typeof(IPrinterService),
+                typeof(IAuthService),
+                typeof(IUserService)
+            },
             constructorParams.Select(p => p.ParameterType).ToArray());
 
         var dialogStub = new StubMovementDialogService();

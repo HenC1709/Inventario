@@ -46,4 +46,13 @@ public interface IPdfExportService
     byte[] GenerateModificationsPdf(
         IEnumerable<ProductModificationDto> items,
         string? businessName = null);
+
+    /// <summary>
+    /// Generates a PDF document summarizing per-employee GUID audit metrics and detailed chronological events.
+    /// </summary>
+    byte[] GenerateEmployeeAuditPdf(
+        IEnumerable<EmployeeAuditSummaryDto> summaries,
+        IEnumerable<EmployeeAuditEventDto> events,
+        string? businessName = null,
+        string? currencyCode = null);
 }

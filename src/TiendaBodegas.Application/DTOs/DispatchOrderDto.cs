@@ -35,8 +35,20 @@ public sealed record DispatchOrderDto(
     string PaymentPlatform = "",
     string ProofFilePath = "",
     string CourierName = "",
-    bool ShippingPaidByCustomerOnDelivery = false)
+    bool ShippingPaidByCustomerOnDelivery = false,
+    Guid? CreatedByGuid = null,
+    Guid? ReviewedByGuid = null)
 {
+    /// <summary>Gets the compact 8-character GUID code of the employee who created this dispatch.</summary>
+    public string CreatedByShortGuid => CreatedByGuid.HasValue && CreatedByGuid.Value != Guid.Empty
+        ? CreatedByGuid.Value.ToString("N")[..8].ToUpperInvariant()
+        : string.Empty;
+
+    /// <summary>Gets the creator display name paired with their compact GUID code when available.</summary>
+    public string CreatedByDisplay => string.IsNullOrEmpty(CreatedByShortGuid)
+        ? CreatedBy
+        : $"{CreatedBy} ({CreatedByShortGuid})";
+
     /// <summary>Gets the formatted folio identifier (for example, <c>#ENV-0001</c>).</summary>
     public string FolioCode => $"#ENV-{Id:0000}";
 

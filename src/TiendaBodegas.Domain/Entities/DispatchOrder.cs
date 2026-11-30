@@ -29,7 +29,9 @@ public class DispatchOrder
     public string ReferenceCode { get; private set; } = string.Empty;
     public string Notes { get; private set; } = string.Empty;
     public string CreatedBy { get; private set; } = "Sistema";
+    public Guid? CreatedByGuid { get; private set; }
     public string ReviewedBy { get; private set; } = string.Empty;
+    public Guid? ReviewedByGuid { get; private set; }
     public string ReviewNotes { get; private set; } = string.Empty;
     public bool StockRestored { get; private set; }
     public string OriginChannel { get; private set; } = string.Empty;
@@ -67,7 +69,8 @@ public class DispatchOrder
         string paymentPlatform = "",
         string proofFilePath = "",
         string courierName = "",
-        bool shippingPaidByCustomerOnDelivery = false)
+        bool shippingPaidByCustomerOnDelivery = false,
+        Guid? createdByGuid = null)
     {
         var now = createdAt ?? DateTime.Now;
         CreatedAt = now;
@@ -90,6 +93,7 @@ public class DispatchOrder
         ReferenceCode = (referenceCode ?? string.Empty).Trim();
         Notes = (notes ?? string.Empty).Trim();
         CreatedBy = string.IsNullOrWhiteSpace(createdBy) ? "Sistema" : createdBy.Trim();
+        CreatedByGuid = createdByGuid.HasValue && createdByGuid.Value != Guid.Empty ? createdByGuid : null;
         OriginChannel = (originChannel ?? string.Empty).Trim();
         PaymentPlatform = (paymentPlatform ?? string.Empty).Trim();
         ProofFilePath = (proofFilePath ?? string.Empty).Trim();
@@ -129,7 +133,9 @@ public class DispatchOrder
         string paymentPlatform = "",
         string proofFilePath = "",
         string courierName = "",
-        bool shippingPaidByCustomerOnDelivery = false)
+        bool shippingPaidByCustomerOnDelivery = false,
+        Guid? createdByGuid = null,
+        Guid? reviewedByGuid = null)
     {
         var order = new DispatchOrder
         {
@@ -154,7 +160,9 @@ public class DispatchOrder
             ReferenceCode = referenceCode,
             Notes = notes,
             CreatedBy = createdBy,
+            CreatedByGuid = createdByGuid.HasValue && createdByGuid.Value != Guid.Empty ? createdByGuid : null,
             ReviewedBy = reviewedBy,
+            ReviewedByGuid = reviewedByGuid.HasValue && reviewedByGuid.Value != Guid.Empty ? reviewedByGuid : null,
             ReviewNotes = reviewNotes,
             StockRestored = stockRestored,
             OriginChannel = originChannel,
@@ -181,13 +189,14 @@ public class DispatchOrder
     /// <summary>
     /// Approves a pending dispatch order, enabling 80 mm shipping ticket printing.
     /// </summary>
-    public void Approve(string reviewedBy, string reviewNotes = "", DateTime? timestamp = null)
+    public void Approve(string reviewedBy, string reviewNotes = "", DateTime? timestamp = null, Guid? reviewedByGuid = null)
     {
         if (Status != DispatchStatus.PendingReview)
             throw new InvalidOperationException("Solo se pueden aceptar envíos en estado Pendiente de revisión.");
 
         Status = DispatchStatus.Approved;
         ReviewedBy = string.IsNullOrWhiteSpace(reviewedBy) ? "Administrador" : reviewedBy.Trim();
+        ReviewedByGuid = reviewedByGuid.HasValue && reviewedByGuid.Value != Guid.Empty ? reviewedByGuid : ReviewedByGuid;
         ReviewNotes = (reviewNotes ?? string.Empty).Trim();
         UpdatedAt = timestamp ?? DateTime.Now;
     }
@@ -195,13 +204,14 @@ public class DispatchOrder
     /// <summary>
     /// Marks an approved order as dispatched out for delivery.
     /// </summary>
-    public void MarkDispatched(string reviewedBy, string reviewNotes = "", DateTime? timestamp = null)
+    public void MarkDispatched(string reviewedBy, string reviewNotes = "", DateTime? timestamp = null, Guid? reviewedByGuid = null)
     {
         if (Status != DispatchStatus.Approved)
             throw new InvalidOperationException("Solo se pueden marcar como enviados los pedidos previamente aceptados.");
 
         Status = DispatchStatus.Dispatched;
         ReviewedBy = string.IsNullOrWhiteSpace(reviewedBy) ? "Administrador" : reviewedBy.Trim();
+        ReviewedByGuid = reviewedByGuid.HasValue && reviewedByGuid.Value != Guid.Empty ? reviewedByGuid : ReviewedByGuid;
         if (!string.IsNullOrWhiteSpace(reviewNotes))
             ReviewNotes = reviewNotes.Trim();
         UpdatedAt = timestamp ?? DateTime.Now;
@@ -210,7 +220,7 @@ public class DispatchOrder
     /// <summary>
     /// Stops a pending or approved order before dispatch (for example, fake payment proof) and flags stock for restoration.
     /// </summary>
-    public void Stop(string reviewedBy, string reason, DateTime? timestamp = null)
+    public void Stop(string reviewedBy, string reason, DateTime? timestamp = null, Guid? reviewedByGuid = null)
     {
         if (Status is not (DispatchStatus.PendingReview or DispatchStatus.Approved))
             throw new InvalidOperationException("Solo se pueden detener envíos pendientes o aceptados que aún no han salido.");
@@ -220,6 +230,7 @@ public class DispatchOrder
 
         Status = DispatchStatus.Stopped;
         ReviewedBy = string.IsNullOrWhiteSpace(reviewedBy) ? "Administrador" : reviewedBy.Trim();
+        ReviewedByGuid = reviewedByGuid.HasValue && reviewedByGuid.Value != Guid.Empty ? reviewedByGuid : ReviewedByGuid;
         ReviewNotes = reason.Trim();
         StockRestored = true;
         UpdatedAt = timestamp ?? DateTime.Now;
@@ -228,7 +239,7 @@ public class DispatchOrder
     /// <summary>
     /// Marks an approved or dispatched order as returned by the customer and flags stock for restoration.
     /// </summary>
-    public void MarkReturned(string reviewedBy, string reason, DateTime? timestamp = null)
+    public void MarkReturned(string reviewedBy, string reason, DateTime? timestamp = null, Guid? reviewedByGuid = null)
     {
         if (Status is not (DispatchStatus.Approved or DispatchStatus.Dispatched))
             throw new InvalidOperationException("Solo se pueden registrar devoluciones sobre envíos aceptados o despachados.");
@@ -238,6 +249,7 @@ public class DispatchOrder
 
         Status = DispatchStatus.Returned;
         ReviewedBy = string.IsNullOrWhiteSpace(reviewedBy) ? "Administrador" : reviewedBy.Trim();
+        ReviewedByGuid = reviewedByGuid.HasValue && reviewedByGuid.Value != Guid.Empty ? reviewedByGuid : ReviewedByGuid;
         ReviewNotes = reason.Trim();
         StockRestored = true;
         UpdatedAt = timestamp ?? DateTime.Now;

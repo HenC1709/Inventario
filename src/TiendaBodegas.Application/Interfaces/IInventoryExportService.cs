@@ -26,4 +26,9 @@ public interface IInventoryExportService
     /// Generates an RFC-4180 compliant CSV string for audited product modifications.
     /// </summary>
     string GenerateModificationsCsv(IEnumerable<ProductModificationDto> items);
+
+    /// <summary>
+    /// Generates an RFC-4180 compliant CSV string for per-employee audit events keyed by user GUID.
+    /// </summary>
+    string GenerateEmployeeAuditCsv(IEnumerable<EmployeeAuditEventDto> events);
 }

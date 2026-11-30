@@ -32,7 +32,7 @@
 
             <StackPanel Grid.Column="0">
                 <TextBlock Text="Registro de Ventas y Salidas" Style="{StaticResource PageTitleTextStyle}" />
-                <TextBlock Text="Historial reciente de movimientos de inventario"
+                <TextBlock Text="{Binding PageSubtitle}"
                            Style="{StaticResource PageSubtitleTextStyle}"
                            Margin="0,3,0,0" />
             </StackPanel>
@@ -90,6 +90,23 @@
                               ItemsSource="{Binding MovementTypeFilters}"
                               SelectedItem="{Binding SelectedMovementTypeFilter, Mode=TwoWay}"
                               DisplayMemberPath="Label" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal"
+                            VerticalAlignment="Center"
+                            Margin="0,2,14,2"
+                            Visibility="{Binding CanFilterByEmployee, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="Empleado:"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               FontSize="13"
+                               Margin="0,0,6,0" />
+                    <ComboBox Width="210"
+                              Style="{StaticResource ModernComboBoxStyle}"
+                              ItemsSource="{Binding EmployeeFilters}"
+                              SelectedItem="{Binding SelectedEmployeeFilter, Mode=TwoWay}"
+                              DisplayMemberPath="Label"
+                              AutomationProperties.Name="Filtrar movimientos por empleado y GUID" />
                 </StackPanel>
 
                 <Button Content="Limpiar"

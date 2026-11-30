@@ -57,24 +57,29 @@ public class InventoryManager : IInventoryService
     }
 
     /// <summary>
-    /// Registers a positive stock entry for a valid product.
+    /// Registers a positive stock entry for a valid product attributed to the active user GUID when signed in.
     /// </summary>
     public void RegisterEntry(int productId, int quantity, string notes)
     {
         ValidateQuantity(quantity);
         ValidateProduct(productId);
 
+        var (actorGuid, actorName) = ResolveCurrentActorIdentity();
         var newMovement = new StockMovement(
             productId,
             quantity,
             MovementType.Entry,
-            notes ?? string.Empty);
+            notes ?? string.Empty,
+            DateTime.Now,
+            actorGuid,
+            actorName);
 
         _movementRepository.Add(newMovement);
     }
 
     /// <summary>
-    /// Registers a positive stock exit for a valid product after verifying sufficient available stock.
+    /// Registers a positive stock exit for a valid product after verifying sufficient available stock,
+    /// attributed to the active user GUID when signed in.
     /// </summary>
     public void RegisterExit(int productId, int quantity, string notes)
     {
@@ -88,11 +93,15 @@ public class InventoryManager : IInventoryService
                 $"Stock insuficiente. Disponible: {availableStock}, solicitado: {quantity}.");
         }
 
+        var (actorGuid, actorName) = ResolveCurrentActorIdentity();
         var newMovement = new StockMovement(
             productId,
             quantity,
             MovementType.Exit,
-            notes ?? string.Empty);
+            notes ?? string.Empty,
+            DateTime.Now,
+            actorGuid,
+            actorName);
 
         _movementRepository.Add(newMovement);
     }
@@ -130,6 +139,12 @@ public class InventoryManager : IInventoryService
             {
                 var productId = filter.ProductId.Value;
                 query = query.Where(m => m.ProductId == productId);
+            }
+
+            if (filter.PerformedByGuid.HasValue)
+            {
+                var actorGuid = filter.PerformedByGuid.Value;
+                query = query.Where(m => m.PerformedByGuid == actorGuid);
             }
         }
 
@@ -177,7 +192,9 @@ public class InventoryManager : IInventoryService
                 m.Quantity,
                 unitPrice,
                 totalAmount,
-                m.Notes);
+                m.Notes,
+                m.PerformedByGuid,
+                m.PerformedByName);
         }).ToList();
     }
 
@@ -342,6 +359,7 @@ public class InventoryManager : IInventoryService
             ? (quantityDelta > 0 ? "Incremento directo desde fila de inventario" : "Reducción directa desde fila de inventario")
             : cleanNotes;
 
+        var (actorGuid, actorName) = ResolveCurrentActorIdentity();
         var record = new ProductModification(
             product.Id,
             product.SKU,
@@ -350,8 +368,9 @@ public class InventoryManager : IInventoryService
             quantityDelta,
             previousStock,
             newStock,
-            ResolveCurrentActor(),
-            detailNotes);
+            actorName,
+            detailNotes,
+            performedByGuid: actorGuid);
 
         _modificationRepository?.Add(record);
         return ToModificationDto(record);
@@ -399,11 +418,11 @@ public class InventoryManager : IInventoryService
         if (!string.IsNullOrEmpty(cleanNotes))
             summaryParts.Add(cleanNotes);
 
+        var (actorGuid, actor) = ResolveCurrentActorIdentity();
         var combinedNote = string.Join(" · ", summaryParts);
-        var movement = new StockMovement(productId, quantity, MovementType.Exit, combinedNote);
+        var movement = new StockMovement(productId, quantity, MovementType.Exit, combinedNote, DateTime.Now, actorGuid, actor);
         _movementRepository.Add(movement);
 
-        var actor = ResolveCurrentActor();
         var newStock = previousStock - quantity;
         var modification = new ProductModification(
             product.Id,
@@ -415,7 +434,8 @@ public class InventoryManager : IInventoryService
             newStock,
             actor,
             combinedNote,
-            movement.Date);
+            movement.Date,
+            actorGuid);
 
         _modificationRepository?.Add(modification);
 
@@ -476,6 +496,12 @@ public class InventoryManager : IInventoryService
                     || m.Notes.Contains(term, StringComparison.OrdinalIgnoreCase)
                     || m.PerformedBy.Contains(term, StringComparison.OrdinalIgnoreCase));
             }
+
+            if (filter.PerformedByGuid.HasValue)
+            {
+                var actorGuid = filter.PerformedByGuid.Value;
+                query = query.Where(m => m.PerformedByGuid == actorGuid);
+            }
         }
 
         return query
@@ -494,13 +520,14 @@ public class InventoryManager : IInventoryService
             ?? throw new ArgumentException("El producto especificado no existe.", nameof(productId));
     }
 
-    private string ResolveCurrentActor()
+    private (Guid? ActorGuid, string ActorName) ResolveCurrentActorIdentity()
     {
         var user = _authService?.CurrentUser;
         if (user == null)
-            return "Sistema";
+            return (null, "Sistema");
 
-        return string.IsNullOrWhiteSpace(user.DisplayName) ? user.Username : user.DisplayName;
+        var name = string.IsNullOrWhiteSpace(user.DisplayName) ? user.Username : user.DisplayName;
+        return (user.UserGuid, name);
     }
 
     private static ProductModificationDto ToModificationDto(ProductModification record)
@@ -516,7 +543,8 @@ public class InventoryManager : IInventoryService
             record.PreviousStock,
             record.NewStock,
             record.PerformedBy,
-            record.Notes);
+            record.Notes,
+            record.PerformedByGuid);
     }
 
     /// <summary>

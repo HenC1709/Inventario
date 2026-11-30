@@ -13,6 +13,11 @@ public interface IUserRepository : IRepository<User>
     User? GetByUsername(string username);
 
     /// <summary>
+    /// Finds a user by immutable global GUID.
+    /// </summary>
+    User? GetByGuid(Guid userGuid);
+
+    /// <summary>
     /// Persists changes to display data, password hash, and active state.
     /// </summary>
     void Update(User user);

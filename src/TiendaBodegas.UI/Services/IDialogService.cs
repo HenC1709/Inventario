@@ -51,4 +51,9 @@ public interface IDialogService
     /// Opens the shipping/dispatch ticket modal and returns whether the dispatch was registered.
     /// </summary>
     bool ShowDispatchTicketForm(DispatchTicketFormViewModel viewModel) => false;
+
+    /// <summary>
+    /// Copies text (such as an employee GUID) to the system clipboard.
+    /// </summary>
+    void CopyTextToClipboard(string text) { }
 }

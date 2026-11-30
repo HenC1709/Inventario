@@ -5,14 +5,28 @@ using TiendaBodegas.Application.Interfaces;
 using TiendaBodegas.Application.Services;
 using TiendaBodegas.Domain.Entities;
 using TiendaBodegas.Domain.Enums;
+using TiendaBodegas.UI.Services;
 
 namespace TiendaBodegas.UI.ViewModels;
 
 /// <summary>
-/// Row representing a user in the management list.
+/// Row representing a user in the management list, including their immutable audit GUID.
 /// </summary>
-public sealed record UserItem(int Id, string Username, string DisplayName, string RoleLabel, bool IsActive, bool IsCurrent)
+public sealed record UserItem(
+    int Id,
+    string Username,
+    string DisplayName,
+    string RoleLabel,
+    bool IsActive,
+    bool IsCurrent,
+    Guid UserGuid = default)
 {
+    /// <summary>Gets the canonical full GUID string used across sales, inventory, and external audits.</summary>
+    public string FullGuidText => UserGuid == Guid.Empty ? string.Empty : UserGuid.ToString("D");
+
+    /// <summary>Gets the compact 8-character uppercase GUID badge label.</summary>
+    public string ShortGuid => UserGuid == Guid.Empty ? "-" : UserGuid.ToString("N")[..8].ToUpperInvariant();
+
     /// <summary>Gets the account status caption.</summary>
     public string StatusLabel => IsActive ? "Activo" : "Desactivado";
 
@@ -24,12 +38,14 @@ public sealed record UserItem(int Id, string Username, string DisplayName, strin
 }
 
 /// <summary>
-/// ViewModel for administrator-only employee management: listing, creating employee accounts, enabling/disabling, and resetting passwords.
+/// ViewModel for administrator-only employee management: listing, creating employee accounts, enabling/disabling,
+/// copying immutable employee GUIDs, and resetting passwords.
 /// </summary>
 public partial class UserManagementViewModel : ObservableObject
 {
     private readonly IUserService _userService;
     private readonly IAuthService _authService;
+    private readonly IDialogService? _dialogService;
 
     [ObservableProperty]
     private string _newUsername = string.Empty;
@@ -57,15 +73,19 @@ public partial class UserManagementViewModel : ObservableObject
     /// <summary>
     /// Gets the fixed role label assigned to new accounts created by the employer.
     /// </summary>
-    public string AssignedRoleLabel => "Rol asignado: Empleado (Dashboard, Inventario y Ventas)";
+    public string AssignedRoleLabel => "Rol asignado: Empleado (GUID único · inventario compartido y auditoría propia)";
 
     /// <summary>
     /// Initializes a new instance of <see cref="UserManagementViewModel"/>.
     /// </summary>
-    public UserManagementViewModel(IUserService userService, IAuthService authService)
+    public UserManagementViewModel(
+        IUserService userService,
+        IAuthService authService,
+        IDialogService? dialogService = null)
     {
         _userService = userService;
         _authService = authService;
+        _dialogService = dialogService;
     }
 
     /// <summary>
@@ -137,6 +157,20 @@ public partial class UserManagementViewModel : ObservableObject
         });
     }
 
+    /// <summary>
+    /// Copies the selected user's canonical GUID to the clipboard for external auditing or station tracking.
+    /// </summary>
+    [RelayCommand]
+    public void CopyUserGuid(UserItem? item)
+    {
+        if (item is null || string.IsNullOrWhiteSpace(item.FullGuidText))
+            return;
+
+        _dialogService?.CopyTextToClipboard(item.FullGuidText);
+        IsErrorMessage = false;
+        StatusMessage = $"GUID de «{item.DisplayName}» copiado ({item.ShortGuid}).";
+    }
+
     private void Execute(Func<string> action)
     {
         StatusMessage = string.Empty;
@@ -156,5 +190,5 @@ public partial class UserManagementViewModel : ObservableObject
     }
 
     private static UserItem ToItem(User user, int? currentId) =>
-        new(user.Id, user.Username, user.DisplayName, RolePermissions.GetLabel(user.Role), user.IsActive, user.Id == currentId);
+        new(user.Id, user.Username, user.DisplayName, RolePermissions.GetLabel(user.Role), user.IsActive, user.Id == currentId, user.UserGuid);
 }

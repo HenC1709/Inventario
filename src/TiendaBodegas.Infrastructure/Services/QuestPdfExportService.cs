@@ -312,14 +312,14 @@ public class QuestPdfExportService : IPdfExportService
                     {
                         table.ColumnsDefinition(columns =>
                         {
-                            columns.ConstantColumn(86);
-                            columns.ConstantColumn(72);
-                            columns.RelativeColumn(1.6f);
-                            columns.ConstantColumn(96);
-                            columns.ConstantColumn(56);
-                            columns.ConstantColumn(74);
-                            columns.ConstantColumn(84);
-                            columns.RelativeColumn(2.1f);
+                            columns.ConstantColumn(80);
+                            columns.ConstantColumn(68);
+                            columns.RelativeColumn(1.5f);
+                            columns.ConstantColumn(92);
+                            columns.ConstantColumn(50);
+                            columns.ConstantColumn(68);
+                            columns.ConstantColumn(105);
+                            columns.RelativeColumn(2.0f);
                         });
 
                         table.Header(header =>
@@ -330,7 +330,7 @@ public class QuestPdfExportService : IPdfExportService
                             StyleHeaderCell(header.Cell()).Text("ACCIÓN");
                             StyleHeaderCell(header.Cell()).AlignRight().Text("DELTA");
                             StyleHeaderCell(header.Cell()).AlignCenter().Text("STOCK");
-                            StyleHeaderCell(header.Cell()).Text("USUARIO");
+                            StyleHeaderCell(header.Cell()).Text("USUARIO (GUID)");
                             StyleHeaderCell(header.Cell()).Text("DETALLE");
                         });
 
@@ -339,6 +339,9 @@ public class QuestPdfExportService : IPdfExportService
                             var deltaColor = item.QuantityDelta > 0
                                 ? "#065F46"
                                 : (item.QuantityDelta < 0 ? "#B91C1C" : TextMutedHex);
+                            var actorLabel = item.ShortActorGuid == "-"
+                                ? item.PerformedBy
+                                : $"{item.PerformedBy} ({item.ShortActorGuid})";
 
                             StyleBodyCell(table.Cell()).Text(item.Date.ToString("dd/MM/yy HH:mm", CultureInfo.InvariantCulture));
                             StyleBodyCell(table.Cell()).Text(item.ProductSku);
@@ -346,10 +349,145 @@ public class QuestPdfExportService : IPdfExportService
                             StyleBodyCell(table.Cell()).Text(item.ActionType);
                             StyleBodyCell(table.Cell()).AlignRight().Text(item.SignedDeltaText).Bold().FontColor(deltaColor);
                             StyleBodyCell(table.Cell()).AlignCenter().Text(item.StockTransitionText);
-                            StyleBodyCell(table.Cell()).Text(item.PerformedBy);
+                            StyleBodyCell(table.Cell()).Text(actorLabel);
                             StyleBodyCell(table.Cell()).Text(string.IsNullOrWhiteSpace(item.Notes) ? "-" : item.Notes);
                         }
                     });
+                });
+
+                page.Footer().Element(ComposeFooter);
+            });
+        }).GeneratePdf();
+    }
+
+    /// <inheritdoc />
+    public byte[] GenerateEmployeeAuditPdf(
+        IEnumerable<EmployeeAuditSummaryDto> summaries,
+        IEnumerable<EmployeeAuditEventDto> events,
+        string? businessName = null,
+        string? currencyCode = null)
+    {
+        ArgumentNullException.ThrowIfNull(summaries);
+        ArgumentNullException.ThrowIfNull(events);
+
+        var summaryRows = summaries.ToList();
+        var eventRows = events.ToList();
+        var (resolvedBusiness, resolvedCurrency) = ResolveContext(businessName, currencyCode);
+
+        return Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                ConfigureStandardPage(page, PageSizes.A4.Landscape());
+                page.Header().Element(h => ComposeHeader(
+                    h,
+                    resolvedBusiness,
+                    "Auditoría Separada por Empleado (GUID)",
+                    $"Moneda: {resolvedCurrency} · Cuentas: {summaryRows.Count} · Eventos: {eventRows.Count}"));
+
+                page.Content().PaddingVertical(10).Column(column =>
+                {
+                    column.Spacing(12);
+
+                    column.Item().Text("Resumen de actividad por empleado").FontSize(11).Bold().FontColor(TextPrimaryHex);
+
+                    if (summaryRows.Count == 0)
+                    {
+                        column.Item().Text("No existen cuentas registradas para auditar.").FontColor(TextMutedHex).Italic();
+                    }
+                    else
+                    {
+                        column.Item().Table(table =>
+                        {
+                            table.ColumnsDefinition(columns =>
+                            {
+                                columns.RelativeColumn(1.4f);
+                                columns.ConstantColumn(185);
+                                columns.ConstantColumn(74);
+                                columns.ConstantColumn(48);
+                                columns.ConstantColumn(86);
+                                columns.ConstantColumn(56);
+                                columns.ConstantColumn(56);
+                                columns.ConstantColumn(50);
+                            });
+
+                            table.Header(header =>
+                            {
+                                StyleHeaderCell(header.Cell()).Text("EMPLEADO");
+                                StyleHeaderCell(header.Cell()).Text("GUID");
+                                StyleHeaderCell(header.Cell()).Text("ROL");
+                                StyleHeaderCell(header.Cell()).AlignRight().Text("VENTAS");
+                                StyleHeaderCell(header.Cell()).AlignRight().Text($"MONTO ({resolvedCurrency})");
+                                StyleHeaderCell(header.Cell()).AlignRight().Text("ENTRADAS");
+                                StyleHeaderCell(header.Cell()).AlignRight().Text("AJUSTES");
+                                StyleHeaderCell(header.Cell()).AlignRight().Text("ENVÍOS");
+                            });
+
+                            foreach (var item in summaryRows)
+                            {
+                                StyleBodyCell(table.Cell()).Text($"{item.DisplayName} ({item.Username})").SemiBold();
+                                StyleBodyCell(table.Cell()).Text(item.FullGuidText).FontSize(7.5f).FontColor(TextMutedHex);
+                                StyleBodyCell(table.Cell()).Text(item.RoleLabel);
+                                StyleBodyCell(table.Cell()).AlignRight().Text(item.SalesCount.ToString(CultureInfo.InvariantCulture));
+                                StyleBodyCell(table.Cell()).AlignRight().Text(CurrencyFormatter.Format(item.SalesTotalAmount, resolvedCurrency));
+                                StyleBodyCell(table.Cell()).AlignRight().Text(item.EntriesCount.ToString(CultureInfo.InvariantCulture));
+                                StyleBodyCell(table.Cell()).AlignRight().Text(item.AdjustmentsCount.ToString(CultureInfo.InvariantCulture));
+                                StyleBodyCell(table.Cell()).AlignRight().Text(item.DispatchesCount.ToString(CultureInfo.InvariantCulture));
+                            }
+                        });
+                    }
+
+                    column.Item().Text("Bitácora detallada de eventos").FontSize(11).Bold().FontColor(TextPrimaryHex);
+
+                    if (eventRows.Count == 0)
+                    {
+                        column.Item().Text("No existen eventos registrados para este filtro.").FontColor(TextMutedHex).Italic();
+                    }
+                    else
+                    {
+                        column.Item().Table(table =>
+                        {
+                            table.ColumnsDefinition(columns =>
+                            {
+                                columns.ConstantColumn(78);
+                                columns.ConstantColumn(110);
+                                columns.ConstantColumn(64);
+                                columns.ConstantColumn(88);
+                                columns.ConstantColumn(66);
+                                columns.RelativeColumn(1.4f);
+                                columns.ConstantColumn(46);
+                                columns.RelativeColumn(1.8f);
+                            });
+
+                            table.Header(header =>
+                            {
+                                StyleHeaderCell(header.Cell()).Text("FECHA");
+                                StyleHeaderCell(header.Cell()).Text("EMPLEADO (GUID)");
+                                StyleHeaderCell(header.Cell()).Text("CATEGORÍA");
+                                StyleHeaderCell(header.Cell()).Text("ACCIÓN");
+                                StyleHeaderCell(header.Cell()).Text("SKU");
+                                StyleHeaderCell(header.Cell()).Text("PRODUCTO");
+                                StyleHeaderCell(header.Cell()).AlignRight().Text("DELTA");
+                                StyleHeaderCell(header.Cell()).Text("DETALLE");
+                            });
+
+                            foreach (var ev in eventRows)
+                            {
+                                var actorLabel = ev.ShortActorGuid == "-"
+                                    ? ev.ActorName
+                                    : $"{ev.ActorName} ({ev.ShortActorGuid})";
+
+                                StyleBodyCell(table.Cell()).Text(ev.Date.ToString("dd/MM/yy HH:mm", CultureInfo.InvariantCulture));
+                                StyleBodyCell(table.Cell()).Text(actorLabel);
+                                StyleBodyCell(table.Cell()).Text(ev.Category);
+                                StyleBodyCell(table.Cell()).Text(ev.ActionLabel);
+                                StyleBodyCell(table.Cell()).Text(ev.ProductSku);
+                                StyleBodyCell(table.Cell()).Text(ev.ProductName).SemiBold();
+                                StyleBodyCell(table.Cell()).AlignRight().Text(ev.SignedDeltaText).Bold();
+                                StyleBodyCell(table.Cell()).Text(string.IsNullOrWhiteSpace(ev.Notes) ? "-" : ev.Notes);
+                            }
+                        });
+                    }
                 });
 
                 page.Footer().Element(ComposeFooter);

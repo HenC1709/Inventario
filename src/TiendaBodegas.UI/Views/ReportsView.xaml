@@ -3,10 +3,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:conv="clr-namespace:TiendaBodegas.UI.Converters"
              mc:Ignorable="d"
              d:DesignHeight="640" d:DesignWidth="980">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <conv:CurrencyAmountConverter x:Key="CurrencyAmountConverter" />
 
         <DataTemplate x:Key="ModificationDeltaPillTemplate">
             <Border HorizontalAlignment="Center" VerticalAlignment="Center" Padding="8,2" CornerRadius="7" BorderThickness="1">
@@ -45,23 +47,25 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid Margin="0,0,4,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0" Margin="0,0,0,18">
-            <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitleTextStyle}" />
-            <TextBlock Text="{Binding Subtitle}"
-                       Style="{StaticResource PageSubtitleTextStyle}"
-                       Margin="0,3,0,0" />
-        </StackPanel>
+            <StackPanel Grid.Row="0" Margin="0,0,0,18">
+                <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitleTextStyle}" />
+                <TextBlock Text="{Binding Subtitle}"
+                           Style="{StaticResource PageSubtitleTextStyle}"
+                           Margin="0,3,0,0" />
+            </StackPanel>
 
-        <!-- Cuadrícula 2x2 de reportes con espacio equilibrado para acciones -->
-        <UniformGrid Grid.Row="1" Columns="2" Margin="0,0,0,14">
+            <!-- Cuadrícula 2x2 de reportes generales -->
+            <UniformGrid Grid.Row="1" Columns="2" Margin="0,0,0,12">
             <Border Style="{StaticResource CardBorderStyle}"
                     Padding="20"
                     Margin="0,0,8,12">
@@ -223,14 +227,66 @@
             </Border>
         </UniformGrid>
 
-        <Border Grid.Row="2" Style="{StaticResource StatusBannerBorderStyle}">
+        <!-- Franja destacada de auditoría separada por empleado (GUID) -->
+        <Border Grid.Row="2"
+                Style="{StaticResource CardBorderStyle}"
+                BorderBrush="{DynamicResource Warm200Brush}"
+                Padding="20,16"
+                Margin="0,0,0,12"
+                Visibility="{Binding HasEmployeeAuditService, Converter={StaticResource BoolToVisibility}}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                    <TextBlock Text="CONTROL DE EQUIPO Y GUID"
+                               FontSize="11"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource Warm600Brush}" />
+                    <TextBlock Text="Auditoría Separada por Empleado"
+                               FontSize="17"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               Margin="0,3,0,3" />
+                    <TextBlock Text="Consulta ventas, entradas, ajustes de inventario y envíos aislados por GUID de cada empleado sobre el inventario compartido, o exporta un paquete JSON para un PC o servidor de auditoría."
+                               FontSize="12.5"
+                               Foreground="{DynamicResource Stone600Brush}"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+
+                <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Ver Auditoría por Empleado"
+                            Command="{Binding GenerateEmployeeAuditReportCommand}"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Margin="0,0,8,4" />
+                    <Button Content="Paquete JSON"
+                            Command="{Binding ExportAuditPackageJsonCommand}"
+                            ToolTip="Exportar paquete JSON portable con GUIDs para servidor o equipo de auditoría"
+                            Style="{StaticResource SecondaryCoolButtonStyle}"
+                            Margin="0,0,8,4" />
+                    <Button Content="Excel"
+                            Command="{Binding ExportEmployeeAuditExcelCommand}"
+                            Style="{StaticResource SecondaryCoolButtonStyle}"
+                            Margin="0,0,6,4" />
+                    <Button Content="PDF"
+                            Command="{Binding ExportEmployeeAuditPdfCommand}"
+                            Style="{StaticResource SecondaryCoolButtonStyle}"
+                            Margin="0,0,0,4" />
+                </WrapPanel>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="3" Style="{StaticResource StatusBannerBorderStyle}">
             <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource StatusBannerTextStyle}" />
         </Border>
 
         <!-- Vista previa 1: auditoría de rotación baja -->
-        <Border Grid.Row="3"
+        <Border Grid.Row="4"
                 Style="{StaticResource CardBorderStyle}"
                 Padding="0"
+                MinHeight="260"
                 Visibility="{Binding ShowLowRotationPreview, Converter={StaticResource BoolToVisibility}}">
             <Grid>
                 <Grid.RowDefinitions>
@@ -313,9 +369,10 @@
         </Border>
 
         <!-- Vista previa 2: historial de modificaciones de productos -->
-        <Border Grid.Row="3"
+        <Border Grid.Row="4"
                 Style="{StaticResource CardBorderStyle}"
                 Padding="0"
+                MinHeight="280"
                 Visibility="{Binding ShowModificationsPreview, Converter={StaticResource BoolToVisibility}}">
             <Grid>
                 <Grid.RowDefinitions>
@@ -339,32 +396,41 @@
                                        Margin="0,2,0,0" />
                         </StackPanel>
 
-                        <StackPanel Orientation="Horizontal"
-                                    HorizontalAlignment="Right"
-                                    VerticalAlignment="Center">
-                            <ComboBox Width="175"
-                                      Margin="0,0,10,0"
+                        <WrapPanel Orientation="Horizontal"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center">
+                            <ComboBox Width="180"
+                                      Margin="0,0,8,4"
+                                      Style="{StaticResource ModernComboBoxStyle}"
+                                      ItemsSource="{Binding EmployeeAuditFilters}"
+                                      SelectedItem="{Binding SelectedModificationEmployeeFilter, Mode=TwoWay}"
+                                      DisplayMemberPath="Label"
+                                      AutomationProperties.Name="Filtrar modificaciones por empleado y GUID" />
+                            <ComboBox Width="168"
+                                      Margin="0,0,8,4"
                                       Style="{StaticResource ModernComboBoxStyle}"
                                       ItemsSource="{Binding ModificationActionFilters}"
                                       SelectedItem="{Binding SelectedModificationActionFilter, Mode=TwoWay}"
                                       DisplayMemberPath="Label"
                                       AutomationProperties.Name="Filtrar modificaciones por tipo de acción" />
-                            <Button Content="Exportar CSV"
+                            <Button Content="CSV"
                                     Command="{Binding ExportModificationsCsvCommand}"
                                     Style="{StaticResource SecondaryCoolButtonStyle}"
-                                    Margin="0,0,8,0" />
-                            <Button Content="Exportar Excel"
+                                    Margin="0,0,6,4" />
+                            <Button Content="Excel"
                                     Command="{Binding ExportModificationsExcelCommand}"
                                     Style="{StaticResource SecondaryCoolButtonStyle}"
-                                    Margin="0,0,8,0" />
-                            <Button Content="Exportar PDF"
+                                    Margin="0,0,6,4" />
+                            <Button Content="PDF"
                                     Command="{Binding ExportModificationsPdfCommand}"
-                                    Style="{StaticResource PrimaryButtonStyle}" />
-                        </StackPanel>
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    Margin="0,0,0,4" />
+                        </WrapPanel>
                     </Grid>
                 </Border>
 
                 <DataGrid Grid.Row="1"
+                          MinHeight="220"
                           ItemsSource="{Binding ModificationItems}"
                           AutoGenerateColumns="False"
                           CanUserSortColumns="False"
@@ -373,8 +439,8 @@
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="FECHA"
                                             Binding="{Binding Date, StringFormat='dd/MM/yyyy HH:mm'}"
-                                            Width="126" />
-                        <DataGridTextColumn Header="SKU" Binding="{Binding ProductSku}" Width="96">
+                                            Width="122" />
+                        <DataGridTextColumn Header="SKU" Binding="{Binding ProductSku}" Width="92">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="FontFamily" Value="{StaticResource MonoFontFamily}" />
@@ -384,13 +450,23 @@
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Header="PRODUCTO" Binding="{Binding ProductName}" Width="165" />
-                        <DataGridTextColumn Header="ACCIÓN" Binding="{Binding ActionType}" Width="125" />
+                        <DataGridTextColumn Header="PRODUCTO" Binding="{Binding ProductName}" Width="155" />
+                        <DataGridTextColumn Header="ACCIÓN" Binding="{Binding ActionType}" Width="120" />
                         <DataGridTemplateColumn Header="VARIACIÓN"
                                                 CellTemplate="{StaticResource ModificationDeltaPillTemplate}"
-                                                Width="88" />
-                        <DataGridTextColumn Header="STOCK" Binding="{Binding StockTransitionText}" Width="92" />
-                        <DataGridTextColumn Header="USUARIO" Binding="{Binding PerformedBy}" Width="110" />
+                                                Width="84" />
+                        <DataGridTextColumn Header="STOCK" Binding="{Binding StockTransitionText}" Width="86" />
+                        <DataGridTextColumn Header="USUARIO" Binding="{Binding PerformedBy}" Width="105" />
+                        <DataGridTextColumn Header="GUID" Binding="{Binding ShortActorGuid}" Width="82">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="FontFamily" Value="{StaticResource MonoFontFamily}" />
+                                    <Setter Property="FontSize" Value="11.5" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
+                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
                         <DataGridTextColumn Header="DETALLE" Binding="{Binding Notes}" Width="*" />
                     </DataGrid.Columns>
                 </DataGrid>
@@ -405,5 +481,203 @@
                            Visibility="{Binding HasNoModificationItems, Converter={StaticResource BoolToVisibility}}" />
             </Grid>
         </Border>
+
+        <!-- Vista previa 3: auditoría separada por empleado (GUID) -->
+        <Border Grid.Row="4"
+                Style="{StaticResource CardBorderStyle}"
+                Padding="0"
+                Visibility="{Binding ShowEmployeeAuditPreview, Converter={StaticResource BoolToVisibility}}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0"
+                        Background="{DynamicResource Pearl50Brush}"
+                        BorderBrush="{DynamicResource Pearl200Brush}"
+                        BorderThickness="0,0,0,1"
+                        CornerRadius="15,15,0,0"
+                        Padding="20,14">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Text="Auditoría Separada por Empleado (GUID)"
+                                       Style="{StaticResource SectionHeadingTextStyle}" />
+                            <TextBlock Text="{Binding EmployeeAuditSummaryText}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource Stone600Brush}"
+                                       Margin="0,2,0,0" />
+                        </StackPanel>
+
+                        <WrapPanel Grid.Column="1"
+                                   Orientation="Horizontal"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center">
+                            <ComboBox Width="195"
+                                      Margin="0,0,8,4"
+                                      Style="{StaticResource ModernComboBoxStyle}"
+                                      ItemsSource="{Binding EmployeeAuditFilters}"
+                                      SelectedItem="{Binding SelectedEmployeeAuditFilter, Mode=TwoWay}"
+                                      DisplayMemberPath="Label"
+                                      AutomationProperties.Name="Filtrar auditoría por empleado y GUID" />
+                            <ComboBox Width="156"
+                                      Margin="0,0,8,4"
+                                      Style="{StaticResource ModernComboBoxStyle}"
+                                      ItemsSource="{Binding EmployeeAuditCategoryFilters}"
+                                      SelectedItem="{Binding SelectedEmployeeAuditCategoryFilter, Mode=TwoWay}"
+                                      DisplayMemberPath="Label"
+                                      AutomationProperties.Name="Filtrar auditoría por categoría de evento" />
+                            <Button Content="Todos"
+                                    Command="{Binding ClearEmployeeAuditFilterCommand}"
+                                    Style="{StaticResource NeutralButtonStyle}"
+                                    Margin="0,0,8,4" />
+                            <Button Content="CSV"
+                                    Command="{Binding ExportEmployeeAuditCsvCommand}"
+                                    Style="{StaticResource SecondaryCoolButtonStyle}"
+                                    Margin="0,0,6,4" />
+                            <Button Content="Excel"
+                                    Command="{Binding ExportEmployeeAuditExcelCommand}"
+                                    Style="{StaticResource SecondaryCoolButtonStyle}"
+                                    Margin="0,0,6,4" />
+                            <Button Content="PDF"
+                                    Command="{Binding ExportEmployeeAuditPdfCommand}"
+                                    Style="{StaticResource SecondaryCoolButtonStyle}"
+                                    Margin="0,0,6,4" />
+                            <Button Content="Paquete JSON"
+                                    Command="{Binding ExportAuditPackageJsonCommand}"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    Margin="0,0,0,4" />
+                        </WrapPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Tabla resumen por cuenta (clic para aislar auditoría de ese empleado) -->
+                <StackPanel Grid.Row="1" Margin="18,12,18,6">
+                    <TextBlock Text="Resumen por empleado (haz clic en una fila para aislar su auditoría)"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,0,0,8" />
+                    <DataGrid ItemsSource="{Binding EmployeeAuditSummaries}"
+                              SelectedItem="{Binding SelectedEmployeeAuditSummary, Mode=TwoWay}"
+                              AutoGenerateColumns="False"
+                              CanUserSortColumns="False"
+                              MinHeight="135"
+                              MaxHeight="220"
+                              BorderThickness="1"
+                              BorderBrush="{DynamicResource Pearl200Brush}"
+                              Style="{StaticResource ModernDataGridStyle}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="EMPLEADO" Binding="{Binding DisplayName}" Width="*" />
+                            <DataGridTextColumn Header="GUID" Binding="{Binding ShortGuid}" Width="90">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="FontFamily" Value="{StaticResource MonoFontFamily}" />
+                                        <Setter Property="FontSize" Value="12" />
+                                        <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                        <Setter Property="ToolTip" Value="{Binding FullGuidText}" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="ROL" Binding="{Binding RoleLabel}" Width="105" />
+                            <DataGridTextColumn Header="VENTAS" Binding="{Binding SalesCount}" Width="72" />
+                            <DataGridTemplateColumn Header="MONTO VENTAS" Width="125">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock HorizontalAlignment="Right"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   VerticalAlignment="Center">
+                                            <TextBlock.Text>
+                                                <MultiBinding Converter="{StaticResource CurrencyAmountConverter}">
+                                                    <Binding Path="SalesTotalAmount" />
+                                                    <Binding Path="DataContext.CurrencyCode" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                                </MultiBinding>
+                                            </TextBlock.Text>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="ENTRADAS" Binding="{Binding EntriesCount}" Width="82" />
+                            <DataGridTextColumn Header="AJUSTES" Binding="{Binding AdjustmentsCount}" Width="76" />
+                            <DataGridTextColumn Header="ENVÍOS" Binding="{Binding DispatchesCount}" Width="70" />
+                            <DataGridTextColumn Header="ÚLTIMA ACTIVIDAD"
+                                                Binding="{Binding LastActivityAt, StringFormat='dd/MM/yyyy HH:mm', TargetNullValue='Sin actividad'}"
+                                                Width="132" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+
+                <TextBlock Grid.Row="2"
+                           Text="Bitácora cronológica de eventos auditados"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           Margin="18,8,18,6" />
+
+                <Grid Grid.Row="3" Margin="0,0,0,6">
+                    <DataGrid ItemsSource="{Binding EmployeeAuditEvents}"
+                              AutoGenerateColumns="False"
+                              CanUserSortColumns="False"
+                              MinHeight="220"
+                              MaxHeight="360"
+                              BorderThickness="0,1,0,0"
+                              BorderBrush="{DynamicResource Pearl200Brush}"
+                              Style="{StaticResource ModernDataGridStyle}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="FECHA"
+                                                Binding="{Binding Date, StringFormat='dd/MM/yyyy HH:mm'}"
+                                                Width="122" />
+                            <DataGridTextColumn Header="EMPLEADO" Binding="{Binding ActorName}" Width="118" />
+                            <DataGridTextColumn Header="GUID" Binding="{Binding ShortActorGuid}" Width="82">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="FontFamily" Value="{StaticResource MonoFontFamily}" />
+                                        <Setter Property="FontSize" Value="11.5" />
+                                        <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                        <Setter Property="ToolTip" Value="{Binding FullActorGuid}" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="CATEGORÍA" Binding="{Binding Category}" Width="88" />
+                            <DataGridTextColumn Header="ACCIÓN" Binding="{Binding ActionLabel}" Width="125" />
+                            <DataGridTextColumn Header="SKU" Binding="{Binding ProductSku}" Width="90">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="FontFamily" Value="{StaticResource MonoFontFamily}" />
+                                        <Setter Property="FontSize" Value="11.5" />
+                                        <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="PRODUCTO" Binding="{Binding ProductName}" Width="150" />
+                            <DataGridTemplateColumn Header="VARIACIÓN"
+                                                    CellTemplate="{StaticResource ModificationDeltaPillTemplate}"
+                                                    Width="82" />
+                            <DataGridTextColumn Header="DETALLE" Binding="{Binding Notes}" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <TextBlock Text="No hay eventos registrados para el empleado o categoría seleccionados."
+                               Foreground="{DynamicResource Stone600Brush}"
+                               FontSize="13"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Margin="0,36,0,0"
+                               Visibility="{Binding HasNoEmployeeAuditEvents, Converter={StaticResource BoolToVisibility}}" />
+                </Grid>
+            </Grid>
+        </Border>
     </Grid>
+    </ScrollViewer>
 </UserControl>

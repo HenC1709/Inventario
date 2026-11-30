@@ -1,0 +1,257 @@
+using System.Text.Json;
+using TiendaBodegas.Application.DTOs;
+using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Domain.Entities;
+using TiendaBodegas.Domain.Enums;
+using TiendaBodegas.Domain.Interfaces;
+
+namespace TiendaBodegas.Application.Services;
+
+/// <summary>
+/// Aggregates separate per-employee audit reports by immutable <see cref="User.UserGuid"/>
+/// over the shared single-store inventory and builds portable JSON audit packages.
+/// </summary>
+public sealed class EmployeeAuditManager : IEmployeeAuditService
+{
+    private const int PackageSchemaVersion = 1;
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+
+    private readonly IUserRepository _userRepository;
+    private readonly IStockMovementRepository _movementRepository;
+    private readonly IProductRepository _productRepository;
+    private readonly IProductModificationRepository? _modificationRepository;
+    private readonly IDispatchRepository? _dispatchRepository;
+    private readonly ISettingsService? _settingsService;
+    private readonly IAuthService? _authService;
+
+    /// <summary>
+    /// Initializes a new instance of <see cref="EmployeeAuditManager"/>.
+    /// </summary>
+    public EmployeeAuditManager(
+        IUserRepository userRepository,
+        IStockMovementRepository movementRepository,
+        IProductRepository productRepository,
+        IProductModificationRepository? modificationRepository = null,
+        IDispatchRepository? dispatchRepository = null,
+        ISettingsService? settingsService = null,
+        IAuthService? authService = null)
+    {
+        _userRepository = userRepository ?? throw new ArgumentNullException(nameof(userRepository));
+        _movementRepository = movementRepository ?? throw new ArgumentNullException(nameof(movementRepository));
+        _productRepository = productRepository ?? throw new ArgumentNullException(nameof(productRepository));
+        _modificationRepository = modificationRepository;
+        _dispatchRepository = dispatchRepository;
+        _settingsService = settingsService;
+        _authService = authService;
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<EmployeeAuditSummaryDto> GetEmployeeAuditSummaries(
+        DateTime? fromDate = null,
+        DateTime? toDate = null)
+    {
+        EnsureCanAudit();
+
+        var users = _userRepository.GetAll().ToList();
+        var productsById = _productRepository.GetAll().ToDictionary(p => p.Id);
+        var movements = FilterByDate(_movementRepository.GetAll(), m => m.Date, fromDate, toDate).ToList();
+        var modifications = FilterByDate(_modificationRepository?.GetAll() ?? Enumerable.Empty<ProductModification>(), m => m.Date, fromDate, toDate).ToList();
+        var dispatches = FilterByDate(_dispatchRepository?.GetAll() ?? Enumerable.Empty<DispatchOrder>(), d => d.CreatedAt, fromDate, toDate).ToList();
+
+        var dispatchMovementIds = dispatches.Select(d => d.MovementId).ToHashSet();
+
+        return users.Select(user =>
+        {
+            var userMovements = movements.Where(m => m.PerformedByGuid == user.UserGuid).ToList();
+            var userSales = userMovements
+                .Where(m => m.MovementType == MovementType.Exit && !dispatchMovementIds.Contains(m.Id) && !IsQuickAdjustmentNote(m.Notes))
+                .ToList();
+            var userEntries = userMovements
+                .Where(m => m.MovementType == MovementType.Entry && !IsQuickAdjustmentNote(m.Notes) && !IsDispatchRestoreNote(m.Notes))
+                .ToList();
+
+            var salesTotal = userSales.Sum(m =>
+                productsById.TryGetValue(m.ProductId, out var product) ? product.SalePrice * m.Quantity : 0m);
+
+            var userMods = modifications.Where(m => m.PerformedByGuid == user.UserGuid).ToList();
+            var userDispatches = dispatches.Where(d => d.CreatedByGuid == user.UserGuid).ToList();
+
+            var timestamps = userMovements.Select(m => m.Date)
+                .Concat(userMods.Select(m => m.Date))
+                .Concat(userDispatches.Select(d => d.CreatedAt))
+                .ToList();
+
+            DateTime? lastActivity = timestamps.Count > 0 ? timestamps.Max() : null;
+
+            return new EmployeeAuditSummaryDto(
+                user.UserGuid,
+                user.ShortGuid,
+                user.Username,
+                user.DisplayName,
+                RolePermissions.GetLabel(user.Role),
+                user.IsActive,
+                SalesCount: userSales.Count,
+                SalesUnits: userSales.Sum(m => m.Quantity),
+                SalesTotalAmount: salesTotal,
+                EntriesCount: userEntries.Count,
+                EntriesUnits: userEntries.Sum(m => m.Quantity),
+                AdjustmentsCount: userMods.Count,
+                DispatchesCount: userDispatches.Count,
+                LastActivityAt: lastActivity);
+        })
+        .OrderByDescending(s => s.LastActivityAt ?? DateTime.MinValue)
+        .ThenBy(s => s.DisplayName, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<EmployeeAuditEventDto> GetEmployeeAuditEvents(
+        Guid? employeeGuid = null,
+        DateTime? fromDate = null,
+        DateTime? toDate = null,
+        string? category = null)
+    {
+        EnsureCanAudit();
+
+        var productsById = _productRepository.GetAll().ToDictionary(p => p.Id);
+        var movements = FilterByDate(_movementRepository.GetAll(), m => m.Date, fromDate, toDate).ToList();
+        var modifications = FilterByDate(_modificationRepository?.GetAll() ?? Enumerable.Empty<ProductModification>(), m => m.Date, fromDate, toDate).ToList();
+        var dispatches = FilterByDate(_dispatchRepository?.GetAll() ?? Enumerable.Empty<DispatchOrder>(), d => d.CreatedAt, fromDate, toDate).ToList();
+        var dispatchMovementIds = dispatches.Select(d => d.MovementId).ToHashSet();
+
+        var events = new List<EmployeeAuditEventDto>();
+
+        foreach (var movement in movements)
+        {
+            if (dispatchMovementIds.Contains(movement.Id) || IsQuickAdjustmentNote(movement.Notes) || IsDispatchRestoreNote(movement.Notes))
+                continue;
+
+            if (employeeGuid.HasValue && movement.PerformedByGuid != employeeGuid.Value)
+                continue;
+
+            var hasProduct = productsById.TryGetValue(movement.ProductId, out var product);
+            var sku = hasProduct ? product!.SKU : $"#{movement.ProductId}";
+            var name = hasProduct ? product!.Name : $"Producto #{movement.ProductId}";
+            var isExit = movement.MovementType == MovementType.Exit;
+            var unitPrice = hasProduct ? (isExit ? product!.SalePrice : product!.PurchasePrice) : 0m;
+
+            events.Add(new EmployeeAuditEventDto(
+                Date: movement.Date,
+                ActorGuid: movement.PerformedByGuid,
+                ActorName: movement.PerformedByName,
+                Category: isExit ? "Venta" : "Entrada",
+                ActionLabel: isExit ? "Venta / Salida" : "Entrada de stock",
+                ProductSku: sku,
+                ProductName: name,
+                QuantityDelta: isExit ? -movement.Quantity : movement.Quantity,
+                MonetaryAmount: unitPrice * movement.Quantity,
+                Reference: isExit ? $"#V-{movement.Id:0000}" : $"#C-{movement.Id:0000}",
+                Notes: movement.Notes));
+        }
+
+        foreach (var mod in modifications)
+        {
+            if (employeeGuid.HasValue && mod.PerformedByGuid != employeeGuid.Value)
+                continue;
+
+            var isDispatchMod = mod.ActionType.Contains("Envío", StringComparison.OrdinalIgnoreCase)
+                || mod.ActionType.Contains("Devolución", StringComparison.OrdinalIgnoreCase);
+
+            events.Add(new EmployeeAuditEventDto(
+                Date: mod.Date,
+                ActorGuid: mod.PerformedByGuid,
+                ActorName: mod.PerformedBy,
+                Category: isDispatchMod ? "Envío" : "Inventario",
+                ActionLabel: mod.ActionType,
+                ProductSku: mod.ProductSku,
+                ProductName: mod.ProductName,
+                QuantityDelta: mod.QuantityDelta,
+                MonetaryAmount: null,
+                Reference: $"#MOD-{mod.Id:0000}",
+                Notes: mod.Notes));
+        }
+
+        IEnumerable<EmployeeAuditEventDto> filtered = events;
+        if (!string.IsNullOrWhiteSpace(category))
+        {
+            var normalized = category.Trim();
+            filtered = filtered.Where(e => string.Equals(e.Category, normalized, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return filtered
+            .OrderByDescending(e => e.Date)
+            .ThenByDescending(e => e.Reference, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <inheritdoc />
+    public string ExportAuditPackageJson(
+        Guid? employeeGuid = null,
+        DateTime? fromDate = null,
+        DateTime? toDate = null)
+    {
+        EnsureCanAudit();
+
+        var summaries = GetEmployeeAuditSummaries(fromDate, toDate);
+        if (employeeGuid.HasValue)
+            summaries = summaries.Where(s => s.UserGuid == employeeGuid.Value).ToList();
+
+        var events = GetEmployeeAuditEvents(employeeGuid, fromDate, toDate);
+        var settings = _settingsService?.GetSettings();
+
+        var package = new AuditExportPackageDto(
+            SchemaVersion: PackageSchemaVersion,
+            ExportedAtUtc: DateTime.UtcNow,
+            StationName: Environment.MachineName,
+            BusinessName: string.IsNullOrWhiteSpace(settings?.BusinessName) ? "Almacén Central" : settings.BusinessName.Trim(),
+            CurrencyCode: CurrencyFormatter.NormalizeCurrencyCode(settings?.CurrencyCode),
+            ScopeEmployeeGuid: employeeGuid,
+            Employees: summaries,
+            Events: events);
+
+        return JsonSerializer.Serialize(package, JsonOptions);
+    }
+
+    private void EnsureCanAudit()
+    {
+        var current = _authService?.CurrentUser;
+        if (current != null && !RolePermissions.CanViewEmployeeAudits(current.Role))
+            throw new InvalidOperationException("Solo el empleador (administrador) puede consultar o exportar auditorías por empleado.");
+    }
+
+    private static IEnumerable<T> FilterByDate<T>(
+        IEnumerable<T> source,
+        Func<T, DateTime> dateSelector,
+        DateTime? fromDate,
+        DateTime? toDate)
+    {
+        var query = source;
+        if (fromDate.HasValue)
+            query = query.Where(item => dateSelector(item) >= fromDate.Value);
+
+        if (toDate.HasValue)
+        {
+            var upper = toDate.Value;
+            query = upper.TimeOfDay == TimeSpan.Zero
+                ? query.Where(item => dateSelector(item) < upper.Date.AddDays(1))
+                : query.Where(item => dateSelector(item) <= upper);
+        }
+
+        return query;
+    }
+
+    private static bool IsQuickAdjustmentNote(string? notes) =>
+        !string.IsNullOrWhiteSpace(notes)
+        && (notes.StartsWith("Suma rápida", StringComparison.OrdinalIgnoreCase)
+            || notes.StartsWith("Reducción rápida", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsDispatchRestoreNote(string? notes) =>
+        !string.IsNullOrWhiteSpace(notes)
+        && (notes.StartsWith("Reintegro por envío detenido", StringComparison.OrdinalIgnoreCase)
+            || notes.StartsWith("Devolución de envío", StringComparison.OrdinalIgnoreCase));
+}

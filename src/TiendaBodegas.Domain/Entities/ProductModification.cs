@@ -16,6 +16,7 @@ public class ProductModification
     public int PreviousStock { get; private set; }
     public int NewStock { get; private set; }
     public string PerformedBy { get; private set; } = "Sistema";
+    public Guid? PerformedByGuid { get; private set; }
     public string Notes { get; private set; } = string.Empty;
 
     /// <summary>
@@ -24,7 +25,7 @@ public class ProductModification
     public ProductModification() { }
 
     /// <summary>
-    /// Initializes a new product modification record with an optional explicit timestamp.
+    /// Initializes a new product modification record with optional timestamp and actor GUID.
     /// </summary>
     public ProductModification(
         int productId,
@@ -36,7 +37,8 @@ public class ProductModification
         int newStock,
         string performedBy = "Sistema",
         string notes = "",
-        DateTime? date = null)
+        DateTime? date = null,
+        Guid? performedByGuid = null)
     {
         Date = date ?? DateTime.Now;
         ProductId = productId;
@@ -47,6 +49,7 @@ public class ProductModification
         PreviousStock = previousStock;
         NewStock = newStock;
         PerformedBy = string.IsNullOrWhiteSpace(performedBy) ? "Sistema" : performedBy.Trim();
+        PerformedByGuid = performedByGuid.HasValue && performedByGuid.Value != Guid.Empty ? performedByGuid : null;
         Notes = (notes ?? string.Empty).Trim();
     }
 

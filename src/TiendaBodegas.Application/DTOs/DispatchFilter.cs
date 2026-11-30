@@ -9,4 +9,5 @@ public sealed record DispatchFilter(
     DispatchStatus? Status = null,
     DispatchPaymentMethod? PaymentMethod = null,
     string? SearchTerm = null,
-    bool StoppedOrReturnedOnly = false);
+    bool StoppedOrReturnedOnly = false,
+    Guid? CreatedByGuid = null);

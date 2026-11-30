@@ -121,11 +121,11 @@ public class DispatchManager : IDispatchService
         if (!string.IsNullOrWhiteSpace(request.Notes))
             noteParts.Add(request.Notes.Trim());
 
+        var (actorGuid, actor) = ResolveCurrentActorIdentity();
         var movementNote = string.Join(" · ", noteParts);
-        var movement = new StockMovement(product.Id, request.Quantity, MovementType.Exit, movementNote);
+        var movement = new StockMovement(product.Id, request.Quantity, MovementType.Exit, movementNote, DateTime.Now, actorGuid, actor);
         _movementRepository.Add(movement);
 
-        var actor = ResolveCurrentActor();
         var order = new DispatchOrder(
             movement.Id,
             product.Id,
@@ -147,7 +147,8 @@ public class DispatchManager : IDispatchService
             paymentPlatform,
             proofFilePath,
             courierName,
-            shippingPaidByCustomer);
+            shippingPaidByCustomer,
+            actorGuid);
 
         _dispatchRepository.Add(order);
 
@@ -173,7 +174,8 @@ public class DispatchManager : IDispatchService
             newStock,
             actor,
             string.Join(" · ", auditParts),
-            order.CreatedAt);
+            order.CreatedAt,
+            actorGuid);
 
         return ToDto(order);
     }
@@ -183,9 +185,9 @@ public class DispatchManager : IDispatchService
     {
         EnsureAdministrator("aprobar envíos");
         var order = GetRequiredOrder(dispatchId);
-        var actor = ResolveCurrentActor();
+        var (actorGuid, actor) = ResolveCurrentActorIdentity();
 
-        order.Approve(actor, reviewNotes);
+        order.Approve(actor, reviewNotes, reviewedByGuid: actorGuid);
         _dispatchRepository.Update(order);
 
         var currentStock = CalculateProductStock(order.ProductId);
@@ -203,7 +205,8 @@ public class DispatchManager : IDispatchService
             currentStock,
             actor,
             detail,
-            order.UpdatedAt);
+            order.UpdatedAt,
+            actorGuid);
 
         return ToDto(order);
     }
@@ -213,9 +216,9 @@ public class DispatchManager : IDispatchService
     {
         EnsureAdministrator("marcar envíos como despachados");
         var order = GetRequiredOrder(dispatchId);
-        var actor = ResolveCurrentActor();
+        var (actorGuid, actor) = ResolveCurrentActorIdentity();
 
-        order.MarkDispatched(actor, reviewNotes);
+        order.MarkDispatched(actor, reviewNotes, reviewedByGuid: actorGuid);
         _dispatchRepository.Update(order);
 
         var currentStock = CalculateProductStock(order.ProductId);
@@ -233,7 +236,8 @@ public class DispatchManager : IDispatchService
             currentStock,
             actor,
             detail,
-            order.UpdatedAt);
+            order.UpdatedAt,
+            actorGuid);
 
         return ToDto(order);
     }
@@ -243,10 +247,10 @@ public class DispatchManager : IDispatchService
     {
         EnsureAdministrator("detener envíos");
         var order = GetRequiredOrder(dispatchId);
-        var actor = ResolveCurrentActor();
+        var (actorGuid, actor) = ResolveCurrentActorIdentity();
         var shouldRestore = !order.StockRestored;
 
-        order.Stop(actor, reason);
+        order.Stop(actor, reason, reviewedByGuid: actorGuid);
         _dispatchRepository.Update(order);
 
         var previousStock = CalculateProductStock(order.ProductId);
@@ -255,7 +259,7 @@ public class DispatchManager : IDispatchService
         if (shouldRestore)
         {
             var restoreNote = $"Reintegro por envío detenido #ENV-{order.Id:0000}: {order.ReviewNotes}";
-            _movementRepository.Add(new StockMovement(order.ProductId, order.Quantity, MovementType.Entry, restoreNote, order.UpdatedAt));
+            _movementRepository.Add(new StockMovement(order.ProductId, order.Quantity, MovementType.Entry, restoreNote, order.UpdatedAt, actorGuid, actor));
             restoredDelta = order.Quantity;
         }
 
@@ -269,7 +273,8 @@ public class DispatchManager : IDispatchService
             previousStock + restoredDelta,
             actor,
             $"#ENV-{order.Id:0000} detenido · {order.ReviewNotes}",
-            order.UpdatedAt);
+            order.UpdatedAt,
+            actorGuid);
 
         return ToDto(order);
     }
@@ -279,10 +284,10 @@ public class DispatchManager : IDispatchService
     {
         EnsureAdministrator("registrar devoluciones de envíos");
         var order = GetRequiredOrder(dispatchId);
-        var actor = ResolveCurrentActor();
+        var (actorGuid, actor) = ResolveCurrentActorIdentity();
         var shouldRestore = !order.StockRestored;
 
-        order.MarkReturned(actor, reason);
+        order.MarkReturned(actor, reason, reviewedByGuid: actorGuid);
         _dispatchRepository.Update(order);
 
         var previousStock = CalculateProductStock(order.ProductId);
@@ -291,7 +296,7 @@ public class DispatchManager : IDispatchService
         if (shouldRestore)
         {
             var restoreNote = $"Devolución de envío #ENV-{order.Id:0000}: {order.ReviewNotes}";
-            _movementRepository.Add(new StockMovement(order.ProductId, order.Quantity, MovementType.Entry, restoreNote, order.UpdatedAt));
+            _movementRepository.Add(new StockMovement(order.ProductId, order.Quantity, MovementType.Entry, restoreNote, order.UpdatedAt, actorGuid, actor));
             restoredDelta = order.Quantity;
         }
 
@@ -305,7 +310,8 @@ public class DispatchManager : IDispatchService
             previousStock + restoredDelta,
             actor,
             $"#ENV-{order.Id:0000} devuelto · {order.ReviewNotes}",
-            order.UpdatedAt);
+            order.UpdatedAt,
+            actorGuid);
 
         return ToDto(order);
     }
@@ -325,6 +331,12 @@ public class DispatchManager : IDispatchService
             if (filter.PaymentMethod.HasValue)
                 query = query.Where(o => o.PaymentMethod == filter.PaymentMethod.Value);
 
+            if (filter.CreatedByGuid.HasValue)
+            {
+                var creatorGuid = filter.CreatedByGuid.Value;
+                query = query.Where(o => o.CreatedByGuid == creatorGuid);
+            }
+
             if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
             {
                 var term = filter.SearchTerm.Trim();
@@ -337,6 +349,7 @@ public class DispatchManager : IDispatchService
                     || o.OriginChannel.Contains(term, StringComparison.OrdinalIgnoreCase)
                     || o.PaymentPlatform.Contains(term, StringComparison.OrdinalIgnoreCase)
                     || o.CourierName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || o.CreatedBy.Contains(term, StringComparison.OrdinalIgnoreCase)
                     || $"#ENV-{o.Id:0000}".Contains(term, StringComparison.OrdinalIgnoreCase));
             }
         }
@@ -410,13 +423,14 @@ public class DispatchManager : IDispatchService
             .Sum(m => m.MovementType == MovementType.Entry ? m.Quantity : -m.Quantity);
     }
 
-    private string ResolveCurrentActor()
+    private (Guid? ActorGuid, string ActorName) ResolveCurrentActorIdentity()
     {
         var user = _authService?.CurrentUser;
         if (user == null)
-            return "Sistema";
+            return (null, "Sistema");
 
-        return string.IsNullOrWhiteSpace(user.DisplayName) ? user.Username : user.DisplayName;
+        var name = string.IsNullOrWhiteSpace(user.DisplayName) ? user.Username : user.DisplayName;
+        return (user.UserGuid, name);
     }
 
     private void RecordModification(
@@ -429,7 +443,8 @@ public class DispatchManager : IDispatchService
         int newStock,
         string actor,
         string notes,
-        DateTime date)
+        DateTime date,
+        Guid? actorGuid = null)
     {
         _modificationRepository?.Add(new ProductModification(
             productId,
@@ -441,7 +456,8 @@ public class DispatchManager : IDispatchService
             newStock,
             actor,
             notes,
-            date));
+            date,
+            actorGuid));
     }
 
     private static DispatchOrderDto ToDto(DispatchOrder order)
@@ -475,6 +491,8 @@ public class DispatchManager : IDispatchService
             order.PaymentPlatform,
             order.ProofFilePath,
             order.CourierName,
-            order.ShippingPaidByCustomerOnDelivery);
+            order.ShippingPaidByCustomerOnDelivery,
+            order.CreatedByGuid,
+            order.ReviewedByGuid);
     }
 }

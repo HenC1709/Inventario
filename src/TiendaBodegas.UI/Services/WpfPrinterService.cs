@@ -100,7 +100,7 @@ public class WpfPrinterService : IPrinterService
             Margin = new Thickness(0, 0, 0, 2)
         });
 
-        document.Blocks.Add(new Paragraph
+        var headerParagraph = new Paragraph
         {
             TextAlignment = TextAlignment.Center,
             FontSize = 9.5,
@@ -113,7 +113,15 @@ public class WpfPrinterService : IPrinterService
                 new LineBreak(),
                 new Run($"Fecha: {movement.Date.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)}")
             }
-        });
+        };
+
+        if (movement.HasActorGuid)
+        {
+            headerParagraph.Inlines.Add(new LineBreak());
+            headerParagraph.Inlines.Add(new Run($"Atendió: {movement.ActorDisplayLabel}"));
+        }
+
+        document.Blocks.Add(headerParagraph);
 
         document.Blocks.Add(CreateDividerParagraph());
 

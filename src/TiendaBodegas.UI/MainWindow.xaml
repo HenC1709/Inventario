@@ -668,6 +668,21 @@
                                                Foreground="{DynamicResource Stone600Brush}"
                                                VerticalAlignment="Center" />
                                 </StackPanel>
+                                <Border Background="{DynamicResource SurfaceWhiteBrush}"
+                                        BorderBrush="{DynamicResource Pearl300Brush}"
+                                        BorderThickness="1"
+                                        CornerRadius="5"
+                                        Padding="5,1"
+                                        Margin="6,0,0,0"
+                                        VerticalAlignment="Center"
+                                        ToolTip="{Binding CurrentUserFullGuid, StringFormat='GUID de auditoría: {0}'}"
+                                        Visibility="{Binding HasCurrentUserGuid, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="{Binding CurrentUserShortGuid}"
+                                               FontFamily="{StaticResource MonoFontFamily}"
+                                               FontSize="10"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                </Border>
                             </StackPanel>
                         </Button>
 

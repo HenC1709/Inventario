@@ -9,4 +9,5 @@ public sealed record StockMovementFilter(
     DateTime? FromDate = null,
     DateTime? ToDate = null,
     MovementType? MovementType = null,
-    int? ProductId = null);
+    int? ProductId = null,
+    Guid? PerformedByGuid = null);

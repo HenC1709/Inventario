@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Application.Services;
 using TiendaBodegas.Domain.Entities;
 using TiendaBodegas.Domain.Enums;
 using TiendaBodegas.UI.Services;
@@ -10,7 +11,8 @@ using TiendaBodegas.UI.Services;
 namespace TiendaBodegas.UI.ViewModels;
 
 /// <summary>
-/// ViewModel managing the filterable inventory movement history and entry/exit registration actions.
+/// ViewModel managing the filterable inventory movement history, per-employee GUID scoping/filtering,
+/// and entry/exit registration actions.
 /// </summary>
 public partial class MovementsViewModel : ObservableObject
 {
@@ -21,7 +23,11 @@ public partial class MovementsViewModel : ObservableObject
     private readonly IDialogService _dialogService;
     private readonly ISettingsService? _settingsService;
     private readonly IPrinterService? _printerService;
+    private readonly IAuthService? _authService;
+    private readonly IUserService? _userService;
     private bool _isUpdatingFilters;
+    private Guid? _activeEmployeeScopeGuid;
+    private string _activeEmployeeShortGuid = string.Empty;
 
     [ObservableProperty]
     private string _currencyCode = "USD";
@@ -44,6 +50,18 @@ public partial class MovementsViewModel : ObservableObject
     [ObservableProperty]
     private MovementTypeFilterOption _selectedMovementTypeFilter;
 
+    [ObservableProperty]
+    private EmployeeFilterOption? _selectedEmployeeFilter;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PageSubtitle))]
+    private bool _canFilterByEmployee;
+
+    /// <summary>Gets the contextual subtitle clarifying shared inventory vs. personal employee GUID history.</summary>
+    public string PageSubtitle => _activeEmployeeScopeGuid.HasValue
+        ? $"Tus ventas y movimientos registrados sobre el inventario compartido (ID: {_activeEmployeeShortGuid})"
+        : "Historial reciente de movimientos de inventario";
+
     /// <summary>
     /// Gets the selectable movement type filter options including "Todos".
     /// </summary>
@@ -53,6 +71,11 @@ public partial class MovementsViewModel : ObservableObject
         new MovementTypeFilterOption(MovementType.Entry, "Entrada"),
         new MovementTypeFilterOption(MovementType.Exit, "Salida")
     };
+
+    /// <summary>
+    /// Gets the selectable employee (GUID) filter options available to the employer.
+    /// </summary>
+    public ObservableCollection<EmployeeFilterOption> EmployeeFilters { get; } = new();
 
     /// <summary>
     /// Gets the observable collection of enriched stock movements bound to the UI.
@@ -67,13 +90,17 @@ public partial class MovementsViewModel : ObservableObject
         ICatalogService catalogService,
         IDialogService dialogService,
         ISettingsService? settingsService = null,
-        IPrinterService? printerService = null)
+        IPrinterService? printerService = null,
+        IAuthService? authService = null,
+        IUserService? userService = null)
     {
         _inventoryService = inventoryService;
         _catalogService = catalogService;
         _dialogService = dialogService;
         _settingsService = settingsService;
         _printerService = printerService;
+        _authService = authService;
+        _userService = userService;
         _selectedMovementTypeFilter = MovementTypeFilters[0];
 
         if (_settingsService != null)
@@ -88,7 +115,7 @@ public partial class MovementsViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Reloads movement history using the currently active filters.
+    /// Reloads movement history using the active role scope and filter criteria.
     /// </summary>
     public void LoadData()
     {
@@ -99,11 +126,12 @@ public partial class MovementsViewModel : ObservableObject
             CurrencySymbol = settings.CurrencySymbol;
         }
 
+        RefreshEmployeeScope();
         ApplyFilters();
     }
 
     /// <summary>
-    /// Clears all active history filters and reloads all movements.
+    /// Clears all active history filters and reloads movements within the active role scope.
     /// </summary>
     [RelayCommand]
     public void ClearFilters()
@@ -114,6 +142,8 @@ public partial class MovementsViewModel : ObservableObject
             FromDate = null;
             ToDate = null;
             SelectedMovementTypeFilter = MovementTypeFilters[0];
+            if (EmployeeFilters.Count > 0)
+                SelectedEmployeeFilter = EmployeeFilters[0];
         }
         finally
         {
@@ -198,6 +228,12 @@ public partial class MovementsViewModel : ObservableObject
             ApplyFilters();
     }
 
+    partial void OnSelectedEmployeeFilterChanged(EmployeeFilterOption? value)
+    {
+        if (!_isUpdatingFilters)
+            ApplyFilters();
+    }
+
     /// <summary>
     /// Validates date range and loads filtered movement details from <see cref="IInventoryService"/>.
     /// </summary>
@@ -216,10 +252,14 @@ public partial class MovementsViewModel : ObservableObject
             ClearStatus();
         }
 
+        var actorFilterGuid = _activeEmployeeScopeGuid
+            ?? (CanFilterByEmployee ? SelectedEmployeeFilter?.UserGuid : null);
+
         var filter = new StockMovementFilter(
             FromDate,
             ToDate,
-            SelectedMovementTypeFilter?.Type);
+            SelectedMovementTypeFilter?.Type,
+            PerformedByGuid: actorFilterGuid);
 
         Movements.Clear();
         foreach (var movement in _inventoryService.GetMovementDetails(filter))
@@ -228,6 +268,54 @@ public partial class MovementsViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(HasNoMovements));
+    }
+
+    private void RefreshEmployeeScope()
+    {
+        var currentUser = _authService?.CurrentUser;
+        if (currentUser != null && !RolePermissions.CanViewAllEmployeeActivity(currentUser.Role))
+        {
+            _activeEmployeeScopeGuid = currentUser.UserGuid;
+            _activeEmployeeShortGuid = currentUser.ShortGuid;
+            CanFilterByEmployee = false;
+            OnPropertyChanged(nameof(PageSubtitle));
+            return;
+        }
+
+        _activeEmployeeScopeGuid = null;
+        _activeEmployeeShortGuid = string.Empty;
+        OnPropertyChanged(nameof(PageSubtitle));
+
+        if (currentUser == null || _userService == null)
+        {
+            CanFilterByEmployee = false;
+            return;
+        }
+
+        _isUpdatingFilters = true;
+        try
+        {
+            var previousGuid = SelectedEmployeeFilter?.UserGuid;
+            EmployeeFilters.Clear();
+            EmployeeFilters.Add(new EmployeeFilterOption(null, "Empleado: Todos"));
+            foreach (var user in _userService.GetUsers())
+            {
+                EmployeeFilters.Add(new EmployeeFilterOption(user.UserGuid, $"{user.DisplayName} ({user.ShortGuid})"));
+            }
+
+            SelectedEmployeeFilter = previousGuid.HasValue
+                ? EmployeeFilters.FirstOrDefault(e => e.UserGuid == previousGuid.Value) ?? EmployeeFilters[0]
+                : EmployeeFilters[0];
+            CanFilterByEmployee = EmployeeFilters.Count > 1;
+        }
+        catch (InvalidOperationException)
+        {
+            CanFilterByEmployee = false;
+        }
+        finally
+        {
+            _isUpdatingFilters = false;
+        }
     }
 
     /// <summary>

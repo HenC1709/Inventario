@@ -46,4 +46,13 @@ public interface IExcelExportService
     byte[] GenerateModificationsExcel(
         IEnumerable<ProductModificationDto> items,
         string? businessName = null);
+
+    /// <summary>
+    /// Generates a two-sheet Excel workbook with per-employee summary metrics and detailed GUID-attributed audit events.
+    /// </summary>
+    byte[] GenerateEmployeeAuditExcel(
+        IEnumerable<EmployeeAuditSummaryDto> summaries,
+        IEnumerable<EmployeeAuditEventDto> events,
+        string? businessName = null,
+        string? currencyCode = null);
 }

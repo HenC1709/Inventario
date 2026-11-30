@@ -58,6 +58,16 @@ public partial class MainViewModel : ObservableObject
     private string _currentUserRole = "Usuario";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCurrentUserGuid))]
+    private string _currentUserShortGuid = string.Empty;
+
+    [ObservableProperty]
+    private string _currentUserFullGuid = string.Empty;
+
+    /// <summary>Gets whether the signed-in user has an assigned audit GUID badge to display.</summary>
+    public bool HasCurrentUserGuid => !string.IsNullOrWhiteSpace(CurrentUserShortGuid);
+
+    [ObservableProperty]
     private string _currentBusinessName = "Almacén Central";
 
     [ObservableProperty]
@@ -201,6 +211,8 @@ public partial class MainViewModel : ObservableObject
         {
             CurrentUserName = user.DisplayName;
             CurrentUserRole = RolePermissions.GetLabel(user.Role);
+            CurrentUserShortGuid = user.ShortGuid;
+            CurrentUserFullGuid = user.UserGuid.ToString("D");
             CanAccessSuppliers = RolePermissions.CanAccess(user.Role, AccessArea.Suppliers);
             CanAccessReports = RolePermissions.CanAccess(user.Role, AccessArea.Reports);
             CanAccessSettings = RolePermissions.CanAccess(user.Role, AccessArea.Settings);

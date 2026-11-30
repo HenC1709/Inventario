@@ -45,6 +45,21 @@ public static class RolePermissions
     public static bool CanApproveDispatches(UserRole role) => role == UserRole.Administrator;
 
     /// <summary>
+    /// Returns whether <paramref name="role"/> may create, edit, or delete catalog products and suppliers.
+    /// </summary>
+    public static bool CanManageCatalog(UserRole role) => role == UserRole.Administrator;
+
+    /// <summary>
+    /// Returns whether <paramref name="role"/> may view activity across all employees and run per-employee audits.
+    /// </summary>
+    public static bool CanViewAllEmployeeActivity(UserRole role) => role == UserRole.Administrator;
+
+    /// <summary>
+    /// Returns whether <paramref name="role"/> may export and inspect separate employee audit trails.
+    /// </summary>
+    public static bool CanViewEmployeeAudits(UserRole role) => role == UserRole.Administrator;
+
+    /// <summary>
     /// Returns the Spanish display label for a role.
     /// </summary>
     public static string GetLabel(UserRole role) => role switch

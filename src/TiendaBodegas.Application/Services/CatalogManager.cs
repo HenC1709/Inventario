@@ -50,6 +50,7 @@ public class CatalogManager : ICatalogService
         decimal salePrice,
         int minStock = 0)
     {
+        EnsureCanManageCatalog("crear productos en el catálogo");
         ValidateProductInputs(name, sku, category, supplierId, purchasePrice, salePrice, minStock, excludeProductId: null);
 
         var product = new Product(name, sku, category, supplierId, purchasePrice, salePrice, minStock);
@@ -79,6 +80,7 @@ public class CatalogManager : ICatalogService
         decimal salePrice,
         int minStock = 0)
     {
+        EnsureCanManageCatalog("editar productos del catálogo");
         var existing = _productRepository.GetById(id)
             ?? throw new ArgumentException("El producto especificado no existe.", nameof(id));
 
@@ -106,6 +108,7 @@ public class CatalogManager : ICatalogService
     /// </summary>
     public void DeleteProduct(int id)
     {
+        EnsureCanManageCatalog("eliminar productos del catálogo");
         var existing = _productRepository.GetById(id)
             ?? throw new ArgumentException("El producto especificado no existe.", nameof(id));
 
@@ -149,6 +152,7 @@ public class CatalogManager : ICatalogService
         SupplierStatus status = SupplierStatus.Active,
         string code = "")
     {
+        EnsureCanManageCatalog("crear proveedores");
         ValidateSupplierInputs(name, contact, mainCategory, status, code, excludeSupplierId: null);
 
         var supplier = new Supplier(name, contact, mainCategory, status, code);
@@ -167,6 +171,7 @@ public class CatalogManager : ICatalogService
         SupplierStatus status,
         string? code = null)
     {
+        EnsureCanManageCatalog("editar proveedores");
         var existing = _supplierRepository.GetById(id)
             ?? throw new ArgumentException("El proveedor especificado no existe.", nameof(id));
 
@@ -181,6 +186,7 @@ public class CatalogManager : ICatalogService
     /// </summary>
     public void DeleteSupplier(int id)
     {
+        EnsureCanManageCatalog("eliminar proveedores");
         _ = _supplierRepository.GetById(id)
             ?? throw new ArgumentException("El proveedor especificado no existe.", nameof(id));
 
@@ -273,6 +279,13 @@ public class CatalogManager : ICatalogService
             .Sum(m => m.MovementType == MovementType.Entry ? m.Quantity : -m.Quantity);
     }
 
+    private void EnsureCanManageCatalog(string actionDescription)
+    {
+        var current = _authService?.CurrentUser;
+        if (current != null && !RolePermissions.CanManageCatalog(current.Role))
+            throw new InvalidOperationException($"Solo el empleador (administrador) tiene permiso para {actionDescription}.");
+    }
+
     private void RecordProductAudit(
         int productId,
         string sku,
@@ -284,9 +297,10 @@ public class CatalogManager : ICatalogService
         if (_modificationRepository == null)
             return;
 
-        var actor = _authService?.CurrentUser?.DisplayName;
+        var user = _authService?.CurrentUser;
+        var actor = user?.DisplayName;
         if (string.IsNullOrWhiteSpace(actor))
-            actor = _authService?.CurrentUser?.Username ?? "Sistema";
+            actor = user?.Username ?? "Sistema";
 
         _modificationRepository.Add(new ProductModification(
             productId,
@@ -297,7 +311,8 @@ public class CatalogManager : ICatalogService
             previousStock: stock,
             newStock: stock,
             performedBy: actor,
-            notes: notes));
+            notes: notes,
+            performedByGuid: user?.UserGuid));
     }
 
     private static List<string> DescribeProductChanges(

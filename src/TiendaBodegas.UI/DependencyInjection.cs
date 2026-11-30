@@ -42,6 +42,7 @@ public static class DependencyInjection
         services.AddSingleton<IExchangeRateService, DailyExchangeRateService>();
         services.AddSingleton<IInventoryService, InventoryManager>();
         services.AddSingleton<IDispatchService, DispatchManager>();
+        services.AddSingleton<IEmployeeAuditService, EmployeeAuditManager>();
         services.AddSingleton<ICatalogService, CatalogManager>();
         services.AddSingleton<ISettingsService, SettingsManager>();
         services.AddSingleton<IUserRepository, SqliteUserRepository>();

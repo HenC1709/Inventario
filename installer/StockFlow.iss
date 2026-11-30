@@ -2,7 +2,7 @@
 ; Requiere haber ejecutado previamente scripts\publish-release.ps1 o dotnet publish hacia artifacts\publish\win-x64
 
 #define MyAppName "StockFlow"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "StockFlow"
 #define MyAppExeName "StockFlow.exe"
 

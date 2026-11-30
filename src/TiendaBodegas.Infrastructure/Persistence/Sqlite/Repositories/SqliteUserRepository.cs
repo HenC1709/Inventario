@@ -11,7 +11,7 @@ namespace TiendaBodegas.Infrastructure.Persistence.Sqlite.Repositories;
 /// </summary>
 public class SqliteUserRepository : IUserRepository
 {
-    private const string SelectColumns = "Id, Username, DisplayName, PasswordHash, Role, IsActive, CreatedAtUtc";
+    private const string SelectColumns = "Id, UserGuid, Username, DisplayName, PasswordHash, Role, IsActive, CreatedAtUtc";
 
     private readonly SqliteDataContext _context;
 
@@ -68,6 +68,21 @@ public class SqliteUserRepository : IUserRepository
     }
 
     /// <inheritdoc />
+    public User? GetByGuid(Guid userGuid)
+    {
+        if (userGuid == Guid.Empty)
+            return null;
+
+        using var connection = _context.CreateOpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT {SelectColumns} FROM Users WHERE UserGuid = @UserGuid COLLATE NOCASE;";
+        command.Parameters.AddWithValue("@UserGuid", userGuid.ToString("D"));
+
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? MapUser(reader) : null;
+    }
+
+    /// <inheritdoc />
     public void Add(User user)
     {
         ArgumentNullException.ThrowIfNull(user);
@@ -75,10 +90,11 @@ public class SqliteUserRepository : IUserRepository
         using var connection = _context.CreateOpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO Users (Username, DisplayName, PasswordHash, Role, IsActive, CreatedAtUtc)
-            VALUES (@Username, @DisplayName, @PasswordHash, @Role, @IsActive, @CreatedAtUtc);
+            INSERT INTO Users (UserGuid, Username, DisplayName, PasswordHash, Role, IsActive, CreatedAtUtc)
+            VALUES (@UserGuid, @Username, @DisplayName, @PasswordHash, @Role, @IsActive, @CreatedAtUtc);
             SELECT last_insert_rowid();
             """;
+        command.Parameters.AddWithValue("@UserGuid", user.UserGuid.ToString("D"));
         command.Parameters.AddWithValue("@Username", user.Username);
         command.Parameters.AddWithValue("@DisplayName", user.DisplayName);
         command.Parameters.AddWithValue("@PasswordHash", user.PasswordHash);
@@ -114,13 +130,16 @@ public class SqliteUserRepository : IUserRepository
 
     private static User MapUser(SqliteDataReader reader)
     {
+        var guidText = reader.GetString(1);
+        var parsedGuid = Guid.TryParse(guidText, out var userGuid) ? userGuid : Guid.NewGuid();
         var user = new User(
-            reader.GetString(1),
             reader.GetString(2),
             reader.GetString(3),
-            (UserRole)reader.GetInt32(4),
-            reader.GetInt32(5) == 1,
-            DateTime.Parse(reader.GetString(6), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
+            reader.GetString(4),
+            (UserRole)reader.GetInt32(5),
+            reader.GetInt32(6) == 1,
+            DateTime.Parse(reader.GetString(7), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+            parsedGuid);
         user.AssignId(reader.GetInt32(0));
         return user;
     }

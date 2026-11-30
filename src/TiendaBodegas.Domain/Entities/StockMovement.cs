@@ -31,6 +31,12 @@ public class StockMovement
     [JsonPropertyName("Observaciones")]
     public string Notes { get; private set; } = string.Empty;
 
+    [JsonInclude]
+    public Guid? PerformedByGuid { get; private set; }
+
+    [JsonInclude]
+    public string PerformedByName { get; private set; } = "Sistema";
+
     /// <summary>
     /// Parameterless constructor required for JSON deserialization.
     /// </summary>
@@ -40,20 +46,29 @@ public class StockMovement
     /// Initializes a new stock movement (entry or exit) with the current timestamp.
     /// </summary>
     public StockMovement(int productId, int quantity, MovementType movementType, string notes = "")
-        : this(productId, quantity, movementType, notes, DateTime.Now)
+        : this(productId, quantity, movementType, notes, DateTime.Now, null, "Sistema")
     {
     }
 
     /// <summary>
-    /// Initializes a stock movement (entry or exit) with an explicit timestamp, supporting relational hydration and migrations.
+    /// Initializes a stock movement (entry or exit) with explicit timestamp and optional actor GUID attribution.
     /// </summary>
-    public StockMovement(int productId, int quantity, MovementType movementType, string notes, DateTime date)
+    public StockMovement(
+        int productId,
+        int quantity,
+        MovementType movementType,
+        string notes,
+        DateTime date,
+        Guid? performedByGuid = null,
+        string performedByName = "Sistema")
     {
         Date = date;
         ProductId = productId;
         Quantity = quantity;
         MovementType = movementType;
         Notes = notes ?? string.Empty;
+        PerformedByGuid = performedByGuid.HasValue && performedByGuid.Value != Guid.Empty ? performedByGuid : null;
+        PerformedByName = string.IsNullOrWhiteSpace(performedByName) ? "Sistema" : performedByName.Trim();
     }
 
     /// <summary>

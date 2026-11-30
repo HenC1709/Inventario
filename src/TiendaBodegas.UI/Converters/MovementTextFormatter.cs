@@ -47,6 +47,9 @@ public static class MovementTextFormatter
         var hasCustomNote = !string.IsNullOrWhiteSpace(movement.Notes)
             && !movement.Notes.StartsWith("Orden #", StringComparison.OrdinalIgnoreCase);
 
+        if (movement.HasActorGuid)
+            text = $"{text} • {movement.ActorDisplayLabel}";
+
         return hasCustomNote ? $"{text} • {movement.Notes}" : text;
     }
 }

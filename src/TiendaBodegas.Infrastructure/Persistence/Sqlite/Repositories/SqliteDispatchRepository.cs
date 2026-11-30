@@ -32,7 +32,8 @@ public class SqliteDispatchRepository : IDispatchRepository
                    UnitPrice, SubtotalAmount, DistanceKm, EstimatedMinutes, ShippingFee, TotalAmount,
                    PaymentMethod, Status, RecipientName, DestinationAddress, ReferenceCode, Notes,
                    CreatedBy, ReviewedBy, ReviewNotes, StockRestored,
-                   OriginChannel, PaymentPlatform, ProofFilePath, CourierName, ShippingPaidByCustomerOnDelivery
+                   OriginChannel, PaymentPlatform, ProofFilePath, CourierName, ShippingPaidByCustomerOnDelivery,
+                   CreatedByGuid, ReviewedByGuid
             FROM Dispatches
             ORDER BY CreatedAt DESC, Id DESC;
             """;
@@ -56,7 +57,8 @@ public class SqliteDispatchRepository : IDispatchRepository
                    UnitPrice, SubtotalAmount, DistanceKm, EstimatedMinutes, ShippingFee, TotalAmount,
                    PaymentMethod, Status, RecipientName, DestinationAddress, ReferenceCode, Notes,
                    CreatedBy, ReviewedBy, ReviewNotes, StockRestored,
-                   OriginChannel, PaymentPlatform, ProofFilePath, CourierName, ShippingPaidByCustomerOnDelivery
+                   OriginChannel, PaymentPlatform, ProofFilePath, CourierName, ShippingPaidByCustomerOnDelivery,
+                   CreatedByGuid, ReviewedByGuid
             FROM Dispatches
             WHERE Id = @Id;
             """;
@@ -79,14 +81,16 @@ public class SqliteDispatchRepository : IDispatchRepository
                 UnitPrice, SubtotalAmount, DistanceKm, EstimatedMinutes, ShippingFee, TotalAmount,
                 PaymentMethod, Status, RecipientName, DestinationAddress, ReferenceCode, Notes,
                 CreatedBy, ReviewedBy, ReviewNotes, StockRestored,
-                OriginChannel, PaymentPlatform, ProofFilePath, CourierName, ShippingPaidByCustomerOnDelivery
+                OriginChannel, PaymentPlatform, ProofFilePath, CourierName, ShippingPaidByCustomerOnDelivery,
+                CreatedByGuid, ReviewedByGuid
             )
             VALUES (
                 @CreatedAt, @UpdatedAt, @MovementId, @ProductId, @ProductSku, @ProductName, @Quantity,
                 @UnitPrice, @SubtotalAmount, @DistanceKm, @EstimatedMinutes, @ShippingFee, @TotalAmount,
                 @PaymentMethod, @Status, @RecipientName, @DestinationAddress, @ReferenceCode, @Notes,
                 @CreatedBy, @ReviewedBy, @ReviewNotes, @StockRestored,
-                @OriginChannel, @PaymentPlatform, @ProofFilePath, @CourierName, @ShippingPaidByCustomerOnDelivery
+                @OriginChannel, @PaymentPlatform, @ProofFilePath, @CourierName, @ShippingPaidByCustomerOnDelivery,
+                @CreatedByGuid, @ReviewedByGuid
             );
             SELECT last_insert_rowid();
             """;
@@ -108,6 +112,7 @@ public class SqliteDispatchRepository : IDispatchRepository
                 UpdatedAt = @UpdatedAt,
                 Status = @Status,
                 ReviewedBy = @ReviewedBy,
+                ReviewedByGuid = @ReviewedByGuid,
                 ReviewNotes = @ReviewNotes,
                 StockRestored = @StockRestored
             WHERE Id = @Id;
@@ -116,6 +121,7 @@ public class SqliteDispatchRepository : IDispatchRepository
         command.Parameters.AddWithValue("@UpdatedAt", order.UpdatedAt.ToString("O", CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("@Status", (int)order.Status);
         command.Parameters.AddWithValue("@ReviewedBy", order.ReviewedBy);
+        command.Parameters.AddWithValue("@ReviewedByGuid", order.ReviewedByGuid.HasValue ? order.ReviewedByGuid.Value.ToString("D") : string.Empty);
         command.Parameters.AddWithValue("@ReviewNotes", order.ReviewNotes);
         command.Parameters.AddWithValue("@StockRestored", order.StockRestored ? 1 : 0);
         command.ExecuteNonQuery();
@@ -151,10 +157,17 @@ public class SqliteDispatchRepository : IDispatchRepository
         command.Parameters.AddWithValue("@ProofFilePath", order.ProofFilePath);
         command.Parameters.AddWithValue("@CourierName", order.CourierName);
         command.Parameters.AddWithValue("@ShippingPaidByCustomerOnDelivery", order.ShippingPaidByCustomerOnDelivery ? 1 : 0);
+        command.Parameters.AddWithValue("@CreatedByGuid", order.CreatedByGuid.HasValue ? order.CreatedByGuid.Value.ToString("D") : string.Empty);
+        command.Parameters.AddWithValue("@ReviewedByGuid", order.ReviewedByGuid.HasValue ? order.ReviewedByGuid.Value.ToString("D") : string.Empty);
     }
 
     private static DispatchOrder MapOrder(SqliteDataReader reader)
     {
+        var createdGuidText = reader.GetString(29);
+        var reviewedGuidText = reader.GetString(30);
+        Guid? createdByGuid = Guid.TryParse(createdGuidText, out var parsedCreated) ? parsedCreated : null;
+        Guid? reviewedByGuid = Guid.TryParse(reviewedGuidText, out var parsedReviewed) ? parsedReviewed : null;
+
         return DispatchOrder.Hydrate(
             id: reader.GetInt32(0),
             createdAt: DateTime.Parse(reader.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
@@ -184,6 +197,8 @@ public class SqliteDispatchRepository : IDispatchRepository
             paymentPlatform: reader.GetString(25),
             proofFilePath: reader.GetString(26),
             courierName: reader.GetString(27),
-            shippingPaidByCustomerOnDelivery: reader.GetInt32(28) != 0);
+            shippingPaidByCustomerOnDelivery: reader.GetInt32(28) != 0,
+            createdByGuid: createdByGuid,
+            reviewedByGuid: reviewedByGuid);
     }
 }
