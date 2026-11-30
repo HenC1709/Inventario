@@ -66,6 +66,7 @@ public static class DependencyInjection
         services.AddSingleton<SuppliersViewModel>();
         services.AddSingleton<MovementsViewModel>();
         services.AddSingleton<DispatchesViewModel>();
+        services.AddSingleton<AuditViewModel>();
         services.AddSingleton<ReportsViewModel>();
         services.AddSingleton<UserManagementViewModel>();
         services.AddSingleton<SettingsViewModel>();

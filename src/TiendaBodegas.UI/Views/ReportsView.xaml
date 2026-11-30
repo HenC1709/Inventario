@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:conv="clr-namespace:TiendaBodegas.UI.Converters"
+             xmlns:controls="clr-namespace:TiendaBodegas.UI.Views.Controls"
              mc:Ignorable="d"
              d:DesignHeight="640" d:DesignWidth="980">
     <UserControl.Resources>
@@ -520,7 +521,15 @@
                                    Orientation="Horizontal"
                                    HorizontalAlignment="Right"
                                    VerticalAlignment="Center">
-                            <ComboBox Width="195"
+                            <controls:ModernDateSelector SelectedDate="{Binding EmployeeAuditFromDate, Mode=TwoWay}"
+                                                         Placeholder="Desde"
+                                                         Width="126"
+                                                         Margin="0,0,6,4" />
+                            <controls:ModernDateSelector SelectedDate="{Binding EmployeeAuditToDate, Mode=TwoWay}"
+                                                         Placeholder="Hasta"
+                                                         Width="126"
+                                                         Margin="0,0,8,4" />
+                            <ComboBox Width="185"
                                       Margin="0,0,8,4"
                                       Style="{StaticResource ModernComboBoxStyle}"
                                       ItemsSource="{Binding EmployeeAuditFilters}"

@@ -73,6 +73,12 @@ public partial class ReportsViewModel : ObservableObject
     private EmployeeFilterOption? _selectedEmployeeAuditFilter;
 
     [ObservableProperty]
+    private DateTime? _employeeAuditFromDate;
+
+    [ObservableProperty]
+    private DateTime? _employeeAuditToDate;
+
+    [ObservableProperty]
     private StringFilterOption? _selectedEmployeeAuditCategoryFilter;
 
     [ObservableProperty]
@@ -336,6 +342,8 @@ public partial class ReportsViewModel : ObservableObject
         _isUpdatingAuditFilters = true;
         try
         {
+            EmployeeAuditFromDate = null;
+            EmployeeAuditToDate = null;
             SelectedEmployeeAuditSummary = null;
             if (EmployeeAuditFilters.Count > 0)
                 SelectedEmployeeAuditFilter = EmployeeAuditFilters[0];
@@ -469,7 +477,10 @@ public partial class ReportsViewModel : ObservableObject
 
         try
         {
-            var json = _employeeAuditService.ExportAuditPackageJson(SelectedEmployeeAuditFilter?.UserGuid);
+            var json = _employeeAuditService.ExportAuditPackageJson(
+                SelectedEmployeeAuditFilter?.UserGuid,
+                EmployeeAuditFromDate,
+                EmployeeAuditToDate);
             File.WriteAllText(path, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             SetSuccessStatus("Paquete de auditoría JSON exportado correctamente.");
         }
@@ -594,6 +605,18 @@ public partial class ReportsViewModel : ObservableObject
     }
 
     partial void OnSelectedEmployeeAuditCategoryFilterChanged(StringFilterOption? value)
+    {
+        if (!_isUpdatingAuditFilters && HasGeneratedEmployeeAudit)
+            PopulateEmployeeAudit();
+    }
+
+    partial void OnEmployeeAuditFromDateChanged(DateTime? value)
+    {
+        if (!_isUpdatingAuditFilters && HasGeneratedEmployeeAudit)
+            PopulateEmployeeAudit();
+    }
+
+    partial void OnEmployeeAuditToDateChanged(DateTime? value)
     {
         if (!_isUpdatingAuditFilters && HasGeneratedEmployeeAudit)
             PopulateEmployeeAudit();
@@ -929,10 +952,20 @@ public partial class ReportsViewModel : ObservableObject
         if (_employeeAuditService == null)
             return;
 
-        var summaries = _employeeAuditService.GetEmployeeAuditSummaries();
+        if (EmployeeAuditFromDate.HasValue
+            && EmployeeAuditToDate.HasValue
+            && EmployeeAuditFromDate.Value.Date > EmployeeAuditToDate.Value.Date)
+        {
+            EmployeeAuditEvents.Clear();
+            SetErrorStatus("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
+            OnPropertyChanged(nameof(HasNoEmployeeAuditEvents));
+            return;
+        }
+
+        var summaries = _employeeAuditService.GetEmployeeAuditSummaries(EmployeeAuditFromDate, EmployeeAuditToDate);
         var selectedGuid = SelectedEmployeeAuditFilter?.UserGuid;
         var category = SelectedEmployeeAuditCategoryFilter?.Value;
-        var events = _employeeAuditService.GetEmployeeAuditEvents(selectedGuid, category: category);
+        var events = _employeeAuditService.GetEmployeeAuditEvents(selectedGuid, EmployeeAuditFromDate, EmployeeAuditToDate, category);
 
         _isUpdatingAuditFilters = true;
         try

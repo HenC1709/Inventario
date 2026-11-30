@@ -291,6 +291,98 @@ public class EmployeeGuidAuditAndRolesTests : IDisposable
         Assert.Equal(2, jsonDoc.RootElement.GetProperty("events").GetArrayLength());
     }
 
+    /// <summary>
+    /// Verifies the dedicated admin-only <see cref="AuditViewModel"/> tab enforces role navigation,
+    /// filters by date range (<c>FromDate</c>/<c>ToDate</c>), rejects inverted dates, copies employee GUIDs,
+    /// and exports scoped JSON audit packages.
+    /// </summary>
+    [Fact]
+    public void AuditTab_EnforcesAdminNavigationFiltersByDateRangeAndExportsScopedPackage()
+    {
+        using var provider = BuildProvider();
+        DependencyInjection.InitializeDatabase(provider);
+
+        var auth = provider.GetRequiredService<IAuthService>();
+        var users = provider.GetRequiredService<IUserService>();
+        var inventory = provider.GetRequiredService<IInventoryService>();
+
+        auth.RegisterInitialAdministrator("admin", "Henry", "clave123");
+        var lucas = users.CreateUser("lucas", "Lucas", "emp123", UserRole.Seller);
+
+        var product = inventory.GetProductStockSummary().First(p => p.TotalStock >= 10);
+        auth.Logout();
+        auth.Login("lucas", "emp123");
+        inventory.RegisterExit(product.ProductId, 2, "Venta turno tarde");
+
+        // Employee cannot navigate to the dedicated Audit tab.
+        var main = provider.GetRequiredService<MainViewModel>();
+        main.StartSession();
+        Assert.False(main.CanAccessAudit);
+        main.ShowAuditCommand.Execute(null);
+        Assert.IsType<InventoryViewModel>(main.CurrentViewModel);
+
+        // Employer navigates to the dedicated Audit tab and filters by date range.
+        auth.Logout();
+        auth.Login("admin", "clave123");
+        main.StartSession();
+        Assert.True(main.CanAccessAudit);
+        main.ShowAuditCommand.Execute(null);
+        var auditVm = Assert.IsType<AuditViewModel>(main.CurrentViewModel);
+        Assert.Equal("Auditoría", main.CurrentSectionTitle);
+        Assert.True(main.IsAuditActive);
+        Assert.Equal(2, auditVm.EmployeeSummaries.Count);
+        Assert.True(auditVm.TotalEventsCount >= 1);
+
+        var dialogStub = new E5DialogStub();
+        var testableAuditVm = new AuditViewModel(
+            provider.GetRequiredService<IEmployeeAuditService>(),
+            users,
+            provider.GetRequiredService<IInventoryExportService>(),
+            dialogStub,
+            provider.GetRequiredService<ISettingsService>(),
+            provider.GetRequiredService<IExcelExportService>(),
+            provider.GetRequiredService<IPdfExportService>());
+        testableAuditVm.LoadData();
+
+        var lucasSummary = testableAuditVm.EmployeeSummaries.Single(s => s.UserGuid == lucas.UserGuid);
+        testableAuditVm.CopyEmployeeGuidCommand.Execute(lucasSummary);
+        Assert.Equal(lucas.UserGuid.ToString("D"), dialogStub.LastCopiedText);
+
+        testableAuditVm.SelectedEmployeeSummary = lucasSummary;
+        Assert.Single(testableAuditVm.AuditEvents);
+
+        // Inverted date range triggers validation error and clears events.
+        testableAuditVm.FromDate = DateTime.Today.AddDays(2);
+        testableAuditVm.ToDate = DateTime.Today;
+        Assert.True(testableAuditVm.IsErrorMessage);
+        Assert.Empty(testableAuditVm.AuditEvents);
+
+        // Future date window returns zero events without error.
+        testableAuditVm.FromDate = DateTime.Today.AddDays(5);
+        testableAuditVm.ToDate = DateTime.Today.AddDays(6);
+        Assert.False(testableAuditVm.IsErrorMessage);
+        Assert.Empty(testableAuditVm.AuditEvents);
+
+        // Today window captures Lucas's sale and exports valid JSON.
+        testableAuditVm.FromDate = DateTime.Today;
+        testableAuditVm.ToDate = DateTime.Today;
+        Assert.Single(testableAuditVm.AuditEvents);
+        Assert.Equal(1, testableAuditVm.TotalSalesCount);
+
+        Directory.CreateDirectory(_tempDirectory);
+        var jsonPath = Path.Combine(_tempDirectory, "audit_tab_today.json");
+        dialogStub.NextSavePath = jsonPath;
+        testableAuditVm.ExportAuditPackageJsonCommand.Execute(null);
+        Assert.True(File.Exists(jsonPath));
+        using var doc = JsonDocument.Parse(File.ReadAllText(jsonPath));
+        Assert.Equal(1, doc.RootElement.GetProperty("events").GetArrayLength());
+
+        testableAuditVm.ClearFiltersCommand.Execute(null);
+        Assert.Null(testableAuditVm.FromDate);
+        Assert.Null(testableAuditVm.ToDate);
+        Assert.Null(testableAuditVm.SelectedEmployeeSummary);
+    }
+
     private ServiceProvider BuildProvider()
     {
         var services = new ServiceCollection();

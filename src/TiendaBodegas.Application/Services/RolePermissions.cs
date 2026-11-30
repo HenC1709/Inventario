@@ -17,6 +17,8 @@ public enum AccessArea
     Sales,
     /// <summary>Shipments and dispatch rectification.</summary>
     Dispatches,
+    /// <summary>Per-employee GUID audit workspace.</summary>
+    Audit,
     /// <summary>Reports and exports.</summary>
     Reports,
     /// <summary>System settings, backups, and user management.</summary>

@@ -30,6 +30,9 @@
         <DataTemplate DataType="{x:Type vm:DispatchesViewModel}">
             <views:DispatchesView />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:AuditViewModel}">
+            <views:AuditView />
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:ReportsViewModel}">
             <views:ReportsView />
         </DataTemplate>
@@ -463,6 +466,32 @@
                                            Foreground="{DynamicResource Warm700Brush}" />
                             </Border>
                         </Grid>
+                    </Button>
+
+                    <Button Command="{Binding ShowAuditCommand}"
+                            Visibility="{Binding CanAccessAudit, Converter={StaticResource BoolToVisibility}}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SidebarNavButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsAuditActive}" Value="True">
+                                        <Setter Property="Tag" Value="Active" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="M 8,1.5 L 13.5,3.8 V 8.2 C 13.5,11.4 11.1,13.6 8,14.8 C 4.9,13.6 2.5,11.4 2.5,8.2 V 3.8 Z M 5.8,8.2 L 7.4,9.8 L 10.6,6.4"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.5"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Width="14"
+                                  Height="14"
+                                  Stretch="Uniform"
+                                  Margin="0,0,10,0" />
+                            <TextBlock Text="AUDITORÍA" VerticalAlignment="Center" />
+                        </StackPanel>
                     </Button>
 
                     <Button Command="{Binding ShowReportsCommand}"

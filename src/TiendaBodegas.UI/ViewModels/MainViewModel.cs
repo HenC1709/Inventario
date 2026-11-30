@@ -20,6 +20,7 @@ public partial class MainViewModel : ObservableObject
     private readonly SuppliersViewModel _suppliersViewModel;
     private readonly MovementsViewModel _movementsViewModel;
     private readonly DispatchesViewModel? _dispatchesViewModel;
+    private readonly AuditViewModel? _auditViewModel;
     private readonly ReportsViewModel _reportsViewModel;
     private readonly SettingsViewModel _settingsViewModel;
     private readonly IAuthService? _authService;
@@ -80,6 +81,9 @@ public partial class MainViewModel : ObservableObject
     private bool _canAccessReports = true;
 
     [ObservableProperty]
+    private bool _canAccessAudit = true;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(UserHeaderTooltip))]
     private bool _canAccessSettings = true;
 
@@ -115,6 +119,7 @@ public partial class MainViewModel : ObservableObject
         NavigationSection.Suppliers => "Directorio comercial de proveedores",
         NavigationSection.Sales => "Historial de entradas, salidas y tickets",
         NavigationSection.Dispatches => "Rectificación, aprobación, tickets y devoluciones de envíos",
+        NavigationSection.Audit => "Auditoría separada por GUID de empleado y exportación JSON",
         NavigationSection.Reports => "Exportación de reportes y auditoría",
         NavigationSection.Settings => "Preferencias, respaldos y empleados",
         _ => string.Empty
@@ -143,6 +148,9 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Gets whether the Dispatches section is currently active.</summary>
     public bool IsDispatchesActive => ActiveSection == NavigationSection.Dispatches;
 
+    /// <summary>Gets whether the Audit section is currently active.</summary>
+    public bool IsAuditActive => ActiveSection == NavigationSection.Audit;
+
     /// <summary>Gets whether the Reports section is currently active.</summary>
     public bool IsReportsActive => ActiveSection == NavigationSection.Reports;
 
@@ -164,7 +172,8 @@ public partial class MainViewModel : ObservableObject
         ISettingsService? settingsService = null,
         IToastService? toastService = null,
         DispatchesViewModel? dispatchesViewModel = null,
-        IDispatchService? dispatchService = null)
+        IDispatchService? dispatchService = null,
+        AuditViewModel? auditViewModel = null)
     {
         _authService = authService;
         _settingsService = settingsService;
@@ -175,6 +184,7 @@ public partial class MainViewModel : ObservableObject
         _suppliersViewModel = suppliersViewModel;
         _movementsViewModel = movementsViewModel;
         _dispatchesViewModel = dispatchesViewModel;
+        _auditViewModel = auditViewModel;
         _reportsViewModel = reportsViewModel;
         _settingsViewModel = settingsViewModel;
 
@@ -214,6 +224,7 @@ public partial class MainViewModel : ObservableObject
             CurrentUserShortGuid = user.ShortGuid;
             CurrentUserFullGuid = user.UserGuid.ToString("D");
             CanAccessSuppliers = RolePermissions.CanAccess(user.Role, AccessArea.Suppliers);
+            CanAccessAudit = RolePermissions.CanAccess(user.Role, AccessArea.Audit);
             CanAccessReports = RolePermissions.CanAccess(user.Role, AccessArea.Reports);
             CanAccessSettings = RolePermissions.CanAccess(user.Role, AccessArea.Settings);
         }
@@ -267,6 +278,7 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsSuppliersActive));
         OnPropertyChanged(nameof(IsSalesActive));
         OnPropertyChanged(nameof(IsDispatchesActive));
+        OnPropertyChanged(nameof(IsAuditActive));
         OnPropertyChanged(nameof(IsReportsActive));
         OnPropertyChanged(nameof(IsSettingsActive));
         OnPropertyChanged(nameof(CurrentSectionDescription));
@@ -355,6 +367,21 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Navigates to the dedicated admin-only per-employee Audit section and refreshes summaries and events.
+    /// </summary>
+    [RelayCommand]
+    public void ShowAudit()
+    {
+        if (!CanAccessAudit || _auditViewModel == null)
+            return;
+
+        _auditViewModel.LoadData();
+        ActiveSection = NavigationSection.Audit;
+        CurrentViewModel = _auditViewModel;
+        CurrentSectionTitle = "Auditoría";
+    }
+
+    /// <summary>
     /// Navigates to the Reports section and resets stale banners.
     /// </summary>
     [RelayCommand]
@@ -396,6 +423,7 @@ public partial class MainViewModel : ObservableObject
         _dashboardViewModel.LoadData();
         _reportsViewModel.LoadData();
         _dispatchesViewModel?.LoadData();
+        _auditViewModel?.LoadData();
         InventoryCount = _inventoryViewModel.TotalProductsCount;
         RefreshPendingDispatchesCount();
     }
@@ -418,6 +446,8 @@ public partial class MainViewModel : ObservableObject
         SubscribeStatus(_movementsViewModel, () => _movementsViewModel.StatusMessage, () => _movementsViewModel.IsErrorMessage, "Ventas");
         if (_dispatchesViewModel != null)
             SubscribeStatus(_dispatchesViewModel, () => _dispatchesViewModel.StatusMessage, () => _dispatchesViewModel.IsErrorMessage, "Envíos");
+        if (_auditViewModel != null)
+            SubscribeStatus(_auditViewModel, () => _auditViewModel.StatusMessage, () => _auditViewModel.IsErrorMessage, "Auditoría");
         SubscribeStatus(_reportsViewModel, () => _reportsViewModel.StatusMessage, () => _reportsViewModel.IsErrorMessage, "Reportes");
         SubscribeStatus(_settingsViewModel, () => _settingsViewModel.StatusMessage, () => _settingsViewModel.IsErrorMessage, "Ajustes");
 
