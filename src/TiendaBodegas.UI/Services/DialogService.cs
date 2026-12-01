@@ -187,6 +187,19 @@ public class DialogService : IDialogService
     }
 
     /// <summary>
+    /// Opens <see cref="BarcodeScannerWindow"/> modally over the main window.
+    /// </summary>
+    public void ShowBarcodeScanner(BarcodeScannerViewModel viewModel)
+    {
+        var window = new BarcodeScannerWindow(viewModel)
+        {
+            Owner = System.Windows.Application.Current?.MainWindow
+        };
+
+        window.ShowDialog();
+    }
+
+    /// <summary>
     /// Opens an external HTTP or HTTPS URL in the user's default browser.
     /// </summary>
     public void OpenExternalUrl(string url)

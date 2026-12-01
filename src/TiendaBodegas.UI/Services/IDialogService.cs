@@ -73,6 +73,11 @@ public interface IDialogService
     void ShowBarcodeLabel(BarcodeLabelViewModel viewModel) { }
 
     /// <summary>
+    /// Opens the E6.4 barcode scanner modal for fast lookup, sales registration, and quick stock adjustments.
+    /// </summary>
+    void ShowBarcodeScanner(BarcodeScannerViewModel viewModel) { }
+
+    /// <summary>
     /// Opens a safe external HTTP or HTTPS URL using the default system browser.
     /// </summary>
     void OpenExternalUrl(string url) { }

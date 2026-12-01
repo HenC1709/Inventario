@@ -636,6 +636,14 @@
                         Command="{Binding OpenBarcodeStudioCommand}"
                         Visibility="{Binding HasBarcodeService, Converter={StaticResource BoolToVisibility}}"
                         Style="{StaticResource SecondaryCoolButtonStyle}"
+                        Margin="0,0,6,6" />
+
+                <Button Content="Leer barras"
+                        ToolTip="Leer un código de barras con lector USB, foto o escribiendo a mano para buscar, vender o ajustar stock"
+                        AutomationProperties.Name="Abrir lector de códigos de barras"
+                        Command="{Binding OpenBarcodeScannerCommand}"
+                        Visibility="{Binding HasBarcodeScannerService, Converter={StaticResource BoolToVisibility}}"
+                        Style="{StaticResource SecondaryCoolButtonStyle}"
                         Margin="0,0,0,6" />
             </WrapPanel>
         </Grid>

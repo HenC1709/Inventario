@@ -163,7 +163,8 @@
                       Opacity="0.16"
                       Color="#2D2620" />
 
-    <FontFamily x:Key="AppFontFamily">Segoe UI</FontFamily>
-    <FontFamily x:Key="MonoFontFamily">Consolas</FontFamily>
+    <FontFamily x:Key="AppFontFamily">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="DisplayFontFamily">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <FontFamily x:Key="MonoFontFamily">Cascadia Mono, Consolas</FontFamily>
 
 </ResourceDictionary>

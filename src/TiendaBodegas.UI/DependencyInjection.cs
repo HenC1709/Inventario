@@ -61,6 +61,9 @@ public static class DependencyInjection
         services.AddSingleton<IQrSigningKeyProvider, SqliteQrSigningKeyProvider>();
         services.AddSingleton<IQrCodeService, QrCoderService>();
         services.AddSingleton<IBarcodeService, ZXingBarcodeService>();
+        services.AddSingleton<IBarcodeDecoder, ZXingBarcodeDecoder>();
+        services.AddSingleton<IBarcodeScannerService, BarcodeScannerManager>();
+        services.AddSingleton<IBarcodeImageReader, WpfBarcodeImageReader>();
         services.AddSingleton<IQrDecoder, ZXingQrDecoder>();
         services.AddSingleton<IQrScannerService, QrScannerManager>();
         services.AddSingleton<IQrImageReader, WpfQrImageReader>();

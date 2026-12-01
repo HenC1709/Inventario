@@ -12,7 +12,11 @@
         MinHeight="640"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource AppBackgroundBrush}"
-        FontFamily="{StaticResource AppFontFamily}">
+        FontFamily="{StaticResource AppFontFamily}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
@@ -758,15 +762,18 @@
                           Panel.ZIndex="50">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Border Width="336"
-                                Margin="0,8,0,0"
-                                CornerRadius="12"
-                                Background="{DynamicResource SurfaceWhiteBrush}"
-                                BorderBrush="{DynamicResource Pearl300Brush}"
-                                BorderThickness="1"
-                                Effect="{StaticResource ModalShadowEffect}"
-                                b:AnimationHelper.AnimateEntrance="True"
-                                ClipToBounds="True">
+                        <Grid Width="336"
+                              Margin="0,8,0,0"
+                              b:AnimationHelper.AnimateEntrance="True">
+                            <Border CornerRadius="12"
+                                    Background="{DynamicResource SurfaceWhiteBrush}"
+                                    Effect="{StaticResource ModalShadowEffect}"
+                                    IsHitTestVisible="False" />
+                            <Border CornerRadius="12"
+                                    Background="{DynamicResource SurfaceWhiteBrush}"
+                                    BorderBrush="{DynamicResource Pearl300Brush}"
+                                    BorderThickness="1"
+                                    ClipToBounds="True">
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
@@ -904,6 +911,7 @@
                                 </Border>
                             </Grid>
                         </Border>
+                        </Grid>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>

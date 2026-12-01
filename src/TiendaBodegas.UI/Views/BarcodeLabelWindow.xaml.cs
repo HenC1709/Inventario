@@ -19,7 +19,7 @@ public partial class BarcodeLabelWindow : Window
         InitializeComponent();
         DataContext = viewModel;
         viewModel.RequestClose += Close;
-        Loaded += (_, _) => AnimationHelper.PlayStaggeredEntrance(ModalCard, delayMs: 0, offsetX: 0, offsetY: 10, durationMs: 180);
+        Loaded += (_, _) => AnimationHelper.PlayScanResultReveal(ModalCard, durationMs: 220);
     }
 
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

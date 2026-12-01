@@ -12,7 +12,11 @@
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
-        FontFamily="{StaticResource AppFontFamily}">
+        FontFamily="{StaticResource AppFontFamily}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <conv:BytesToBitmapImageConverter x:Key="BytesToBitmapImageConverter" />
@@ -74,9 +78,12 @@
     </Window.Resources>
 
     <Grid Margin="16">
+        <Border Background="{DynamicResource SurfaceWhiteBrush}"
+                CornerRadius="16"
+                Effect="{StaticResource ModalShadowEffect}"
+                IsHitTestVisible="False" />
         <Border x:Name="ModalCard"
-                Style="{StaticResource ModalSurfaceBorderStyle}"
-                Effect="{StaticResource ModalShadowEffect}">
+                Style="{StaticResource ModalSurfaceBorderStyle}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />

@@ -10,10 +10,18 @@
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
+        FontFamily="{StaticResource AppFontFamily}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
         FocusManager.FocusedElement="{Binding ElementName=SkuTextBox}">
     <Grid Margin="16">
-        <Border Style="{StaticResource ModalSurfaceBorderStyle}"
-                Effect="{StaticResource ModalShadowEffect}">
+        <Border Background="{DynamicResource SurfaceWhiteBrush}"
+                CornerRadius="16"
+                Effect="{StaticResource ModalShadowEffect}"
+                IsHitTestVisible="False" />
+        <Border Style="{StaticResource ModalSurfaceBorderStyle}">
             <StackPanel>
                 <!-- Cabecera blanca del modal -->
                 <Border Style="{StaticResource ModalHeaderBorderStyle}">

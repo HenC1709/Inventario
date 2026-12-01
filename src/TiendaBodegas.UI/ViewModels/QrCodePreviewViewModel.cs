@@ -53,6 +53,9 @@ public partial class QrCodePreviewViewModel : ObservableObject
     /// <summary>Raised when the modal requests closure.</summary>
     public event Action? RequestClose;
 
+    /// <summary>Raised whenever a QR artifact is generated so the preview view can play an opening reveal.</summary>
+    public event Action? ArtifactGenerated;
+
     /// <summary>Gets whether a generated QR artifact is currently available to preview or export.</summary>
     public bool HasQrArtifact => CurrentArtifact != null && CurrentArtifact.PngBytes.Length > 0;
 
@@ -173,6 +176,7 @@ public partial class QrCodePreviewViewModel : ObservableObject
         {
             CurrentArtifact = _qrCodeService.CreateCustomQr(CustomTitle, CustomContent);
             SetSuccessStatus("Código QR generado correctamente.");
+            ArtifactGenerated?.Invoke();
         }
         catch (ArgumentException ex)
         {

@@ -28,6 +28,8 @@ public partial class MovementsViewModel : ObservableObject
     private readonly IQrCodeService? _qrCodeService;
     private readonly IQrScannerService? _qrScannerService;
     private readonly IQrImageReader? _qrImageReader;
+    private readonly IBarcodeScannerService? _barcodeScannerService;
+    private readonly IBarcodeImageReader? _barcodeImageReader;
     private bool _isUpdatingFilters;
     private Guid? _activeEmployeeScopeGuid;
     private string _activeEmployeeShortGuid = string.Empty;
@@ -98,7 +100,9 @@ public partial class MovementsViewModel : ObservableObject
         IUserService? userService = null,
         IQrCodeService? qrCodeService = null,
         IQrScannerService? qrScannerService = null,
-        IQrImageReader? qrImageReader = null)
+        IQrImageReader? qrImageReader = null,
+        IBarcodeScannerService? barcodeScannerService = null,
+        IBarcodeImageReader? barcodeImageReader = null)
     {
         _inventoryService = inventoryService;
         _catalogService = catalogService;
@@ -110,6 +114,8 @@ public partial class MovementsViewModel : ObservableObject
         _qrCodeService = qrCodeService;
         _qrScannerService = qrScannerService;
         _qrImageReader = qrImageReader;
+        _barcodeScannerService = barcodeScannerService;
+        _barcodeImageReader = barcodeImageReader;
         _selectedMovementTypeFilter = MovementTypeFilters[0];
 
         if (_settingsService != null)
@@ -257,6 +263,39 @@ public partial class MovementsViewModel : ObservableObject
         catch (Exception ex)
         {
             SetErrorStatus($"No se pudo imprimir el ticket: {ex.Message}");
+        }
+    }
+
+    /// <summary>Gets whether E6.4 barcode reading is configured for rapid sales registration.</summary>
+    public bool HasBarcodeScannerService => _barcodeScannerService != null;
+
+    /// <summary>
+    /// Opens the E6.4 barcode scanner modal to scan a product and register a quick sale/exit or stock adjustment.
+    /// </summary>
+    [RelayCommand]
+    public void OpenBarcodeScanner()
+    {
+        ClearStatus();
+        if (_barcodeScannerService == null)
+        {
+            SetErrorStatus("El servicio de lectura de códigos de barras no está disponible.");
+            return;
+        }
+
+        var vm = new BarcodeScannerViewModel(
+            _barcodeScannerService,
+            _inventoryService,
+            _dialogService,
+            _barcodeImageReader,
+            _settingsService,
+            allowLocateProduct: false,
+            windowTitle: "Venta rápida por código de barras");
+        _dialogService.ShowBarcodeScanner(vm);
+
+        if (vm.DidModifyInventory)
+        {
+            LoadData();
+            SetSuccessStatus("Movimientos actualizados tras la operación con código de barras.");
         }
     }
 

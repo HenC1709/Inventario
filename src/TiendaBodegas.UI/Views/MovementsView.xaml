@@ -45,6 +45,13 @@
                         Visibility="{Binding HasQrScannerService, Converter={StaticResource BoolToVisibility}}"
                         Style="{StaticResource SecondaryCoolButtonStyle}"
                         Margin="0,0,8,4" />
+                <Button Content="Leer barras"
+                        ToolTip="Escanear o escribir el código de barras de un producto para registrar una venta rápida"
+                        AutomationProperties.Name="Abrir lector de código de barras para venta rápida"
+                        Command="{Binding OpenBarcodeScannerCommand}"
+                        Visibility="{Binding HasBarcodeScannerService, Converter={StaticResource BoolToVisibility}}"
+                        Style="{StaticResource SecondaryCoolButtonStyle}"
+                        Margin="0,0,8,4" />
                 <Button Content="+ Registrar Entrada"
                         Command="{Binding RegisterEntryCommand}"
                         Style="{StaticResource SecondaryCoolButtonStyle}"

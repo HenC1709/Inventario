@@ -132,6 +132,42 @@ public static class AnimationHelper
     }
 
     /// <summary>
+    /// Plays a crisp opening reveal animation (scale-in + upward glide + fade-in) when a QR or barcode
+    /// scan result is resolved or a new scannable label preview opens.
+    /// </summary>
+    public static void PlayScanResultReveal(FrameworkElement element, int durationMs = 260)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+
+        if (ShouldReduceMotion)
+        {
+            element.BeginAnimation(UIElement.OpacityProperty, null);
+            element.Opacity = 1.0;
+            element.RenderTransform = Transform.Identity;
+            return;
+        }
+
+        var scale = new ScaleTransform(0.955, 0.955);
+        var translate = new TranslateTransform(0.0, 12.0);
+        element.RenderTransformOrigin = new Point(0.5, 0.2);
+        element.RenderTransform = new TransformGroup { Children = [scale, translate] };
+
+        var duration = TimeSpan.FromMilliseconds(durationMs);
+        element.BeginAnimation(
+            UIElement.OpacityProperty,
+            new DoubleAnimation(0.0, 1.0, duration) { EasingFunction = DecelerateEase });
+        scale.BeginAnimation(
+            ScaleTransform.ScaleXProperty,
+            new DoubleAnimation(0.955, 1.0, duration) { EasingFunction = DecelerateEase });
+        scale.BeginAnimation(
+            ScaleTransform.ScaleYProperty,
+            new DoubleAnimation(0.955, 1.0, duration) { EasingFunction = DecelerateEase });
+        translate.BeginAnimation(
+            TranslateTransform.YProperty,
+            new DoubleAnimation(12.0, 0.0, duration) { EasingFunction = DecelerateEase });
+    }
+
+    /// <summary>
     /// Plays a damped horizontal shake on <paramref name="element"/> to signal validation rejection.
     /// </summary>
     public static void PlayErrorShake(FrameworkElement element, int durationMs = 240)

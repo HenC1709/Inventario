@@ -19,8 +19,22 @@ public partial class QrCodePreviewWindow : Window
         InitializeComponent();
         DataContext = viewModel;
         viewModel.RequestClose += Close;
-        Loaded += (_, _) => AnimationHelper.PlayStaggeredEntrance(ModalCard, delayMs: 0, offsetX: 0, offsetY: 10, durationMs: 180);
+        viewModel.ArtifactGenerated += OnArtifactGenerated;
+        Loaded += (_, _) =>
+        {
+            AnimationHelper.PlayScanResultReveal(ModalCard, durationMs: 220);
+            if (viewModel.HasQrArtifact)
+                AnimationHelper.PlayScanResultReveal(QrPreviewCard, durationMs: 260);
+        };
+        Closed += (_, _) =>
+        {
+            viewModel.RequestClose -= Close;
+            viewModel.ArtifactGenerated -= OnArtifactGenerated;
+        };
     }
+
+    private void OnArtifactGenerated() =>
+        AnimationHelper.PlayScanResultReveal(QrPreviewCard, durationMs: 250);
 
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {

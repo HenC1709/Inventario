@@ -23,17 +23,33 @@ public partial class QrScannerWindow : Window
 
         _viewModel.RequestClose += OnRequestClose;
         _viewModel.RequestInputFocus += FocusScanInput;
+        _viewModel.ScanResultRevealed += OnScanResultRevealed;
 
         Loaded += (_, _) =>
         {
-            AnimationHelper.PlayStaggeredEntrance(ModalCard, delayMs: 0, offsetX: 0, offsetY: 10, durationMs: 180);
+            AnimationHelper.PlayScanResultReveal(ModalCard, durationMs: 220);
             FocusScanInput();
         };
         Closed += (_, _) =>
         {
             _viewModel.RequestClose -= OnRequestClose;
             _viewModel.RequestInputFocus -= FocusScanInput;
+            _viewModel.ScanResultRevealed -= OnScanResultRevealed;
         };
+    }
+
+    private void OnScanResultRevealed(bool isAlert)
+    {
+        AnimationHelper.PlayBannerReveal(StatusBanner, durationMs: 180);
+        if (isAlert)
+        {
+            AnimationHelper.PlayScanResultReveal(ScanResultCard, durationMs: 220);
+            AnimationHelper.PlayErrorShake(ScanResultCard, durationMs: 240);
+        }
+        else
+        {
+            AnimationHelper.PlayScanResultReveal(ScanResultCard, durationMs: 260);
+        }
     }
 
     private void OnRequestClose() => Close();

@@ -48,6 +48,8 @@ public partial class InventoryViewModel : ObservableObject
     private readonly IQrImageReader? _qrImageReader;
     private readonly IBarcodeService? _barcodeService;
     private readonly IPdfExportService? _pdfExportService;
+    private readonly IBarcodeScannerService? _barcodeScannerService;
+    private readonly IBarcodeImageReader? _barcodeImageReader;
 
     private List<ProductStockSummaryDto> _allItems = new();
     private List<ProductStockSummaryDto> _filteredItems = new();
@@ -259,7 +261,9 @@ public partial class InventoryViewModel : ObservableObject
         IQrScannerService? qrScannerService = null,
         IQrImageReader? qrImageReader = null,
         IBarcodeService? barcodeService = null,
-        IPdfExportService? pdfExportService = null)
+        IPdfExportService? pdfExportService = null,
+        IBarcodeScannerService? barcodeScannerService = null,
+        IBarcodeImageReader? barcodeImageReader = null)
     {
         _catalogService = catalogService;
         _inventoryService = inventoryService;
@@ -275,6 +279,8 @@ public partial class InventoryViewModel : ObservableObject
         _qrImageReader = qrImageReader;
         _barcodeService = barcodeService;
         _pdfExportService = pdfExportService;
+        _barcodeScannerService = barcodeScannerService;
+        _barcodeImageReader = barcodeImageReader;
         _selectedStatusFilter = StatusFilters[0];
 
         if (_settingsService != null)
@@ -646,6 +652,56 @@ public partial class InventoryViewModel : ObservableObject
 
     /// <summary>Gets whether Code 128 and EAN-13 barcode generation is configured.</summary>
     public bool HasBarcodeService => _barcodeService != null;
+
+    /// <summary>Gets whether E6.4 barcode reading and quick stock/sales capture is configured.</summary>
+    public bool HasBarcodeScannerService => _barcodeScannerService != null;
+
+    /// <summary>
+    /// Opens the E6.4 barcode scanner modal to look up products, register quick sales, adjust stock on the fly,
+    /// or jump directly to a scanned SKU inside the inventory table.
+    /// </summary>
+    [RelayCommand]
+    public void OpenBarcodeScanner()
+    {
+        ClearStatus();
+        if (_barcodeScannerService == null)
+        {
+            SetErrorStatus("El servicio de lectura de códigos de barras no está disponible.");
+            return;
+        }
+
+        var vm = new BarcodeScannerViewModel(
+            _barcodeScannerService,
+            _inventoryService,
+            _dialogService,
+            _barcodeImageReader,
+            _settingsService,
+            allowLocateProduct: true,
+            windowTitle: "Leer código de barras");
+        _dialogService.ShowBarcodeScanner(vm);
+
+        if (vm.DidModifyInventory)
+            LoadData();
+
+        if (!string.IsNullOrWhiteSpace(vm.LocatedProductSku))
+        {
+            _isUpdatingFilters = true;
+            try
+            {
+                SelectedCategoryFilter = CategoryFilters.FirstOrDefault();
+                SelectedStatusFilter = StatusFilters[0];
+                SelectedSupplierFilter = SupplierFilters.FirstOrDefault();
+                SearchText = vm.LocatedProductSku;
+            }
+            finally
+            {
+                _isUpdatingFilters = false;
+            }
+
+            ApplyFiltersAndPagination(resetToFirstPage: true);
+            SetSuccessStatus($"Producto ubicado mediante código de barras: {vm.LocatedProductSku}.");
+        }
+    }
 
     /// <summary>
     /// Opens the Code 128 / EAN-13 barcode label preview modal for the selected product row.

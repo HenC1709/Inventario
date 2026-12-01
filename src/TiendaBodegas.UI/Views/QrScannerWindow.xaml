@@ -11,15 +11,23 @@
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
-        FontFamily="{StaticResource AppFontFamily}">
+        FontFamily="{StaticResource AppFontFamily}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
     </Window.Resources>
 
     <Grid Margin="16">
+        <Border x:Name="ModalShadowLayer"
+                Background="{DynamicResource SurfaceWhiteBrush}"
+                CornerRadius="16"
+                Effect="{StaticResource ModalShadowEffect}"
+                IsHitTestVisible="False" />
         <Border x:Name="ModalCard"
-                Style="{StaticResource ModalSurfaceBorderStyle}"
-                Effect="{StaticResource ModalShadowEffect}">
+                Style="{StaticResource ModalSurfaceBorderStyle}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -98,12 +106,13 @@
                                     Margin="0,0,0,4" />
                         </WrapPanel>
 
-                        <Border Style="{StaticResource StatusBannerBorderStyle}">
+                        <Border x:Name="StatusBanner" Style="{StaticResource StatusBannerBorderStyle}">
                             <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource StatusBannerTextStyle}" />
                         </Border>
 
                         <!-- Resultado de verificación -->
-                        <Border CornerRadius="14"
+                        <Border x:Name="ScanResultCard"
+                                CornerRadius="14"
                                 BorderThickness="1.5"
                                 Padding="16,14"
                                 Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibility}}">

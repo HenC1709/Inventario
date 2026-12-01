@@ -64,6 +64,12 @@ public partial class QrScannerViewModel : ObservableObject
     /// <summary>Raised when the input text box should regain keyboard focus for the next scan.</summary>
     public event Action? RequestInputFocus;
 
+    /// <summary>
+    /// Raised whenever a QR code is resolved (typed, scanned, or decoded from an image).
+    /// The boolean argument is <c>true</c> when the result is an alert (tampered or not found).
+    /// </summary>
+    public event Action<bool>? ScanResultRevealed;
+
     /// <summary>Gets the key-value detail rows extracted from the last verified QR code.</summary>
     public ObservableCollection<QrScanDetailItem> DetailItems { get; } = new();
 
@@ -197,6 +203,8 @@ public partial class QrScannerViewModel : ObservableObject
             SetErrorStatus(resolution.Title);
         else
             SetSuccessStatus($"Lectura completada: {resolution.StatusBadge}.");
+
+        ScanResultRevealed?.Invoke(resolution.IsAlertResult);
     }
 
     /// <summary>
