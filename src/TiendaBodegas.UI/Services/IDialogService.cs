@@ -56,4 +56,9 @@ public interface IDialogService
     /// Copies text (such as an employee GUID) to the system clipboard.
     /// </summary>
     void CopyTextToClipboard(string text) { }
+
+    /// <summary>
+    /// Opens the QR code preview and custom-generator modal dialog.
+    /// </summary>
+    void ShowQrCodePreview(QrCodePreviewViewModel viewModel) { }
 }

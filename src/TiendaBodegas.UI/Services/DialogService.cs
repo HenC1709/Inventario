@@ -146,4 +146,17 @@ public class DialogService : IDialogService
         if (!string.IsNullOrEmpty(text))
             System.Windows.Clipboard.SetText(text);
     }
+
+    /// <summary>
+    /// Opens <see cref="QrCodePreviewWindow"/> modally over the main window.
+    /// </summary>
+    public void ShowQrCodePreview(QrCodePreviewViewModel viewModel)
+    {
+        var window = new QrCodePreviewWindow(viewModel)
+        {
+            Owner = System.Windows.Application.Current?.MainWindow
+        };
+
+        window.ShowDialog();
+    }
 }

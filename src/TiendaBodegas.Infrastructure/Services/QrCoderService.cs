@@ -1,0 +1,147 @@
+using QRCoder;
+using TiendaBodegas.Application.DTOs;
+using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Application.Services;
+using TiendaBodegas.Domain.Enums;
+
+namespace TiendaBodegas.Infrastructure.Services;
+
+/// <summary>
+/// Managed <see cref="IQrCodeService"/> implementation powered by <c>QRCoder</c> (<see cref="PngByteQRCode"/>),
+/// requiring no native GDI+ libraries and safe for single-file Windows releases.
+/// </summary>
+public sealed class QrCoderService : IQrCodeService
+{
+    private const int DefaultPreviewPixelsPerModule = 12;
+
+    /// <inheritdoc />
+    public byte[] GeneratePng(string payload, int pixelsPerModule = 10, bool thermalOptimized = true)
+    {
+        if (string.IsNullOrWhiteSpace(payload))
+            throw new ArgumentException("El contenido del código QR no puede estar vacío.", nameof(payload));
+
+        var moduleSize = Math.Clamp(pixelsPerModule, 4, 24);
+        var eccLevel = thermalOptimized
+            ? QRCodeGenerator.ECCLevel.Q
+            : QRCodeGenerator.ECCLevel.M;
+
+        using var generator = new QRCodeGenerator();
+        using var data = generator.CreateQrCode(payload.Trim(), eccLevel);
+        using var pngCode = new PngByteQRCode(data);
+        return pngCode.GetGraphic(moduleSize, drawQuietZones: true);
+    }
+
+    /// <inheritdoc />
+    public QrCodeArtifactDto CreateProductQr(ProductStockSummaryDto product, string? currencyCode = null)
+    {
+        ArgumentNullException.ThrowIfNull(product);
+
+        var payload = QrPayloadBuilder.BuildProductPayload(product.ProductId, product.ProductSku);
+        var formattedPrice = CurrencyFormatter.Format(product.SalePrice, CurrencyFormatter.NormalizeCurrencyCode(currencyCode));
+        var subtitle = $"{product.ProductSku} · {formattedPrice} · Stock: {product.TotalStock} u.";
+        var png = GeneratePng(payload, DefaultPreviewPixelsPerModule, thermalOptimized: true);
+        var safeFile = SanitizeFileName($"qr_producto_{product.ProductSku}");
+
+        return new QrCodeArtifactDto(
+            Title: product.ProductName,
+            Subtitle: subtitle,
+            Payload: payload,
+            VerificationCode: string.Empty,
+            PngBytes: png,
+            SuggestedFileName: $"{safeFile}.png");
+    }
+
+    /// <inheritdoc />
+    public QrCodeArtifactDto CreateDispatchConfirmationQr(DispatchTicketDto ticket)
+    {
+        ArgumentNullException.ThrowIfNull(ticket);
+
+        var (payload, code) = QrPayloadBuilder.BuildDispatchPayload(
+            ticket.MovementId,
+            ticket.ProductSku,
+            ticket.Quantity,
+            ticket.RecipientName,
+            ticket.Date);
+        var png = GeneratePng(payload, DefaultPreviewPixelsPerModule, thermalOptimized: true);
+        var folio = $"ENV-{ticket.MovementId:0000}";
+
+        return new QrCodeArtifactDto(
+            Title: $"Confirmación de envío #{folio}",
+            Subtitle: $"{ticket.RecipientName} · {ticket.Quantity} u. {ticket.ProductName}",
+            Payload: payload,
+            VerificationCode: code,
+            PngBytes: png,
+            SuggestedFileName: $"qr_confirmacion_{folio}.png");
+    }
+
+    /// <inheritdoc />
+    public QrCodeArtifactDto CreateDispatchConfirmationQr(DispatchOrderDto order)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+
+        var (payload, code) = QrPayloadBuilder.BuildDispatchPayload(
+            order.Id,
+            order.ProductSku,
+            order.Quantity,
+            order.RecipientName,
+            order.UpdatedAt);
+        var png = GeneratePng(payload, DefaultPreviewPixelsPerModule, thermalOptimized: true);
+        var folio = $"ENV-{order.Id:0000}";
+
+        return new QrCodeArtifactDto(
+            Title: $"Confirmación de envío {order.FolioCode}",
+            Subtitle: $"{order.RecipientName} · {order.Quantity} u. {order.ProductName} · {order.StatusLabel}",
+            Payload: payload,
+            VerificationCode: code,
+            PngBytes: png,
+            SuggestedFileName: $"qr_confirmacion_{folio}.png");
+    }
+
+    /// <inheritdoc />
+    public QrCodeArtifactDto CreateMovementTicketQr(StockMovementDisplayDto movement)
+    {
+        ArgumentNullException.ThrowIfNull(movement);
+
+        var (payload, code) = QrPayloadBuilder.BuildMovementPayload(movement);
+        var png = GeneratePng(payload, DefaultPreviewPixelsPerModule, thermalOptimized: true);
+        var folio = movement.MovementType == MovementType.Exit
+            ? $"V-{movement.Id:0000}"
+            : $"C-{movement.Id:0000}";
+
+        return new QrCodeArtifactDto(
+            Title: $"Comprobante #{folio}",
+            Subtitle: $"{movement.Quantity} u. {movement.ProductName}",
+            Payload: payload,
+            VerificationCode: code,
+            PngBytes: png,
+            SuggestedFileName: $"qr_ticket_{folio}.png");
+    }
+
+    /// <inheritdoc />
+    public QrCodeArtifactDto CreateCustomQr(string title, string content, string? subtitle = null)
+    {
+        var cleanContent = (content ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(cleanContent))
+            throw new ArgumentException("Ingrese el texto o enlace para generar el código QR.", nameof(content));
+
+        var cleanTitle = string.IsNullOrWhiteSpace(title) ? "Código QR personalizado" : title.Trim();
+        var cleanSubtitle = string.IsNullOrWhiteSpace(subtitle) ? "QR normal generado desde StockFlow" : subtitle.Trim();
+        var png = GeneratePng(cleanContent, DefaultPreviewPixelsPerModule, thermalOptimized: false);
+        var safeFile = SanitizeFileName($"qr_{cleanTitle}");
+
+        return new QrCodeArtifactDto(
+            Title: cleanTitle,
+            Subtitle: cleanSubtitle,
+            Payload: cleanContent,
+            VerificationCode: string.Empty,
+            PngBytes: png,
+            SuggestedFileName: $"{safeFile}.png");
+    }
+
+    private static string SanitizeFileName(string raw)
+    {
+        var invalid = Path.GetInvalidFileNameChars().ToHashSet();
+        var cleaned = new string(raw.Select(c => invalid.Contains(c) || char.IsWhiteSpace(c) ? '_' : c).ToArray());
+        return string.IsNullOrWhiteSpace(cleaned) ? "codigo_qr" : cleaned.ToLowerInvariant();
+    }
+}

@@ -174,16 +174,28 @@
                                                 </Style>
                                             </TextBlock.Style>
                                         </TextBlock>
-                                        <Button Grid.Column="2"
-                                                Content="Imprimir"
-                                                ToolTip="Imprimir ticket térmico 80 mm"
-                                                Command="{Binding DataContext.PrintMovementTicketCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}"
-                                                Style="{StaticResource SecondaryCoolButtonStyle}"
-                                                Padding="10,5"
-                                                FontSize="12"
-                                                VerticalAlignment="Center"
-                                                Margin="14,0,0,0" />
+                                        <StackPanel Grid.Column="2"
+                                                    Orientation="Horizontal"
+                                                    VerticalAlignment="Center"
+                                                    Margin="14,0,0,0">
+                                            <Button Content="QR"
+                                                    ToolTip="Ver o guardar código QR de comprobante"
+                                                    AutomationProperties.Name="Ver código QR del comprobante"
+                                                    Command="{Binding DataContext.ShowMovementQrCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    Visibility="{Binding DataContext.HasQrService, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}"
+                                                    Style="{StaticResource NeutralButtonStyle}"
+                                                    Padding="10,5"
+                                                    FontSize="12"
+                                                    Margin="0,0,6,0" />
+                                            <Button Content="Imprimir"
+                                                    ToolTip="Imprimir ticket térmico 80 mm con QR"
+                                                    Command="{Binding DataContext.PrintMovementTicketCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    Style="{StaticResource SecondaryCoolButtonStyle}"
+                                                    Padding="10,5"
+                                                    FontSize="12" />
+                                        </StackPanel>
                                     </Grid>
                                 </Border>
                             </DataTemplate>

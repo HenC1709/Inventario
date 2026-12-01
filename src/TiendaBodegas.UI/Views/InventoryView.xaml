@@ -305,6 +305,22 @@
                           Stretch="Uniform" />
                 </Button>
 
+                <Button ToolTip="Código QR del producto"
+                        AutomationProperties.Name="Generar código QR del producto"
+                        Style="{StaticResource CompactTableIconButtonStyle}"
+                        Command="{Binding DataContext.OpenProductQrCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}"
+                        Visibility="{Binding DataContext.HasQrService, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}"
+                        Margin="0,0,4,0">
+                    <Path Data="M 1.5,1.5 H 6 V 6 H 1.5 Z M 10,1.5 H 14.5 V 6 H 10 Z M 1.5,10 H 6 V 14.5 H 1.5 Z M 10,10 H 12 V 12 H 10 Z M 13,12.5 H 14.5 V 14.5 H 13 Z M 10,13 H 11.5 V 14.5 H 10 Z"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.35"
+                          StrokeLineJoin="Round"
+                          Width="13"
+                          Height="13"
+                          Stretch="Uniform" />
+                </Button>
+
                 <Button ToolTip="Editar producto"
                         AutomationProperties.Name="Editar producto"
                         Style="{StaticResource CompactTableIconButtonStyle}"
@@ -545,19 +561,21 @@
                           DisplayMemberPath="Label" />
             </WrapPanel>
 
-            <StackPanel Grid.Column="1"
-                        Orientation="Horizontal"
-                        VerticalAlignment="Top"
-                        Margin="8,0,0,0">
+            <WrapPanel Grid.Column="1"
+                       Orientation="Horizontal"
+                       HorizontalAlignment="Right"
+                       VerticalAlignment="Top"
+                       Margin="8,0,0,0">
                 <Button Content="+ Agregar Producto"
                         Command="{Binding CreateProductCommand}"
                         Visibility="{Binding CanManageCatalog, Converter={StaticResource BoolToVisibility}}"
                         Style="{StaticResource PrimaryButtonStyle}"
-                        Margin="0,0,10,0" />
+                        Margin="0,0,8,6" />
 
                 <Button Command="{Binding ExportCsvCommand}"
+                        ToolTip="Exportar inventario visible a archivo CSV"
                         Style="{StaticResource SecondaryCoolButtonStyle}"
-                        Margin="0,0,8,0">
+                        Margin="0,0,6,6">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Path Data="M 2,11 L 2,13.5 L 14,13.5 L 14,11 M 8,2 L 8,10.5 M 4.8,7.3 L 8,10.5 L 11.2,7.3"
                               Stroke="{DynamicResource Cool700Brush}"
@@ -568,16 +586,25 @@
                               Width="13"
                               Height="13"
                               Stretch="Uniform"
-                              Margin="0,0,7,0"
+                              Margin="0,0,6,0"
                               VerticalAlignment="Center" />
-                        <TextBlock Text="Exportar CSV" VerticalAlignment="Center" />
+                        <TextBlock Text="CSV" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
 
-                <Button Content="Exportar Excel"
+                <Button Content="Excel"
+                        ToolTip="Exportar inventario visible a libro de Excel (.xlsx)"
                         Command="{Binding ExportExcelCommand}"
-                        Style="{StaticResource SecondaryCoolButtonStyle}" />
-            </StackPanel>
+                        Style="{StaticResource SecondaryCoolButtonStyle}"
+                        Margin="0,0,6,6" />
+
+                <Button Content="Generar QR"
+                        ToolTip="Abrir generador de código QR con guía paso a paso"
+                        Command="{Binding OpenCustomQrGeneratorCommand}"
+                        Visibility="{Binding HasQrService, Converter={StaticResource BoolToVisibility}}"
+                        Style="{StaticResource SecondaryCoolButtonStyle}"
+                        Margin="0,0,0,6" />
+            </WrapPanel>
         </Grid>
 
         <!-- Banner de Estado -->
@@ -614,6 +641,7 @@
                           HorizontalGridLinesBrush="{DynamicResource Pearl200Brush}"
                           HeadersVisibility="Column"
                           RowHeight="48"
+                          HorizontalScrollBarVisibility="Auto"
                           SelectionMode="Single"
                           CanUserAddRows="False"
                           CanUserDeleteRows="False"
@@ -623,7 +651,7 @@
                           CellStyle="{StaticResource ModernDataGridCellStyle}">
                     <DataGrid.Columns>
                         <!-- SKU -->
-                        <DataGridTextColumn Binding="{Binding ProductSku}" Width="104">
+                        <DataGridTextColumn Binding="{Binding ProductSku}" Width="96" MinWidth="90">
                             <DataGridTextColumn.Header>
                                 <Button Style="{StaticResource HeaderSortButtonStyle}"
                                         Command="{Binding DataContext.SortByCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -647,7 +675,7 @@
                         </DataGridTextColumn>
 
                         <!-- PRODUCTO -->
-                        <DataGridTextColumn Binding="{Binding ProductName}" Width="*">
+                        <DataGridTextColumn Binding="{Binding ProductName}" Width="*" MinWidth="145">
                             <DataGridTextColumn.Header>
                                 <Button Style="{StaticResource HeaderSortButtonStyle}"
                                         Command="{Binding DataContext.SortByCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -671,7 +699,7 @@
                         </DataGridTextColumn>
 
                         <!-- CATEGORÍA -->
-                        <DataGridTextColumn Binding="{Binding Category}" Width="108">
+                        <DataGridTextColumn Binding="{Binding Category}" Width="98" MinWidth="88">
                             <DataGridTextColumn.Header>
                                 <Button Style="{StaticResource HeaderSortButtonStyle}"
                                         Command="{Binding DataContext.SortByCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -693,7 +721,7 @@
                         </DataGridTextColumn>
 
                         <!-- PRECIO COMPRA -->
-                        <DataGridTemplateColumn Width="140">
+                        <DataGridTemplateColumn Width="124" MinWidth="112">
                             <DataGridTemplateColumn.Header>
                                 <Button Style="{StaticResource HeaderSortButtonStyle}"
                                         HorizontalContentAlignment="Right"
@@ -725,7 +753,7 @@
                         </DataGridTemplateColumn>
 
                         <!-- PRECIO VENTA -->
-                        <DataGridTemplateColumn Width="136">
+                        <DataGridTemplateColumn Width="124" MinWidth="112">
                             <DataGridTemplateColumn.Header>
                                 <Button Style="{StaticResource HeaderSortButtonStyle}"
                                         HorizontalContentAlignment="Right"
@@ -757,7 +785,7 @@
                         </DataGridTemplateColumn>
 
                         <!-- STOCK CON AJUSTE RÁPIDO EN FILA -->
-                        <DataGridTemplateColumn CellTemplate="{StaticResource StockStepperCellTemplate}" Width="116">
+                        <DataGridTemplateColumn CellTemplate="{StaticResource StockStepperCellTemplate}" Width="110" MinWidth="104">
                             <DataGridTemplateColumn.Header>
                                 <Button Style="{StaticResource HeaderSortButtonStyle}"
                                         HorizontalContentAlignment="Center"
@@ -774,14 +802,14 @@
                         </DataGridTemplateColumn>
 
                         <!-- ESTADO -->
-                        <DataGridTemplateColumn CellTemplate="{StaticResource StockStatusPillTemplate}" Width="98">
+                        <DataGridTemplateColumn CellTemplate="{StaticResource StockStatusPillTemplate}" Width="92" MinWidth="88">
                             <DataGridTemplateColumn.Header>
                                 <TextBlock Text="ESTADO" HorizontalAlignment="Center" />
                             </DataGridTemplateColumn.Header>
                         </DataGridTemplateColumn>
 
                         <!-- ACCIONES -->
-                        <DataGridTemplateColumn CellTemplate="{StaticResource RowActionsTemplate}" Width="148">
+                        <DataGridTemplateColumn CellTemplate="{StaticResource RowActionsTemplate}" Width="188" MinWidth="188">
                             <DataGridTemplateColumn.Header>
                                 <TextBlock Text="ACCIONES" HorizontalAlignment="Center" />
                             </DataGridTemplateColumn.Header>

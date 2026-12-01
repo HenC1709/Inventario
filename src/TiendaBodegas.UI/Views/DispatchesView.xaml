@@ -1107,10 +1107,17 @@
                                     </Grid>
                                     <TextBlock FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,6,0,0">
                                         <Run Text="Registró: " />
-                                        <Run Text="{Binding SelectedDispatch.CreatedBy, Mode=OneWay}" FontWeight="SemiBold" />
+                                        <Run Text="{Binding SelectedDispatch.CreatedByDisplay, Mode=OneWay}" FontWeight="SemiBold" />
                                     </TextBlock>
                                 </StackPanel>
                             </Border>
+
+                            <Button Content="Ver QR de confirmación"
+                                    Command="{Binding ShowSelectedQrCommand}"
+                                    Visibility="{Binding CanShowSelectedQr, Converter={StaticResource BoolToVisibility}}"
+                                    Style="{StaticResource SecondaryCoolButtonStyle}"
+                                    AutomationProperties.Name="Ver código QR de confirmación del envío"
+                                    Margin="0,0,0,10" />
 
                             <Border Background="{DynamicResource FeedBlueBgBrush}"
                                     BorderBrush="{DynamicResource FeedBlueBorderBrush}"

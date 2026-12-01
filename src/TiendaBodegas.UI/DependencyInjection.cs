@@ -58,6 +58,7 @@ public static class DependencyInjection
         services.AddSingleton<IInventoryExportService, InventoryCsvExporter>();
         services.AddSingleton<IExcelExportService, ClosedXmlExcelExportService>();
         services.AddSingleton<IPdfExportService, QuestPdfExportService>();
+        services.AddSingleton<IQrCodeService, QrCoderService>();
         services.AddSingleton<IPrinterService, WpfPrinterService>();
         services.AddSingleton<IDialogService, DialogService>();
 

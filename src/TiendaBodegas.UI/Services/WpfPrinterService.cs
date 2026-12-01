@@ -1,8 +1,10 @@
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Microsoft.Extensions.DependencyInjection;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
@@ -23,6 +25,11 @@ public class WpfPrinterService : IPrinterService
     public const double ThermalPrintableWidthDips = 278.0;
 
     /// <summary>
+    /// Thermal QR square dimension in WPF DIPs (~30.2 mm at 96 DIP/inch, matching 80 mm 203 DPI scan guidance).
+    /// </summary>
+    public const double ThermalQrSizeDips = 114.0;
+
+    /// <summary>
     /// Minimal page padding in DIPs to maximize usable thermal print head width without clipping.
     /// </summary>
     public static readonly Thickness ThermalPagePadding = new(8, 10, 8, 12);
@@ -31,14 +38,15 @@ public class WpfPrinterService : IPrinterService
     private const string DividerLine = "----------------------------------------";
 
     private readonly ISettingsService? _settingsService;
+    private readonly IQrCodeService? _qrCodeService;
     private readonly Func<FlowDocument, string, bool> _printExecutor;
 
     /// <summary>
     /// Initializes a new instance of <see cref="WpfPrinterService"/> using the Windows <see cref="PrintDialog"/>.
     /// </summary>
     [ActivatorUtilitiesConstructor]
-    public WpfPrinterService(ISettingsService? settingsService = null)
-        : this(settingsService, DefaultPrintWithDialog)
+    public WpfPrinterService(ISettingsService? settingsService = null, IQrCodeService? qrCodeService = null)
+        : this(settingsService, DefaultPrintWithDialog, qrCodeService)
     {
     }
 
@@ -47,10 +55,12 @@ public class WpfPrinterService : IPrinterService
     /// </summary>
     public WpfPrinterService(
         ISettingsService? settingsService,
-        Func<FlowDocument, string, bool> printExecutor)
+        Func<FlowDocument, string, bool> printExecutor,
+        IQrCodeService? qrCodeService = null)
     {
         ArgumentNullException.ThrowIfNull(printExecutor);
         _settingsService = settingsService;
+        _qrCodeService = qrCodeService;
         _printExecutor = printExecutor;
     }
 
@@ -181,6 +191,18 @@ public class WpfPrinterService : IPrinterService
             FontWeight = FontWeights.Bold,
             Margin = new Thickness(0, 2, 0, 6)
         });
+
+        if (_qrCodeService != null)
+        {
+            var movementQr = _qrCodeService.CreateMovementTicketQr(movement);
+            AppendThermalQrBlock(
+                document,
+                movementQr.PngBytes,
+                qrSizeDips: 102.0,
+                callToAction: "COMPROBANTE VERIFICABLE",
+                instructionLine: "Apunte la cámara de su celular a este cuadro o muestre el código de abajo:",
+                fallbackLine: $"Folio {folioCode} · Código: {movementQr.VerificationCode}");
+        }
 
         document.Blocks.Add(new Paragraph(new Run("Documento generado localmente"))
         {
@@ -409,8 +431,20 @@ public class WpfPrinterService : IPrinterService
             TextAlignment = TextAlignment.Right,
             FontSize = 11,
             FontWeight = FontWeights.Bold,
-            Margin = new Thickness(0, 2, 0, 10)
+            Margin = new Thickness(0, 2, 0, 8)
         });
+
+        if (_qrCodeService != null)
+        {
+            var dispatchQr = _qrCodeService.CreateDispatchConfirmationQr(ticket);
+            AppendThermalQrBlock(
+                document,
+                dispatchQr.PngBytes,
+                qrSizeDips: ThermalQrSizeDips,
+                callToAction: "CONFIRMACIÓN DE ENTREGA",
+                instructionLine: "Apunte la cámara del celular a este cuadro o dicte el código al recibir:",
+                fallbackLine: $"Folio {folioCode} · Código: {dispatchQr.VerificationCode}");
+        }
 
         document.Blocks.Add(new Paragraph(new Run("Recibido conforme: ________________"))
         {
@@ -437,6 +471,139 @@ public class WpfPrinterService : IPrinterService
     {
         var document = BuildDispatchTicketDocument(ticket, businessName, currencyCode);
         return _printExecutor(document, $"Ticket Envío ENV-{ticket.MovementId:0000}");
+    }
+
+    /// <summary>
+    /// Builds a standalone 80 mm thermal QR label <see cref="FlowDocument"/> for a product, dispatch, or custom code.
+    /// </summary>
+    public FlowDocument BuildQrLabelDocument(QrCodeArtifactDto artifact, string? businessName = null)
+    {
+        ArgumentNullException.ThrowIfNull(artifact);
+
+        var settings = _settingsService?.GetSettings();
+        var resolvedBusinessName = string.IsNullOrWhiteSpace(businessName)
+            ? (string.IsNullOrWhiteSpace(settings?.BusinessName) ? DefaultBusinessName : settings.BusinessName.Trim())
+            : businessName.Trim();
+
+        var document = new FlowDocument
+        {
+            PageWidth = ThermalPrintableWidthDips,
+            PagePadding = ThermalPagePadding,
+            ColumnWidth = ThermalPrintableWidthDips,
+            ColumnGap = 0,
+            FontFamily = new FontFamily("Consolas, Segoe UI"),
+            FontSize = 10,
+            Foreground = Brushes.Black,
+            Background = Brushes.White
+        };
+
+        document.Blocks.Add(new Paragraph(new Run(resolvedBusinessName))
+        {
+            TextAlignment = TextAlignment.Center,
+            FontSize = 11,
+            FontWeight = FontWeights.Bold,
+            Margin = new Thickness(0, 0, 0, 2)
+        });
+
+        document.Blocks.Add(new Paragraph(new Run(artifact.Title))
+        {
+            TextAlignment = TextAlignment.Center,
+            FontSize = 11.5,
+            FontWeight = FontWeights.Bold,
+            Margin = new Thickness(0, 2, 0, 2)
+        });
+
+        if (!string.IsNullOrWhiteSpace(artifact.Subtitle))
+        {
+            document.Blocks.Add(new Paragraph(new Run(artifact.Subtitle))
+            {
+                TextAlignment = TextAlignment.Center,
+                FontSize = 9,
+                Margin = new Thickness(0, 0, 0, 4)
+            });
+        }
+
+        var fallback = artifact.HasVerificationCode
+            ? $"Cód. verificación: {artifact.VerificationCode}"
+            : artifact.Payload;
+
+        AppendThermalQrBlock(
+            document,
+            artifact.PngBytes,
+            qrSizeDips: 124.0,
+            callToAction: artifact.HasVerificationCode ? "CONFIRMACIÓN DE PEDIDO" : "ETIQUETA QR",
+            instructionLine: "Apunte la cámara del celular o el lector hacia este cuadro:",
+            fallbackLine: fallback);
+
+        return document;
+    }
+
+    /// <inheritdoc />
+    public bool PrintQrLabel(QrCodeArtifactDto artifact, string? businessName = null)
+    {
+        var document = BuildQrLabelDocument(artifact, businessName);
+        return _printExecutor(document, $"Etiqueta QR {artifact.Title}");
+    }
+
+    private static void AppendThermalQrBlock(
+        FlowDocument document,
+        byte[] pngBytes,
+        double qrSizeDips,
+        string callToAction,
+        string instructionLine,
+        string fallbackLine)
+    {
+        var bitmap = DecodePngToBitmap(pngBytes);
+        var image = new Image
+        {
+            Source = bitmap,
+            Width = qrSizeDips,
+            Height = qrSizeDips,
+            Stretch = Stretch.Uniform,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            SnapsToDevicePixels = true
+        };
+        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.NearestNeighbor);
+
+        var container = new Border
+        {
+            Background = Brushes.White,
+            Padding = new Thickness(4),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Child = image
+        };
+
+        document.Blocks.Add(new BlockUIContainer(container)
+        {
+            Margin = new Thickness(0, 4, 0, 4)
+        });
+
+        document.Blocks.Add(new Paragraph
+        {
+            TextAlignment = TextAlignment.Center,
+            FontSize = 8.5,
+            Margin = new Thickness(0, 0, 0, 6),
+            Inlines =
+            {
+                new Run(callToAction) { FontWeight = FontWeights.Bold },
+                new LineBreak(),
+                new Run(instructionLine),
+                new LineBreak(),
+                new Run(fallbackLine) { FontWeight = FontWeights.SemiBold }
+            }
+        });
+    }
+
+    private static BitmapImage DecodePngToBitmap(byte[] pngBytes)
+    {
+        using var stream = new MemoryStream(pngBytes);
+        var bitmap = new BitmapImage();
+        bitmap.BeginInit();
+        bitmap.CacheOption = BitmapCacheOption.OnLoad;
+        bitmap.StreamSource = stream;
+        bitmap.EndInit();
+        bitmap.Freeze();
+        return bitmap;
     }
 
     private static Paragraph CreateDividerParagraph()

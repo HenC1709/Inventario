@@ -27,4 +27,12 @@ public interface IPrinterService
         DispatchTicketDto ticket,
         string? businessName = null,
         string? currencyCode = null) => false;
+
+    /// <summary>
+    /// Opens the system print dialog and dispatches a standalone 80 mm thermal QR label for a product, dispatch, or custom code.
+    /// Returns <c>true</c> if the user confirmed printing; <c>false</c> if cancelled.
+    /// </summary>
+    bool PrintQrLabel(
+        QrCodeArtifactDto artifact,
+        string? businessName = null) => false;
 }

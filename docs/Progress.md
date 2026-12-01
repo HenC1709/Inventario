@@ -107,7 +107,8 @@ Paquetes NuGet principales: `CommunityToolkit.Mvvm 8.4.0`, `Microsoft.Extensions
 - [x] **E2–E2.5:** Modo oscuro, ajustes rápidos `+/-` de inventario, tickets de envío 80 mm, reporte de modificaciones (`ProductModifications` v4) y módulo `ENVÍOS` con rectificación, tarifas por distancia/tiempo y devoluciones (`Dispatches` v5–v6).
 - [x] **E4:** Autenticación local PBKDF2-SHA256 (`Users` v3), ventana Split-Screen, recuperación local por código de 5 minutos, roles `Administrador`/`Empleado` y licencia MIT.
 - [x] **E5:** Funciones diferenciadas empleado/empleador con `UserGuid` inmutable (SQLite v7), inventario compartido con auditoría separada por empleado (`IEmployeeAuditService` / `EmployeeAuditManager`), filtro por empleado en `Ventas` y `Reportes`, y exportación CSV/Excel/PDF + paquete JSON portable (`StockFlow 1.1.0`).
-- [ ] **E3, E6–E9 — Backlog activo:** multi-bodega diferido (**E3**), códigos de barras/QR (**E6**), gráficos avanzados en Dashboard (**E7**), configuración inicial guiada (**E8**) y cierre de caja por empleado + consolidación de auditoría LAN (**E9**, reemplaza .NET MAUI).
+- [x] **E6.1:** Generación de códigos QR (normal de producto/personalizado y QR de confirmación con código SHA-256 de 6 caracteres en tickets térmicos 80 mm de envío y venta) mediante `IQrCodeService` / `QrCoderService` (`QRCoder 1.9.0`) y `QrCodePreviewWindow`.
+- [ ] **E3, E6.2–E9 — Backlog activo:** multi-bodega diferido (**E3**), lectura de QR (**E6.2**), generación de códigos de barras (**E6.3**), lectura de códigos de barras (**E6.4**), gráficos avanzados en Dashboard (**E7**), configuración inicial guiada (**E8**) y cierre de caja por empleado + consolidación de auditoría LAN (**E9**, reemplaza .NET MAUI).
 
 ---
 

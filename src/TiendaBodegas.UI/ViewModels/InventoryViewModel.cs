@@ -43,6 +43,7 @@ public partial class InventoryViewModel : ObservableObject
     private readonly IPrinterService? _printerService;
     private readonly IDispatchService? _dispatchService;
     private readonly IAuthService? _authService;
+    private readonly IQrCodeService? _qrCodeService;
 
     private List<ProductStockSummaryDto> _allItems = new();
     private List<ProductStockSummaryDto> _filteredItems = new();
@@ -249,7 +250,8 @@ public partial class InventoryViewModel : ObservableObject
         IExcelExportService? excelExportService = null,
         IPrinterService? printerService = null,
         IDispatchService? dispatchService = null,
-        IAuthService? authService = null)
+        IAuthService? authService = null,
+        IQrCodeService? qrCodeService = null)
     {
         _catalogService = catalogService;
         _inventoryService = inventoryService;
@@ -260,6 +262,7 @@ public partial class InventoryViewModel : ObservableObject
         _printerService = printerService;
         _dispatchService = dispatchService;
         _authService = authService;
+        _qrCodeService = qrCodeService;
         _selectedStatusFilter = StatusFilters[0];
 
         if (_settingsService != null)
@@ -621,6 +624,59 @@ public partial class InventoryViewModel : ObservableObject
                     : $"Envío #{ticket.MovementId:0000} registrado para {ticket.RecipientName}.");
             }
         }
+    }
+
+    /// <summary>Gets whether QR code generation is configured.</summary>
+    public bool HasQrService => _qrCodeService != null;
+
+    /// <summary>
+    /// Opens the QR preview modal displaying a product QR code encoding SKU and product ID.
+    /// </summary>
+    [RelayCommand]
+    public void OpenProductQr(ProductStockSummaryDto? item)
+    {
+        if (item == null)
+            return;
+
+        ClearStatus();
+        if (_qrCodeService == null)
+        {
+            SetErrorStatus("El servicio de generación de QR no está disponible.");
+            return;
+        }
+
+        var artifact = _qrCodeService.CreateProductQr(item, CurrencyCode);
+        var vm = new QrCodePreviewViewModel(
+            _qrCodeService,
+            _dialogService,
+            artifact,
+            _printerService,
+            _settingsService,
+            "Código QR de Producto");
+        _dialogService.ShowQrCodePreview(vm);
+    }
+
+    /// <summary>
+    /// Opens the custom/normal QR generator modal for creating arbitrary store, WhatsApp, or catalog QR codes.
+    /// </summary>
+    [RelayCommand]
+    public void OpenCustomQrGenerator()
+    {
+        ClearStatus();
+        if (_qrCodeService == null)
+        {
+            SetErrorStatus("El servicio de generación de QR no está disponible.");
+            return;
+        }
+
+        var vm = new QrCodePreviewViewModel(
+            _qrCodeService,
+            _dialogService,
+            initialArtifact: null,
+            _printerService,
+            _settingsService,
+            "Generar código QR");
+        _dialogService.ShowQrCodePreview(vm);
     }
 
     /// <summary>

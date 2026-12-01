@@ -36,6 +36,7 @@ public partial class DispatchesViewModel : ObservableObject
     private readonly IPrinterService? _printerService;
     private readonly ISettingsService? _settingsService;
     private readonly IAuthService? _authService;
+    private readonly IQrCodeService? _qrCodeService;
     private bool _isUpdatingFilters;
 
     [ObservableProperty]
@@ -64,6 +65,7 @@ public partial class DispatchesViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowPrepaidVerificationNotes))]
     [NotifyPropertyChangedFor(nameof(ShowCodIncidentReasonBox))]
     [NotifyPropertyChangedFor(nameof(CanOpenSelectedProof))]
+    [NotifyPropertyChangedFor(nameof(CanShowSelectedQr))]
     [NotifyPropertyChangedFor(nameof(SelectedSubtotalFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedShippingFeeFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedTotalFormatted))]
@@ -199,6 +201,9 @@ public partial class DispatchesViewModel : ObservableObject
     /// <summary>Gets whether the selected dispatch includes an attached payment proof file.</summary>
     public bool CanOpenSelectedProof => SelectedDispatch is { HasProofFile: true };
 
+    /// <summary>Gets whether the confirmation QR modal can be opened for the selected dispatch.</summary>
+    public bool CanShowSelectedQr => _qrCodeService != null && SelectedDispatch != null;
+
     /// <summary>Gets the formatted product subtotal of the selected dispatch.</summary>
     public string SelectedSubtotalFormatted => SelectedDispatch == null
         ? "-"
@@ -228,7 +233,8 @@ public partial class DispatchesViewModel : ObservableObject
         IDialogService dialogService,
         IPrinterService? printerService = null,
         ISettingsService? settingsService = null,
-        IAuthService? authService = null)
+        IAuthService? authService = null,
+        IQrCodeService? qrCodeService = null)
     {
         _dispatchService = dispatchService;
         _inventoryService = inventoryService;
@@ -236,6 +242,7 @@ public partial class DispatchesViewModel : ObservableObject
         _printerService = printerService;
         _settingsService = settingsService;
         _authService = authService;
+        _qrCodeService = qrCodeService;
         _selectedStatusFilter = StatusFilters[0];
         _selectedPaymentFilter = PaymentFilters[0];
 
@@ -379,6 +386,25 @@ public partial class DispatchesViewModel : ObservableObject
         }
 
         _dialogService.OpenLocalFile(SelectedDispatch.ProofFilePath);
+    }
+
+    /// <summary>Opens the confirmation QR modal for the selected dispatch with its 6-character verification code.</summary>
+    [RelayCommand]
+    public void ShowSelectedQr()
+    {
+        if (SelectedDispatch == null || _qrCodeService == null)
+            return;
+
+        ClearStatus();
+        var artifact = _qrCodeService.CreateDispatchConfirmationQr(SelectedDispatch);
+        var vm = new QrCodePreviewViewModel(
+            _qrCodeService,
+            _dialogService,
+            artifact,
+            _printerService,
+            _settingsService,
+            $"QR de confirmación {SelectedDispatch.FolioCode}");
+        _dialogService.ShowQrCodePreview(vm);
     }
 
     /// <summary>Approves the selected pending dispatch so its 80 mm shipping ticket can be printed.</summary>
@@ -607,6 +633,7 @@ public partial class DispatchesViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowPrepaidVerificationNotes));
         OnPropertyChanged(nameof(ShowCodIncidentReasonBox));
         OnPropertyChanged(nameof(CanOpenSelectedProof));
+        OnPropertyChanged(nameof(CanShowSelectedQr));
         OnPropertyChanged(nameof(SelectedSubtotalFormatted));
         OnPropertyChanged(nameof(SelectedShippingFeeFormatted));
         OnPropertyChanged(nameof(SelectedTotalFormatted));

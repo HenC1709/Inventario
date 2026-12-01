@@ -25,6 +25,7 @@ public partial class MovementsViewModel : ObservableObject
     private readonly IPrinterService? _printerService;
     private readonly IAuthService? _authService;
     private readonly IUserService? _userService;
+    private readonly IQrCodeService? _qrCodeService;
     private bool _isUpdatingFilters;
     private Guid? _activeEmployeeScopeGuid;
     private string _activeEmployeeShortGuid = string.Empty;
@@ -92,7 +93,8 @@ public partial class MovementsViewModel : ObservableObject
         ISettingsService? settingsService = null,
         IPrinterService? printerService = null,
         IAuthService? authService = null,
-        IUserService? userService = null)
+        IUserService? userService = null,
+        IQrCodeService? qrCodeService = null)
     {
         _inventoryService = inventoryService;
         _catalogService = catalogService;
@@ -101,6 +103,7 @@ public partial class MovementsViewModel : ObservableObject
         _printerService = printerService;
         _authService = authService;
         _userService = userService;
+        _qrCodeService = qrCodeService;
         _selectedMovementTypeFilter = MovementTypeFilters[0];
 
         if (_settingsService != null)
@@ -169,6 +172,30 @@ public partial class MovementsViewModel : ObservableObject
     public void RegisterExit()
     {
         OpenMovementForm(MovementType.Exit, "Salida de inventario registrada correctamente.");
+    }
+
+    /// <summary>Gets whether QR receipt generation is available.</summary>
+    public bool HasQrService => _qrCodeService != null;
+
+    /// <summary>
+    /// Opens the QR preview modal displaying the receipt-verification QR code for a stock movement.
+    /// </summary>
+    [RelayCommand]
+    public void ShowMovementQr(StockMovementDisplayDto? movement)
+    {
+        if (movement == null || _qrCodeService == null)
+            return;
+
+        ClearStatus();
+        var artifact = _qrCodeService.CreateMovementTicketQr(movement);
+        var vm = new QrCodePreviewViewModel(
+            _qrCodeService,
+            _dialogService,
+            artifact,
+            _printerService,
+            _settingsService,
+            "QR de Comprobante");
+        _dialogService.ShowQrCodePreview(vm);
     }
 
     /// <summary>
