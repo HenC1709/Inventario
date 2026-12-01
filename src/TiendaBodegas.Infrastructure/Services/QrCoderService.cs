@@ -13,6 +13,20 @@ namespace TiendaBodegas.Infrastructure.Services;
 public sealed class QrCoderService : IQrCodeService
 {
     private const int DefaultPreviewPixelsPerModule = 12;
+    private readonly IQrSigningKeyProvider? _signingKeyProvider;
+
+    /// <summary>
+    /// Initializes a new instance of <see cref="QrCoderService"/> using the store's HMAC-SHA256 signing key provider.
+    /// </summary>
+    public QrCoderService(IQrSigningKeyProvider? signingKeyProvider = null)
+    {
+        _signingKeyProvider = signingKeyProvider;
+    }
+
+    private ReadOnlySpan<byte> ResolveHmacKey() =>
+        _signingKeyProvider != null
+            ? _signingKeyProvider.GetQrHmacKey()
+            : QrPayloadBuilder.GetFallbackProcessKey();
 
     /// <inheritdoc />
     public byte[] GeneratePng(string payload, int pixelsPerModule = 10, bool thermalOptimized = true)
@@ -61,7 +75,8 @@ public sealed class QrCoderService : IQrCodeService
             ticket.ProductSku,
             ticket.Quantity,
             ticket.RecipientName,
-            ticket.Date);
+            ticket.Date,
+            ResolveHmacKey());
         var png = GeneratePng(payload, DefaultPreviewPixelsPerModule, thermalOptimized: true);
         var folio = $"ENV-{ticket.MovementId:0000}";
 
@@ -84,7 +99,8 @@ public sealed class QrCoderService : IQrCodeService
             order.ProductSku,
             order.Quantity,
             order.RecipientName,
-            order.CreatedAt);
+            order.CreatedAt,
+            ResolveHmacKey());
         var png = GeneratePng(payload, DefaultPreviewPixelsPerModule, thermalOptimized: true);
         var folio = $"ENV-{order.Id:0000}";
 
@@ -102,7 +118,7 @@ public sealed class QrCoderService : IQrCodeService
     {
         ArgumentNullException.ThrowIfNull(movement);
 
-        var (payload, code) = QrPayloadBuilder.BuildMovementPayload(movement);
+        var (payload, code) = QrPayloadBuilder.BuildMovementPayload(movement, ResolveHmacKey());
         var png = GeneratePng(payload, DefaultPreviewPixelsPerModule, thermalOptimized: true);
         var folio = movement.MovementType == MovementType.Exit
             ? $"V-{movement.Id:0000}"

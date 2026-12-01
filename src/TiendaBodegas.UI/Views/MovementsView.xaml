@@ -39,7 +39,7 @@
 
             <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Button Content="Leer QR"
-                        ToolTip="Verificar un comprobante de venta o ticket escaneando su QR o ingresando el código de 6 caracteres"
+                        ToolTip="Verificar un comprobante de venta o ticket escaneando su QR o ingresando el código de 8 caracteres"
                         AutomationProperties.Name="Abrir lector de código QR de comprobantes"
                         Command="{Binding OpenQrScannerCommand}"
                         Visibility="{Binding HasQrScannerService, Converter={StaticResource BoolToVisibility}}"

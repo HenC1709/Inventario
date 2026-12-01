@@ -58,7 +58,9 @@ public static class DependencyInjection
         services.AddSingleton<IInventoryExportService, InventoryCsvExporter>();
         services.AddSingleton<IExcelExportService, ClosedXmlExcelExportService>();
         services.AddSingleton<IPdfExportService, QuestPdfExportService>();
+        services.AddSingleton<IQrSigningKeyProvider, SqliteQrSigningKeyProvider>();
         services.AddSingleton<IQrCodeService, QrCoderService>();
+        services.AddSingleton<IBarcodeService, ZXingBarcodeService>();
         services.AddSingleton<IQrDecoder, ZXingQrDecoder>();
         services.AddSingleton<IQrScannerService, QrScannerManager>();
         services.AddSingleton<IQrImageReader, WpfQrImageReader>();

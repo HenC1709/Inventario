@@ -68,6 +68,11 @@ public interface IDialogService
     void ShowQrScanner(QrScannerViewModel viewModel) { }
 
     /// <summary>
+    /// Opens the Code 128 / EAN-13 barcode shelf-label preview and export modal dialog.
+    /// </summary>
+    void ShowBarcodeLabel(BarcodeLabelViewModel viewModel) { }
+
+    /// <summary>
     /// Opens a safe external HTTP or HTTPS URL using the default system browser.
     /// </summary>
     void OpenExternalUrl(string url) { }

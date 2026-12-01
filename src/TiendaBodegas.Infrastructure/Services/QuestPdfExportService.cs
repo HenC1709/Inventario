@@ -495,6 +495,125 @@ public class QuestPdfExportService : IPdfExportService
         }).GeneratePdf();
     }
 
+    /// <inheritdoc />
+    public byte[] GenerateBarcodeLabelsPdf(
+        IEnumerable<BarcodeArtifactDto> labels,
+        string? businessName = null,
+        int copiesPerLabel = 1)
+    {
+        ArgumentNullException.ThrowIfNull(labels);
+
+        var copies = Math.Clamp(copiesPerLabel, 1, 30);
+        var expandedLabels = labels
+            .Where(l => l != null && l.PngBytes.Length > 0)
+            .SelectMany(l => Enumerable.Repeat(l, copies))
+            .ToList();
+
+        var (resolvedBusiness, _) = ResolveContext(businessName, null);
+
+        return Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                ConfigureStandardPage(page, PageSizes.A4);
+                page.Header().Element(h => ComposeHeader(
+                    h,
+                    resolvedBusiness,
+                    "Hoja de Etiquetas de Código de Barras",
+                    $"Total de etiquetas: {expandedLabels.Count} (formato de estantería listo para recortar)"));
+
+                page.Content().PaddingVertical(10).Column(column =>
+                {
+                    if (expandedLabels.Count == 0)
+                    {
+                        column.Item().Text("No hay etiquetas de código de barras para exportar.").FontColor(TextMutedHex).Italic();
+                        return;
+                    }
+
+                    const int columnsPerRow = 3;
+                    for (var i = 0; i < expandedLabels.Count; i += columnsPerRow)
+                    {
+                        var rowLabels = expandedLabels.Skip(i).Take(columnsPerRow).ToList();
+                        column.Item().PaddingBottom(8).ShowEntire().Row(row =>
+                        {
+                            row.Spacing(8);
+                            for (var col = 0; col < columnsPerRow; col++)
+                            {
+                                if (col < rowLabels.Count)
+                                {
+                                    var label = rowLabels[col];
+                                    row.RelativeItem().Element(cell => ComposeBarcodeLabelCard(cell, label, resolvedBusiness));
+                                }
+                                else
+                                {
+                                    row.RelativeItem();
+                                }
+                            }
+                        });
+                    }
+                });
+
+                page.Footer().Element(ComposeFooter);
+            });
+        }).GeneratePdf();
+    }
+
+    private static void ComposeBarcodeLabelCard(IContainer container, BarcodeArtifactDto label, string businessName)
+    {
+        container
+            .Border(0.9f)
+            .BorderColor("#C9C2B8")
+            .Background(Colors.White)
+            .Padding(8)
+            .Column(col =>
+            {
+                col.Spacing(2);
+
+                col.Item().Row(top =>
+                {
+                    top.RelativeItem().Text(businessName.ToUpperInvariant())
+                        .FontSize(6.5f)
+                        .Bold()
+                        .FontColor(TextMutedHex);
+
+                    top.AutoItem().Text(label.SymbologyLabel)
+                        .FontSize(6.5f)
+                        .SemiBold()
+                        .FontColor(BrandPrimaryHex);
+                });
+
+                col.Item().Text(label.Title)
+                    .FontSize(8.5f)
+                    .Bold()
+                    .FontColor(TextPrimaryHex)
+                    .ClampLines(2);
+
+                if (label.HasPrice)
+                {
+                    col.Item().Text(label.FormattedPrice)
+                        .FontSize(11)
+                        .Bold()
+                        .FontColor(BrandPrimaryHex);
+                }
+
+                col.Item().PaddingTop(3).AlignCenter().Height(46).Image(label.PngBytes).FitArea();
+
+                col.Item().AlignCenter().Text(label.HumanReadableCode)
+                    .FontSize(8.5f)
+                    .LetterSpacing(0.08f)
+                    .Bold()
+                    .FontColor("#000000");
+
+                if (!string.Equals(label.ProductSku, label.EncodedValue, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(label.ProductSku))
+                {
+                    col.Item().AlignCenter().Text($"SKU: {label.ProductSku}")
+                        .FontSize(6.5f)
+                        .FontColor(TextMutedHex);
+                }
+            });
+    }
+
     private (string BusinessName, string CurrencyCode) ResolveContext(string? businessName, string? currencyCode)
     {
         var settings = _settingsService?.GetSettings();

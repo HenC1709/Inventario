@@ -14,6 +14,7 @@ public sealed class QrScannerManager : IQrScannerService
     private readonly IInventoryService _inventoryService;
     private readonly IDispatchService? _dispatchService;
     private readonly ISettingsService? _settingsService;
+    private readonly IQrSigningKeyProvider? _signingKeyProvider;
 
     /// <summary>
     /// Initializes a new instance of <see cref="QrScannerManager"/>.
@@ -21,12 +22,19 @@ public sealed class QrScannerManager : IQrScannerService
     public QrScannerManager(
         IInventoryService inventoryService,
         IDispatchService? dispatchService = null,
-        ISettingsService? settingsService = null)
+        ISettingsService? settingsService = null,
+        IQrSigningKeyProvider? signingKeyProvider = null)
     {
         _inventoryService = inventoryService;
         _dispatchService = dispatchService;
         _settingsService = settingsService;
+        _signingKeyProvider = signingKeyProvider;
     }
+
+    private ReadOnlySpan<byte> ResolveHmacKey() =>
+        _signingKeyProvider != null
+            ? _signingKeyProvider.GetQrHmacKey()
+            : QrPayloadBuilder.GetFallbackProcessKey();
 
     /// <inheritdoc />
     public QrScanResolutionDto ResolveScannedText(string rawInput)
@@ -39,7 +47,7 @@ public sealed class QrScannerManager : IQrScannerService
                 IsAuthentic: false,
                 StatusBadge: "Sin datos",
                 Title: "No se ingresó ningún código",
-                Summary: "Escanee un QR, cargue una imagen o escriba el código corto de 6 caracteres del ticket.",
+                Summary: "Escanee un QR, cargue una imagen o escriba el código corto de 8 caracteres del ticket.",
                 ExplanationMessage: "Asegúrese de que el cuadro de texto tenga el código antes de pulsar Verificar código.",
                 RawPayload: string.Empty,
                 Details: Array.Empty<QrScanDetailItem>());
@@ -125,21 +133,24 @@ public sealed class QrScannerManager : IQrScannerService
                 });
         }
 
+        var hmacKey = ResolveHmacKey();
         var codeFromCreated = QrPayloadBuilder.BuildDispatchPayload(
             order.Id,
             order.ProductSku,
             order.Quantity,
             order.RecipientName,
-            order.CreatedAt).VerificationCode;
+            order.CreatedAt,
+            hmacKey).VerificationCode;
         var codeFromUpdated = QrPayloadBuilder.BuildDispatchPayload(
             order.Id,
             order.ProductSku,
             order.Quantity,
             order.RecipientName,
-            order.UpdatedAt).VerificationCode;
+            order.UpdatedAt,
+            hmacKey).VerificationCode;
 
-        var codeMatches = string.Equals(parsed.VerificationCode, codeFromCreated, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(parsed.VerificationCode, codeFromUpdated, StringComparison.OrdinalIgnoreCase);
+        var codeMatches = QrPayloadBuilder.VerifyVerificationCode(codeFromCreated, parsed.VerificationCode)
+            || QrPayloadBuilder.VerifyVerificationCode(codeFromUpdated, parsed.VerificationCode);
         var skuMatches = string.Equals(parsed.Sku, order.ProductSku, StringComparison.OrdinalIgnoreCase);
         var quantityMatches = parsed.Quantity.HasValue && parsed.Quantity.Value == order.Quantity;
 
@@ -151,8 +162,8 @@ public sealed class QrScannerManager : IQrScannerService
                 IsAuthentic: false,
                 StatusBadge: "Código alterado",
                 Title: $"Alerta de seguridad en {order.FolioCode}",
-                Summary: "El código QR no coincide con los datos guardados en StockFlow para este envío.",
-                ExplanationMessage: "No entregue ni acepte este comprobante sin revisar el registro original en la pestaña Envíos. El SKU, la cantidad o la firma de seguridad de 6 caracteres fueron modificados.",
+                Summary: "El código QR no coincide con la firma HMAC-SHA256 ni con los datos guardados en StockFlow para este envío.",
+                ExplanationMessage: "No entregue ni acepte este comprobante sin revisar el registro original en la pestaña Envíos. El SKU, la cantidad o la firma HMAC-SHA256 de 8 caracteres fueron modificados o generados sin la clave de esta tienda.",
                 RawPayload: parsed.RawText,
                 Details: new[]
                 {
@@ -195,8 +206,8 @@ public sealed class QrScannerManager : IQrScannerService
                 });
         }
 
-        var (_, expectedCode) = QrPayloadBuilder.BuildMovementPayload(movement);
-        var codeMatches = string.Equals(parsed.VerificationCode, expectedCode, StringComparison.OrdinalIgnoreCase);
+        var (_, expectedCode) = QrPayloadBuilder.BuildMovementPayload(movement, ResolveHmacKey());
+        var codeMatches = QrPayloadBuilder.VerifyVerificationCode(expectedCode, parsed.VerificationCode);
         var skuMatches = string.Equals(parsed.Sku, movement.ProductSku, StringComparison.OrdinalIgnoreCase);
         var quantityMatches = parsed.Quantity.HasValue && parsed.Quantity.Value == movement.Quantity;
 
@@ -228,6 +239,7 @@ public sealed class QrScannerManager : IQrScannerService
 
     private QrScanResolutionDto ResolveShortVerificationCode(ParsedQrPayload parsed, string currencyCode)
     {
+        var hmacKey = ResolveHmacKey();
         if (_dispatchService != null)
         {
             foreach (var order in _dispatchService.GetDispatches())
@@ -237,16 +249,18 @@ public sealed class QrScannerManager : IQrScannerService
                     order.ProductSku,
                     order.Quantity,
                     order.RecipientName,
-                    order.CreatedAt).VerificationCode;
+                    order.CreatedAt,
+                    hmacKey).VerificationCode;
                 var updatedCode = QrPayloadBuilder.BuildDispatchPayload(
                     order.Id,
                     order.ProductSku,
                     order.Quantity,
                     order.RecipientName,
-                    order.UpdatedAt).VerificationCode;
+                    order.UpdatedAt,
+                    hmacKey).VerificationCode;
 
-                if (string.Equals(parsed.VerificationCode, createdCode, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(parsed.VerificationCode, updatedCode, StringComparison.OrdinalIgnoreCase))
+                if (QrPayloadBuilder.VerifyVerificationCode(createdCode, parsed.VerificationCode)
+                    || QrPayloadBuilder.VerifyVerificationCode(updatedCode, parsed.VerificationCode))
                 {
                     return BuildDispatchResolution(order, parsed.RawText, parsed.VerificationCode, currencyCode);
                 }
@@ -255,8 +269,8 @@ public sealed class QrScannerManager : IQrScannerService
 
         foreach (var movement in _inventoryService.GetMovementDetails())
         {
-            var (_, code) = QrPayloadBuilder.BuildMovementPayload(movement);
-            if (string.Equals(parsed.VerificationCode, code, StringComparison.OrdinalIgnoreCase))
+            var (_, code) = QrPayloadBuilder.BuildMovementPayload(movement, hmacKey);
+            if (QrPayloadBuilder.VerifyVerificationCode(code, parsed.VerificationCode))
             {
                 return BuildMovementResolution(movement, parsed.RawText, code, currencyCode);
             }
@@ -268,7 +282,7 @@ public sealed class QrScannerManager : IQrScannerService
             IsAuthentic: false,
             StatusBadge: "Código no encontrado",
             Title: $"No se encontró el código {parsed.VerificationCode}",
-            Summary: "Ningún envío o comprobante de venta coincide con ese código de 6 caracteres.",
+            Summary: "Ningún envío o comprobante de venta coincide con ese código de 8 caracteres.",
             ExplanationMessage: "Revise letra por letra el código impreso debajo del QR en el papel (solo usa números 0-9 y letras A-F).",
             RawPayload: parsed.RawText,
             Details: new[]
@@ -400,7 +414,7 @@ public sealed class QrScannerManager : IQrScannerService
             StatusBadge: "Comprobante auténtico",
             Title: $"Ticket {folio} · {kindLabel}",
             Summary: $"{movement.Quantity} u. de {movement.ProductName} · Total: {formattedTotal}",
-            ExplanationMessage: "Este recibo coincide exactamente con el movimiento guardado en su tienda. La firma de 6 caracteres confirma que el ticket no fue alterado.",
+            ExplanationMessage: "Este recibo coincide exactamente con el movimiento guardado en su tienda. La firma HMAC-SHA256 de 8 caracteres confirma que el ticket es auténtico y no fue alterado.",
             RawPayload: rawPayload,
             Details: new[]
             {

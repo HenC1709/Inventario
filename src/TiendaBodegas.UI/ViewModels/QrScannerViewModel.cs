@@ -28,7 +28,7 @@ public partial class QrScannerViewModel : ObservableObject
     private string _windowTitle = "Leer y verificar código QR";
 
     [ObservableProperty]
-    private string _windowSubtitle = "Escanea con lector USB, carga una foto del QR o escribe el código de 6 caracteres del ticket";
+    private string _windowSubtitle = "Escanea con lector USB, carga una foto del QR o escribe el código de 8 caracteres del ticket";
 
     [ObservableProperty]
     private string _scannedInputText = string.Empty;
@@ -75,7 +75,7 @@ public partial class QrScannerViewModel : ObservableObject
     {
         "1. Con lector USB o Bluetooth: haga clic en el cuadro blanco de arriba, apunte al QR del producto o del ticket y dispare el lector. El resultado saldrá al instante.",
         "2. Desde una foto o imagen: pulse 'Leer desde imagen' y elija un archivo PNG o JPG guardado en su computador.",
-        "3. Si el papel está arrugado o no tiene lector: escriba las 6 letras y números impresos debajo del QR (ejemplo: A4F29C) y pulse 'Verificar código'."
+        "3. Si el papel está arrugado o no tiene lector: escriba las 8 letras y números impresos debajo del QR (ejemplo: A4F29C1B) y pulse 'Verificar código'."
     };
 
     /// <summary>Gets whether the signed-in user has administrator permissions to approve or dispatch orders.</summary>
@@ -185,7 +185,7 @@ public partial class QrScannerViewModel : ObservableObject
         ClearStatus();
         if (string.IsNullOrWhiteSpace(ScannedInputText))
         {
-            SetErrorStatus("Escanee un código QR, cargue una imagen o escriba el código de 6 caracteres antes de verificar.");
+            SetErrorStatus("Escanee un código QR, cargue una imagen o escriba el código de 8 caracteres antes de verificar.");
             RequestInputFocus?.Invoke();
             return;
         }

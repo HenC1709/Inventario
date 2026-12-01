@@ -67,7 +67,7 @@ public class QrCodeGenerationTests : IDisposable
         var dispatchQr1 = qrService.CreateDispatchConfirmationQr(dispatchTicket);
         var dispatchQr2 = qrService.CreateDispatchConfirmationQr(dispatchTicket);
         Assert.True(dispatchQr1.HasVerificationCode);
-        Assert.Equal(6, dispatchQr1.VerificationCode.Length);
+        Assert.Equal(QrPayloadBuilder.VerificationCodeLength, dispatchQr1.VerificationCode.Length);
         Assert.Equal(dispatchQr1.VerificationCode, dispatchQr2.VerificationCode);
         Assert.StartsWith("SF:ENV|#ENV-0014|", dispatchQr1.Payload);
         Assert.EndsWith($"|{dispatchQr1.VerificationCode}", dispatchQr1.Payload);

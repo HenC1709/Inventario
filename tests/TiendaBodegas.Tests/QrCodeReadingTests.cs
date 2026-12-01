@@ -143,9 +143,10 @@ public class QrCodeReadingTests : IDisposable
             ReferenceCode: "REF-88"));
 
         var validQr = qrCodeService.CreateDispatchConfirmationQr(order);
-        var tamperedPayload = validQr.Payload[..^6] + "FFFFFF";
+        var codeLen = QrPayloadBuilder.VerificationCodeLength;
+        var tamperedPayload = validQr.Payload[..^codeLen] + new string('F', codeLen);
         if (string.Equals(tamperedPayload, validQr.Payload, StringComparison.OrdinalIgnoreCase))
-            tamperedPayload = validQr.Payload[..^6] + "000000";
+            tamperedPayload = validQr.Payload[..^codeLen] + new string('0', codeLen);
 
         var dialogStub = new ScannerDialogStub();
         var vm = new QrScannerViewModel(qrScanner, dialogStub, dispatchService: dispatchService);
@@ -162,10 +163,77 @@ public class QrCodeReadingTests : IDisposable
         // Tampered movement receipt
         var movement = inventory.GetMovementDetails().First();
         var validMovQr = qrCodeService.CreateMovementTicketQr(movement);
-        var fakeMovPayload = validMovQr.Payload[..^6] + (validMovQr.VerificationCode == "ABCDEF" ? "123456" : "ABCDEF");
+        var fakeMovPayload = validMovQr.Payload[..^codeLen] + (validMovQr.VerificationCode == "ABCDEF12" ? "12345678" : "ABCDEF12");
         var movResolution = qrScanner.ResolveScannedText(fakeMovPayload);
         Assert.Equal(QrScanResultKind.Tampered, movResolution.Kind);
         Assert.False(movResolution.IsAuthentic);
+    }
+
+    /// <summary>
+    /// Verifies QR authentication uses keyed HMAC-SHA256 persisted per store in SQLite:
+    /// unkeyed SHA-256 digests and tags signed with a different store's secret key are rejected as tampered.
+    /// </summary>
+    [Fact]
+    public void QrAuthentication_RequiresStoreHmacSha256KeyAndRejectsUnkeyedSha256OrForeignKey()
+    {
+        using var provider = BuildProvider();
+        DependencyInjection.InitializeDatabase(provider);
+
+        var keyProvider = provider.GetRequiredService<IQrSigningKeyProvider>();
+        var qrCodeService = provider.GetRequiredService<IQrCodeService>();
+        var qrScanner = provider.GetRequiredService<IQrScannerService>();
+        var inventory = provider.GetRequiredService<IInventoryService>();
+        var dispatchService = provider.GetRequiredService<IDispatchService>();
+
+        // 1. Key is 256-bit and persists across separate providers pointing to the same database
+        var storeKey = keyProvider.GetQrHmacKey();
+        Assert.Equal(32, storeKey.Length);
+        using (var restartedProvider = BuildProvider())
+        {
+            var reloadedKey = restartedProvider.GetRequiredService<IQrSigningKeyProvider>().GetQrHmacKey();
+            Assert.Equal(storeKey, reloadedKey);
+        }
+
+        var product = inventory.GetProductStockSummary().First(p => p.TotalStock >= 4);
+        var order = dispatchService.CreatePendingDispatch(new CreateDispatchRequest(
+            product.ProductId,
+            2,
+            "Diana Torres",
+            "Carrera 7 #45-20",
+            DispatchPaymentMethod.CashOnDelivery));
+
+        var authenticQr = qrCodeService.CreateDispatchConfirmationQr(order);
+        Assert.Equal(8, authenticQr.VerificationCode.Length);
+
+        // 2. Hyphenated short fallback code resolves authentically
+        var hyphenatedCode = $"{authenticQr.VerificationCode[..4]}-{authenticQr.VerificationCode[4..]}";
+        var fallbackResult = qrScanner.ResolveScannedText(hyphenatedCode);
+        Assert.Equal(QrScanResultKind.Dispatch, fallbackResult.Kind);
+        Assert.True(fallbackResult.IsAuthentic);
+
+        // 3. Forged payload using plain unkeyed SHA-256 must be rejected as tampered
+        var seed = $"ENV|{order.Id}|{order.ProductSku}|{order.Quantity}|{order.RecipientName.Trim()}|{order.CreatedAt:yyyyMMddHHmm}";
+        var plainShaCode = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(seed)))[..8];
+        var plainShaPayload = $"SF:ENV|{order.FolioCode}|{order.ProductSku}|{order.Quantity}|{plainShaCode}";
+        var plainShaResult = qrScanner.ResolveScannedText(plainShaPayload);
+        Assert.Equal(QrScanResultKind.Tampered, plainShaResult.Kind);
+        Assert.False(plainShaResult.IsAuthentic);
+
+        // 4. Payload signed with a different 256-bit HMAC key (another store) must be rejected as tampered
+        var foreignKey = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+        var (foreignPayload, _) = QrPayloadBuilder.BuildDispatchPayload(
+            order.Id,
+            order.ProductSku,
+            order.Quantity,
+            order.RecipientName,
+            order.CreatedAt,
+            foreignKey);
+        var foreignResult = qrScanner.ResolveScannedText(foreignPayload);
+        Assert.Equal(QrScanResultKind.Tampered, foreignResult.Kind);
+        Assert.False(foreignResult.IsAuthentic);
+
+        // 5. Short/weak HMAC keys are rejected defensively
+        Assert.Throws<ArgumentException>(() => QrPayloadBuilder.ComputeVerificationCode("seed", new byte[8]));
     }
 
     /// <summary>

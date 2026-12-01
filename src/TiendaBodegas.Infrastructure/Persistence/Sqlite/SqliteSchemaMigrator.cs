@@ -201,6 +201,16 @@ public static class SqliteSchemaMigrator
 
                 CREATE INDEX IF NOT EXISTS IX_Dispatches_CreatedByGuid
                     ON Dispatches (CreatedByGuid);
+                """),
+        new SchemaMigration(
+            Version: 8,
+            Description: "Add SecurityKeys table storing the per-store secret key for HMAC-SHA256 QR authentication",
+            Sql: """
+                CREATE TABLE IF NOT EXISTS SecurityKeys (
+                    Name TEXT PRIMARY KEY,
+                    SecretHex TEXT NOT NULL,
+                    CreatedAtUtc TEXT NOT NULL
+                );
                 """)
     ];
 

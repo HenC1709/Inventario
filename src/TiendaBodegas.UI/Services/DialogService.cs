@@ -174,6 +174,19 @@ public class DialogService : IDialogService
     }
 
     /// <summary>
+    /// Opens <see cref="BarcodeLabelWindow"/> modally over the main window.
+    /// </summary>
+    public void ShowBarcodeLabel(BarcodeLabelViewModel viewModel)
+    {
+        var window = new BarcodeLabelWindow(viewModel)
+        {
+            Owner = System.Windows.Application.Current?.MainWindow
+        };
+
+        window.ShowDialog();
+    }
+
+    /// <summary>
     /// Opens an external HTTP or HTTPS URL in the user's default browser.
     /// </summary>
     public void OpenExternalUrl(string url)

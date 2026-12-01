@@ -35,4 +35,13 @@ public interface IPrinterService
     bool PrintQrLabel(
         QrCodeArtifactDto artifact,
         string? businessName = null) => false;
+
+    /// <summary>
+    /// Opens the system print dialog and dispatches one or more 80 mm thermal shelf barcode labels (Code 128 or EAN-13).
+    /// Returns <c>true</c> if the user confirmed printing; <c>false</c> if cancelled.
+    /// </summary>
+    bool PrintBarcodeLabel(
+        BarcodeArtifactDto artifact,
+        string? businessName = null,
+        int copies = 1) => false;
 }

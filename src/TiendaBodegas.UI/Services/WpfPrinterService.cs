@@ -545,6 +545,128 @@ public class WpfPrinterService : IPrinterService
         return _printExecutor(document, $"Etiqueta QR {artifact.Title}");
     }
 
+    /// <summary>
+    /// Builds an 80 mm thermal shelf-label <see cref="FlowDocument"/> rendering crisp 1D barcode bars
+    /// (Code 128 or EAN-13), product title, sale price, and human-readable code.
+    /// </summary>
+    public FlowDocument BuildBarcodeLabelDocument(
+        BarcodeArtifactDto artifact,
+        string? businessName = null,
+        int copies = 1)
+    {
+        ArgumentNullException.ThrowIfNull(artifact);
+
+        var resolvedCopies = Math.Clamp(copies, 1, 30);
+        var settings = _settingsService?.GetSettings();
+        var resolvedBusinessName = string.IsNullOrWhiteSpace(businessName)
+            ? (string.IsNullOrWhiteSpace(settings?.BusinessName) ? DefaultBusinessName : settings.BusinessName.Trim())
+            : businessName.Trim();
+
+        var document = new FlowDocument
+        {
+            PageWidth = ThermalPrintableWidthDips,
+            PagePadding = ThermalPagePadding,
+            ColumnWidth = ThermalPrintableWidthDips,
+            ColumnGap = 0,
+            FontFamily = new FontFamily("Consolas, Segoe UI"),
+            FontSize = 10,
+            Foreground = Brushes.Black,
+            Background = Brushes.White
+        };
+
+        var bitmap = DecodePngToBitmap(artifact.PngBytes);
+        var barcodeWidthDips = ThermalPrintableWidthDips - ThermalPagePadding.Left - ThermalPagePadding.Right - 10.0;
+
+        for (var copyIndex = 0; copyIndex < resolvedCopies; copyIndex++)
+        {
+            if (copyIndex > 0)
+                document.Blocks.Add(CreateDividerParagraph());
+
+            document.Blocks.Add(new Paragraph(new Run(resolvedBusinessName.ToUpperInvariant()))
+            {
+                TextAlignment = TextAlignment.Center,
+                FontSize = 9.5,
+                FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(0, 2, 0, 1)
+            });
+
+            document.Blocks.Add(new Paragraph(new Run(artifact.Title))
+            {
+                TextAlignment = TextAlignment.Center,
+                FontSize = 11.5,
+                FontWeight = FontWeights.Bold,
+                Margin = new Thickness(0, 1, 0, 2)
+            });
+
+            if (artifact.HasPrice)
+            {
+                document.Blocks.Add(new Paragraph(new Run(artifact.FormattedPrice))
+                {
+                    TextAlignment = TextAlignment.Center,
+                    FontSize = 14,
+                    FontWeight = FontWeights.Bold,
+                    Margin = new Thickness(0, 0, 0, 3)
+                });
+            }
+
+            var image = new Image
+            {
+                Source = bitmap,
+                Width = barcodeWidthDips,
+                Height = 68.0,
+                Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                SnapsToDevicePixels = true
+            };
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.NearestNeighbor);
+
+            var container = new Border
+            {
+                Background = Brushes.White,
+                Padding = new Thickness(2),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Child = image
+            };
+
+            document.Blocks.Add(new BlockUIContainer(container)
+            {
+                Margin = new Thickness(0, 2, 0, 2)
+            });
+
+            var footerParagraph = new Paragraph
+            {
+                TextAlignment = TextAlignment.Center,
+                FontSize = 10.5,
+                Margin = new Thickness(0, 0, 0, 4),
+                Inlines =
+                {
+                    new Run(artifact.HumanReadableCode) { FontWeight = FontWeights.Bold }
+                }
+            };
+
+            var metaParts = new List<string> { artifact.SymbologyLabel };
+            if (!string.IsNullOrWhiteSpace(artifact.ProductSku)
+                && !string.Equals(artifact.ProductSku, artifact.EncodedValue, StringComparison.OrdinalIgnoreCase))
+            {
+                metaParts.Add($"SKU: {artifact.ProductSku}");
+            }
+
+            footerParagraph.Inlines.Add(new LineBreak());
+            footerParagraph.Inlines.Add(new Run(string.Join(" · ", metaParts)) { FontSize = 8.5 });
+
+            document.Blocks.Add(footerParagraph);
+        }
+
+        return document;
+    }
+
+    /// <inheritdoc />
+    public bool PrintBarcodeLabel(BarcodeArtifactDto artifact, string? businessName = null, int copies = 1)
+    {
+        var document = BuildBarcodeLabelDocument(artifact, businessName, copies);
+        return _printExecutor(document, $"Etiqueta Barras {artifact.ProductSku}");
+    }
+
     private static void AppendThermalQrBlock(
         FlowDocument document,
         byte[] pngBytes,

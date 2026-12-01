@@ -46,6 +46,8 @@ public partial class InventoryViewModel : ObservableObject
     private readonly IQrCodeService? _qrCodeService;
     private readonly IQrScannerService? _qrScannerService;
     private readonly IQrImageReader? _qrImageReader;
+    private readonly IBarcodeService? _barcodeService;
+    private readonly IPdfExportService? _pdfExportService;
 
     private List<ProductStockSummaryDto> _allItems = new();
     private List<ProductStockSummaryDto> _filteredItems = new();
@@ -255,7 +257,9 @@ public partial class InventoryViewModel : ObservableObject
         IAuthService? authService = null,
         IQrCodeService? qrCodeService = null,
         IQrScannerService? qrScannerService = null,
-        IQrImageReader? qrImageReader = null)
+        IQrImageReader? qrImageReader = null,
+        IBarcodeService? barcodeService = null,
+        IPdfExportService? pdfExportService = null)
     {
         _catalogService = catalogService;
         _inventoryService = inventoryService;
@@ -269,6 +273,8 @@ public partial class InventoryViewModel : ObservableObject
         _qrCodeService = qrCodeService;
         _qrScannerService = qrScannerService;
         _qrImageReader = qrImageReader;
+        _barcodeService = barcodeService;
+        _pdfExportService = pdfExportService;
         _selectedStatusFilter = StatusFilters[0];
 
         if (_settingsService != null)
@@ -637,6 +643,62 @@ public partial class InventoryViewModel : ObservableObject
 
     /// <summary>Gets whether QR code reading and verification is configured.</summary>
     public bool HasQrScannerService => _qrScannerService != null;
+
+    /// <summary>Gets whether Code 128 and EAN-13 barcode generation is configured.</summary>
+    public bool HasBarcodeService => _barcodeService != null;
+
+    /// <summary>
+    /// Opens the Code 128 / EAN-13 barcode label preview modal for the selected product row.
+    /// </summary>
+    [RelayCommand]
+    public void OpenProductBarcode(ProductStockSummaryDto? item)
+    {
+        if (item == null)
+            return;
+
+        ClearStatus();
+        if (_barcodeService == null)
+        {
+            SetErrorStatus("El servicio de generación de códigos de barras no está disponible.");
+            return;
+        }
+
+        var vm = new BarcodeLabelViewModel(
+            _barcodeService,
+            _dialogService,
+            product: item,
+            pdfExportService: _pdfExportService,
+            printerService: _printerService,
+            settingsService: _settingsService,
+            currencyCode: CurrencyCode);
+        _dialogService.ShowBarcodeLabel(vm);
+    }
+
+    /// <summary>
+    /// Opens the barcode label studio modal to generate custom labels or export a batch A4 PDF sheet
+    /// for all currently visible inventory products.
+    /// </summary>
+    [RelayCommand]
+    public void OpenBarcodeStudio()
+    {
+        ClearStatus();
+        if (_barcodeService == null)
+        {
+            SetErrorStatus("El servicio de generación de códigos de barras no está disponible.");
+            return;
+        }
+
+        var vm = new BarcodeLabelViewModel(
+            _barcodeService,
+            _dialogService,
+            product: null,
+            pdfExportService: _pdfExportService,
+            printerService: _printerService,
+            settingsService: _settingsService,
+            currencyCode: CurrencyCode,
+            batchProducts: _filteredItems);
+        _dialogService.ShowBarcodeLabel(vm);
+    }
 
     /// <summary>
     /// Opens the QR scanner modal to verify product, dispatch, movement, or custom QR codes

@@ -15,13 +15,13 @@ public enum QrPayloadKind
     /// <summary>Structured StockFlow product QR (<c>SF:PRD|SKU|ProductId</c>).</summary>
     Product,
 
-    /// <summary>Structured StockFlow dispatch confirmation QR (<c>SF:ENV|#ENV-XXXX|SKU|Qty|VerifyCode</c>).</summary>
+    /// <summary>Structured StockFlow dispatch confirmation QR (<c>SF:ENV|#ENV-XXXX|SKU|Qty|HmacTag</c>).</summary>
     Dispatch,
 
-    /// <summary>Structured StockFlow sales/movement receipt QR (<c>SF:MOV|#V-XXXX|SKU|Qty|VerifyCode</c>).</summary>
+    /// <summary>Structured StockFlow sales/movement receipt QR (<c>SF:MOV|#V-XXXX|SKU|Qty|HmacTag</c>).</summary>
     Movement,
 
-    /// <summary>Six-character uppercase hexadecimal verification code typed from a thermal ticket.</summary>
+    /// <summary>Eight-character uppercase hexadecimal HMAC-SHA256 verification code typed from a thermal ticket.</summary>
     ShortVerificationCode,
 
     /// <summary>Any standard QR payload such as a URL, SKU, or plain text message.</summary>
@@ -42,8 +42,8 @@ public sealed record ParsedQrPayload(
     bool? IsMovementExit = null);
 
 /// <summary>
-/// Builds and parses compact, deterministic StockFlow QR payloads and tamper-evident 6-character verification codes
-/// optimized for 80 mm thermal printing and QR verification.
+/// Builds, authenticates, and parses compact StockFlow QR payloads using keyed HMAC-SHA256 tags
+/// optimized for 80 mm thermal printing and anti-forgery verification.
 /// </summary>
 public static partial class QrPayloadBuilder
 {
@@ -56,6 +56,21 @@ public static partial class QrPayloadBuilder
     /// <summary>Prefix identifying a sales/movement receipt verification QR payload.</summary>
     public const string MovementPrefix = "SF:MOV";
 
+    /// <summary>Hexadecimal character length of truncated HMAC-SHA256 authentication tags (32 bits).</summary>
+    public const int VerificationCodeLength = 8;
+
+    /// <summary>Minimum secret key length in bytes required for HMAC-SHA256 authentication.</summary>
+    public const int MinimumHmacKeyBytes = 16;
+
+    // Ephemeral fallback key used only when services are instantiated directly in isolated tests without DI.
+    private static readonly byte[] FallbackProcessKey = RandomNumberGenerator.GetBytes(32);
+
+    /// <summary>
+    /// Returns a process-ephemeral 256-bit fallback key for unit tests that construct QR services without DI.
+    /// Production services always resolve the persistent per-store key from SQLite.
+    /// </summary>
+    public static ReadOnlySpan<byte> GetFallbackProcessKey() => FallbackProcessKey;
+
     /// <summary>
     /// Builds a compact product QR payload: <c>SF:PRD|SKU|ProductId</c>.
     /// </summary>
@@ -66,26 +81,30 @@ public static partial class QrPayloadBuilder
     }
 
     /// <summary>
-    /// Builds a dispatch confirmation QR payload and its matching 6-character verification code.
+    /// Builds an authenticated dispatch confirmation QR payload and its matching 8-character HMAC-SHA256 tag.
     /// </summary>
     public static (string Payload, string VerificationCode) BuildDispatchPayload(
         int dispatchId,
         string sku,
         int quantity,
         string recipientName,
-        DateTime date)
+        DateTime date,
+        ReadOnlySpan<byte> hmacKey)
     {
         var folio = $"#ENV-{dispatchId:0000}";
         var cleanSku = SanitizeSegment(sku);
-        var code = ComputeVerificationCode($"ENV|{dispatchId}|{cleanSku}|{quantity}|{recipientName.Trim()}|{date:yyyyMMddHHmm}");
+        var message = $"ENV|{dispatchId}|{cleanSku}|{quantity}|{recipientName.Trim()}|{date:yyyyMMddHHmm}";
+        var code = ComputeVerificationCode(message, hmacKey);
         var payload = $"{DispatchPrefix}|{folio}|{cleanSku}|{quantity.ToString(CultureInfo.InvariantCulture)}|{code}";
         return (payload, code);
     }
 
     /// <summary>
-    /// Builds a movement/sales ticket verification QR payload and its matching 6-character verification code.
+    /// Builds an authenticated movement/sales ticket verification QR payload and its 8-character HMAC-SHA256 tag.
     /// </summary>
-    public static (string Payload, string VerificationCode) BuildMovementPayload(StockMovementDisplayDto movement)
+    public static (string Payload, string VerificationCode) BuildMovementPayload(
+        StockMovementDisplayDto movement,
+        ReadOnlySpan<byte> hmacKey)
     {
         ArgumentNullException.ThrowIfNull(movement);
 
@@ -93,13 +112,14 @@ public static partial class QrPayloadBuilder
             ? $"#V-{movement.Id:0000}"
             : $"#C-{movement.Id:0000}";
         var cleanSku = SanitizeSegment(movement.ProductSku);
-        var code = ComputeVerificationCode($"MOV|{movement.Id}|{(int)movement.MovementType}|{cleanSku}|{movement.Quantity}|{movement.Date:yyyyMMddHHmm}");
+        var message = $"MOV|{movement.Id}|{(int)movement.MovementType}|{cleanSku}|{movement.Quantity}|{movement.Date:yyyyMMddHHmm}";
+        var code = ComputeVerificationCode(message, hmacKey);
         var payload = $"{MovementPrefix}|{folio}|{cleanSku}|{movement.Quantity.ToString(CultureInfo.InvariantCulture)}|{code}";
         return (payload, code);
     }
 
     /// <summary>
-    /// Parses a scanned QR string or manually entered 6-character fallback code into a structured <see cref="ParsedQrPayload"/>.
+    /// Parses a scanned QR string or manually entered 8-character fallback code into a structured <see cref="ParsedQrPayload"/>.
     /// </summary>
     public static bool TryParse(string? rawInput, out ParsedQrPayload parsed)
     {
@@ -129,7 +149,7 @@ public static partial class QrPayloadBuilder
             int? qty = int.TryParse(parts[3].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedQty)
                 ? parsedQty
                 : null;
-            var code = parts[4].Trim().ToUpperInvariant();
+            var code = NormalizeCodeFormat(parts[4]);
             parsed = new ParsedQrPayload(
                 QrPayloadKind.Dispatch,
                 text,
@@ -154,7 +174,7 @@ public static partial class QrPayloadBuilder
             int? qty = int.TryParse(parts[3].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedQty)
                 ? parsedQty
                 : null;
-            var code = parts[4].Trim().ToUpperInvariant();
+            var code = NormalizeCodeFormat(parts[4]);
             parsed = new ParsedQrPayload(
                 QrPayloadKind.Movement,
                 text,
@@ -182,13 +202,36 @@ public static partial class QrPayloadBuilder
     }
 
     /// <summary>
-    /// Computes a deterministic 6-character uppercase SHA-256 verification digest used as
-    /// tamper protection inside QR payloads and as a human-readable fallback on thermal receipts.
+    /// Computes an 8-character uppercase HMAC-SHA256 authentication tag keyed with the store's secret key.
     /// </summary>
-    public static string ComputeVerificationCode(string seed)
+    public static string ComputeVerificationCode(string message, ReadOnlySpan<byte> hmacKey)
     {
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(seed ?? string.Empty));
-        return Convert.ToHexString(hash)[..6];
+        if (hmacKey.Length < MinimumHmacKeyBytes)
+            throw new ArgumentException($"La clave HMAC-SHA256 debe tener al menos {MinimumHmacKeyBytes} bytes.", nameof(hmacKey));
+
+        var messageBytes = Encoding.UTF8.GetBytes(message ?? string.Empty);
+        Span<byte> mac = stackalloc byte[HMACSHA256.HashSizeInBytes];
+        HMACSHA256.HashData(hmacKey, messageBytes, mac);
+        return Convert.ToHexString(mac)[..VerificationCodeLength];
+    }
+
+    /// <summary>
+    /// Compares an expected and received HMAC-SHA256 verification code in constant time.
+    /// </summary>
+    public static bool VerifyVerificationCode(string expectedCode, string? receivedCode)
+    {
+        var normalizedExpected = NormalizeCodeFormat(expectedCode);
+        var normalizedReceived = NormalizeCodeFormat(receivedCode);
+
+        if (normalizedExpected.Length != VerificationCodeLength
+            || normalizedReceived.Length != VerificationCodeLength)
+        {
+            return false;
+        }
+
+        var expectedBytes = Encoding.ASCII.GetBytes(normalizedExpected);
+        var receivedBytes = Encoding.ASCII.GetBytes(normalizedReceived);
+        return CryptographicOperations.FixedTimeEquals(expectedBytes, receivedBytes);
     }
 
     private static int? ParseFolioId(string folio, string prefix)
@@ -213,12 +256,15 @@ public static partial class QrPayloadBuilder
         else if (trimmed.StartsWith("COD.", StringComparison.Ordinal))
             trimmed = trimmed[4..].Trim();
 
-        return trimmed;
+        return NormalizeCodeFormat(trimmed);
     }
+
+    private static string NormalizeCodeFormat(string? raw) =>
+        (raw ?? string.Empty).Trim().Replace("-", string.Empty).Replace(" ", string.Empty).ToUpperInvariant();
 
     private static string SanitizeSegment(string? value) =>
         (value ?? string.Empty).Trim().Replace('|', '-');
 
-    [GeneratedRegex("^[0-9A-F]{6}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[0-9A-F]{8}$", RegexOptions.CultureInvariant)]
     private static partial Regex ShortHexCodeRegex();
 }

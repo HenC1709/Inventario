@@ -55,4 +55,12 @@ public interface IPdfExportService
         IEnumerable<EmployeeAuditEventDto> events,
         string? businessName = null,
         string? currencyCode = null);
+
+    /// <summary>
+    /// Generates a printable A4 sheet of cut-ready shelf barcode labels (Code 128 or EAN-13).
+    /// </summary>
+    byte[] GenerateBarcodeLabelsPdf(
+        IEnumerable<BarcodeArtifactDto> labels,
+        string? businessName = null,
+        int copiesPerLabel = 1) => Array.Empty<byte>();
 }
