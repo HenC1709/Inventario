@@ -37,6 +37,8 @@ public partial class DispatchesViewModel : ObservableObject
     private readonly ISettingsService? _settingsService;
     private readonly IAuthService? _authService;
     private readonly IQrCodeService? _qrCodeService;
+    private readonly IQrScannerService? _qrScannerService;
+    private readonly IQrImageReader? _qrImageReader;
     private bool _isUpdatingFilters;
 
     [ObservableProperty]
@@ -204,6 +206,9 @@ public partial class DispatchesViewModel : ObservableObject
     /// <summary>Gets whether the confirmation QR modal can be opened for the selected dispatch.</summary>
     public bool CanShowSelectedQr => _qrCodeService != null && SelectedDispatch != null;
 
+    /// <summary>Gets whether QR reading and ticket verification is configured.</summary>
+    public bool HasQrScannerService => _qrScannerService != null;
+
     /// <summary>Gets the formatted product subtotal of the selected dispatch.</summary>
     public string SelectedSubtotalFormatted => SelectedDispatch == null
         ? "-"
@@ -234,7 +239,9 @@ public partial class DispatchesViewModel : ObservableObject
         IPrinterService? printerService = null,
         ISettingsService? settingsService = null,
         IAuthService? authService = null,
-        IQrCodeService? qrCodeService = null)
+        IQrCodeService? qrCodeService = null,
+        IQrScannerService? qrScannerService = null,
+        IQrImageReader? qrImageReader = null)
     {
         _dispatchService = dispatchService;
         _inventoryService = inventoryService;
@@ -243,6 +250,8 @@ public partial class DispatchesViewModel : ObservableObject
         _settingsService = settingsService;
         _authService = authService;
         _qrCodeService = qrCodeService;
+        _qrScannerService = qrScannerService;
+        _qrImageReader = qrImageReader;
         _selectedStatusFilter = StatusFilters[0];
         _selectedPaymentFilter = PaymentFilters[0];
 
@@ -405,6 +414,58 @@ public partial class DispatchesViewModel : ObservableObject
             _settingsService,
             $"QR de confirmación {SelectedDispatch.FolioCode}");
         _dialogService.ShowQrCodePreview(vm);
+    }
+
+    /// <summary>Opens the QR scanner modal to verify a dispatch ticket QR or 6-character confirmation code.</summary>
+    [RelayCommand]
+    public void OpenQrScanner()
+    {
+        ClearStatus();
+        if (_qrScannerService == null)
+        {
+            SetErrorStatus("El servicio de lectura de QR no está disponible.");
+            return;
+        }
+
+        var vm = new QrScannerViewModel(
+            _qrScannerService,
+            _dialogService,
+            _qrImageReader,
+            _dispatchService,
+            _authService,
+            allowLocateProduct: false,
+            allowLocateDispatch: true,
+            windowTitle: "Verificar QR de envío");
+        _dialogService.ShowQrScanner(vm);
+
+        if (vm.DidModifyDispatches)
+        {
+            LoadData();
+            DispatchesChanged?.Invoke();
+        }
+
+        if (vm.LocatedDispatchId is int dispatchId)
+        {
+            _isUpdatingFilters = true;
+            try
+            {
+                SearchText = string.Empty;
+                SelectedStatusFilter = StatusFilters[0];
+                SelectedPaymentFilter = PaymentFilters[0];
+            }
+            finally
+            {
+                _isUpdatingFilters = false;
+            }
+
+            LoadData();
+            var matched = Dispatches.FirstOrDefault(d => d.Id == dispatchId);
+            if (matched != null)
+            {
+                SelectedDispatch = matched;
+                SetSuccessStatus($"Envío {matched.FolioCode} ubicado mediante lectura de código QR.");
+            }
+        }
     }
 
     /// <summary>Approves the selected pending dispatch so its 80 mm shipping ticket can be printed.</summary>

@@ -603,6 +603,14 @@
                         Command="{Binding OpenCustomQrGeneratorCommand}"
                         Visibility="{Binding HasQrService, Converter={StaticResource BoolToVisibility}}"
                         Style="{StaticResource SecondaryCoolButtonStyle}"
+                        Margin="0,0,6,6" />
+
+                <Button Content="Leer QR"
+                        ToolTip="Escanear o leer un código QR con lector USB, imagen PNG/JPG o código de 6 caracteres"
+                        AutomationProperties.Name="Abrir lector y verificador de códigos QR"
+                        Command="{Binding OpenQrScannerCommand}"
+                        Visibility="{Binding HasQrScannerService, Converter={StaticResource BoolToVisibility}}"
+                        Style="{StaticResource SecondaryCoolButtonStyle}"
                         Margin="0,0,0,6" />
             </WrapPanel>
         </Grid>

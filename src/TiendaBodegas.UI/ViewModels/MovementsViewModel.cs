@@ -26,6 +26,8 @@ public partial class MovementsViewModel : ObservableObject
     private readonly IAuthService? _authService;
     private readonly IUserService? _userService;
     private readonly IQrCodeService? _qrCodeService;
+    private readonly IQrScannerService? _qrScannerService;
+    private readonly IQrImageReader? _qrImageReader;
     private bool _isUpdatingFilters;
     private Guid? _activeEmployeeScopeGuid;
     private string _activeEmployeeShortGuid = string.Empty;
@@ -94,7 +96,9 @@ public partial class MovementsViewModel : ObservableObject
         IPrinterService? printerService = null,
         IAuthService? authService = null,
         IUserService? userService = null,
-        IQrCodeService? qrCodeService = null)
+        IQrCodeService? qrCodeService = null,
+        IQrScannerService? qrScannerService = null,
+        IQrImageReader? qrImageReader = null)
     {
         _inventoryService = inventoryService;
         _catalogService = catalogService;
@@ -104,6 +108,8 @@ public partial class MovementsViewModel : ObservableObject
         _authService = authService;
         _userService = userService;
         _qrCodeService = qrCodeService;
+        _qrScannerService = qrScannerService;
+        _qrImageReader = qrImageReader;
         _selectedMovementTypeFilter = MovementTypeFilters[0];
 
         if (_settingsService != null)
@@ -176,6 +182,32 @@ public partial class MovementsViewModel : ObservableObject
 
     /// <summary>Gets whether QR receipt generation is available.</summary>
     public bool HasQrService => _qrCodeService != null;
+
+    /// <summary>Gets whether QR receipt verification is available.</summary>
+    public bool HasQrScannerService => _qrScannerService != null;
+
+    /// <summary>
+    /// Opens the QR scanner modal to verify a printed sales/movement receipt QR or 6-character code.
+    /// </summary>
+    [RelayCommand]
+    public void OpenQrScanner()
+    {
+        ClearStatus();
+        if (_qrScannerService == null)
+        {
+            SetErrorStatus("El servicio de lectura de QR no está disponible.");
+            return;
+        }
+
+        var vm = new QrScannerViewModel(
+            _qrScannerService,
+            _dialogService,
+            _qrImageReader,
+            dispatchService: null,
+            authService: _authService,
+            windowTitle: "Verificar QR de comprobante");
+        _dialogService.ShowQrScanner(vm);
+    }
 
     /// <summary>
     /// Opens the QR preview modal displaying the receipt-verification QR code for a stock movement.

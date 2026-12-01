@@ -673,11 +673,23 @@
                         Margin="0,0,0,4" />
             </WrapPanel>
 
-            <Button Grid.Column="1"
-                    Content="+ Nuevo envío"
-                    Command="{Binding CreateDispatchCommand}"
-                    Style="{StaticResource PrimaryButtonStyle}"
-                    VerticalAlignment="Top" />
+            <WrapPanel Grid.Column="1"
+                       Orientation="Horizontal"
+                       HorizontalAlignment="Right"
+                       VerticalAlignment="Top"
+                       Margin="8,0,0,0">
+                <Button Content="Verificar QR"
+                        ToolTip="Escanear el QR de confirmación de un ticket o ingresar su código de 6 caracteres"
+                        AutomationProperties.Name="Abrir verificador de código QR de envío"
+                        Command="{Binding OpenQrScannerCommand}"
+                        Visibility="{Binding HasQrScannerService, Converter={StaticResource BoolToVisibility}}"
+                        Style="{StaticResource SecondaryCoolButtonStyle}"
+                        Margin="0,0,8,4" />
+                <Button Content="+ Nuevo envío"
+                        Command="{Binding CreateDispatchCommand}"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Margin="0,0,0,4" />
+            </WrapPanel>
         </Grid>
 
         <Border Grid.Row="3" Style="{StaticResource StatusBannerBorderStyle}">

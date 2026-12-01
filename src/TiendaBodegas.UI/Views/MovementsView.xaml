@@ -37,15 +37,23 @@
                            Margin="0,3,0,0" />
             </StackPanel>
 
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button Content="Leer QR"
+                        ToolTip="Verificar un comprobante de venta o ticket escaneando su QR o ingresando el código de 6 caracteres"
+                        AutomationProperties.Name="Abrir lector de código QR de comprobantes"
+                        Command="{Binding OpenQrScannerCommand}"
+                        Visibility="{Binding HasQrScannerService, Converter={StaticResource BoolToVisibility}}"
+                        Style="{StaticResource SecondaryCoolButtonStyle}"
+                        Margin="0,0,8,4" />
                 <Button Content="+ Registrar Entrada"
                         Command="{Binding RegisterEntryCommand}"
                         Style="{StaticResource SecondaryCoolButtonStyle}"
-                        Margin="0,0,10,0" />
+                        Margin="0,0,8,4" />
                 <Button Content="+ Registrar Venta / Salida"
                         Command="{Binding RegisterExitCommand}"
-                        Style="{StaticResource PrimaryButtonStyle}" />
-            </StackPanel>
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Margin="0,0,0,4" />
+            </WrapPanel>
         </Grid>
 
         <!-- Filtros -->

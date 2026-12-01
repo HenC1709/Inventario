@@ -159,4 +159,35 @@ public class DialogService : IDialogService
 
         window.ShowDialog();
     }
+
+    /// <summary>
+    /// Opens <see cref="QrScannerWindow"/> modally over the main window.
+    /// </summary>
+    public void ShowQrScanner(QrScannerViewModel viewModel)
+    {
+        var window = new QrScannerWindow(viewModel)
+        {
+            Owner = System.Windows.Application.Current?.MainWindow
+        };
+
+        window.ShowDialog();
+    }
+
+    /// <summary>
+    /// Opens an external HTTP or HTTPS URL in the user's default browser.
+    /// </summary>
+    public void OpenExternalUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            return;
+
+        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+            return;
+
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = uri.AbsoluteUri,
+            UseShellExecute = true
+        });
+    }
 }

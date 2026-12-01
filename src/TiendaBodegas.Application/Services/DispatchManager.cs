@@ -378,7 +378,7 @@ public class DispatchManager : IDispatchService
         var dto = ToDto(order);
         return new DispatchTicketDto(
             MovementId: order.Id,
-            Date: order.UpdatedAt,
+            Date: order.CreatedAt,
             ProductId: order.ProductId,
             ProductSku: order.ProductSku,
             ProductName: order.ProductName,

@@ -61,4 +61,14 @@ public interface IDialogService
     /// Opens the QR code preview and custom-generator modal dialog.
     /// </summary>
     void ShowQrCodePreview(QrCodePreviewViewModel viewModel) { }
+
+    /// <summary>
+    /// Opens the QR code scanner and verification modal dialog.
+    /// </summary>
+    void ShowQrScanner(QrScannerViewModel viewModel) { }
+
+    /// <summary>
+    /// Opens a safe external HTTP or HTTPS URL using the default system browser.
+    /// </summary>
+    void OpenExternalUrl(string url) { }
 }

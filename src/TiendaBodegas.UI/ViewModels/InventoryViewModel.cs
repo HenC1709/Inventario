@@ -44,6 +44,8 @@ public partial class InventoryViewModel : ObservableObject
     private readonly IDispatchService? _dispatchService;
     private readonly IAuthService? _authService;
     private readonly IQrCodeService? _qrCodeService;
+    private readonly IQrScannerService? _qrScannerService;
+    private readonly IQrImageReader? _qrImageReader;
 
     private List<ProductStockSummaryDto> _allItems = new();
     private List<ProductStockSummaryDto> _filteredItems = new();
@@ -251,7 +253,9 @@ public partial class InventoryViewModel : ObservableObject
         IPrinterService? printerService = null,
         IDispatchService? dispatchService = null,
         IAuthService? authService = null,
-        IQrCodeService? qrCodeService = null)
+        IQrCodeService? qrCodeService = null,
+        IQrScannerService? qrScannerService = null,
+        IQrImageReader? qrImageReader = null)
     {
         _catalogService = catalogService;
         _inventoryService = inventoryService;
@@ -263,6 +267,8 @@ public partial class InventoryViewModel : ObservableObject
         _dispatchService = dispatchService;
         _authService = authService;
         _qrCodeService = qrCodeService;
+        _qrScannerService = qrScannerService;
+        _qrImageReader = qrImageReader;
         _selectedStatusFilter = StatusFilters[0];
 
         if (_settingsService != null)
@@ -628,6 +634,60 @@ public partial class InventoryViewModel : ObservableObject
 
     /// <summary>Gets whether QR code generation is configured.</summary>
     public bool HasQrService => _qrCodeService != null;
+
+    /// <summary>Gets whether QR code reading and verification is configured.</summary>
+    public bool HasQrScannerService => _qrScannerService != null;
+
+    /// <summary>
+    /// Opens the QR scanner modal to verify product, dispatch, movement, or custom QR codes
+    /// and optionally filter the inventory table to a scanned product.
+    /// </summary>
+    [RelayCommand]
+    public void OpenQrScanner()
+    {
+        ClearStatus();
+        if (_qrScannerService == null)
+        {
+            SetErrorStatus("El servicio de lectura de QR no está disponible.");
+            return;
+        }
+
+        var vm = new QrScannerViewModel(
+            _qrScannerService,
+            _dialogService,
+            _qrImageReader,
+            _dispatchService,
+            _authService,
+            allowLocateProduct: true,
+            allowLocateDispatch: false,
+            windowTitle: "Leer y verificar código QR");
+        _dialogService.ShowQrScanner(vm);
+
+        if (vm.DidModifyDispatches)
+        {
+            LoadData();
+            DispatchCreated?.Invoke();
+        }
+
+        if (!string.IsNullOrWhiteSpace(vm.LocatedProductSku))
+        {
+            _isUpdatingFilters = true;
+            try
+            {
+                SelectedCategoryFilter = CategoryFilters.FirstOrDefault();
+                SelectedStatusFilter = StatusFilters[0];
+                SelectedSupplierFilter = SupplierFilters.FirstOrDefault();
+                SearchText = vm.LocatedProductSku;
+            }
+            finally
+            {
+                _isUpdatingFilters = false;
+            }
+
+            ApplyFiltersAndPagination(resetToFirstPage: true);
+            SetSuccessStatus($"Producto ubicado mediante código QR: {vm.LocatedProductSku}.");
+        }
+    }
 
     /// <summary>
     /// Opens the QR preview modal displaying a product QR code encoding SKU and product ID.

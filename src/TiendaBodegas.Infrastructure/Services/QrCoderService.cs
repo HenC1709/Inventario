@@ -84,7 +84,7 @@ public sealed class QrCoderService : IQrCodeService
             order.ProductSku,
             order.Quantity,
             order.RecipientName,
-            order.UpdatedAt);
+            order.CreatedAt);
         var png = GeneratePng(payload, DefaultPreviewPixelsPerModule, thermalOptimized: true);
         var folio = $"ENV-{order.Id:0000}";
 
