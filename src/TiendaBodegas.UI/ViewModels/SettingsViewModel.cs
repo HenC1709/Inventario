@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
 using TiendaBodegas.Domain.Entities;
+using TiendaBodegas.Domain.Enums;
 using TiendaBodegas.UI.Services;
 
 namespace TiendaBodegas.UI.ViewModels;
@@ -18,6 +19,11 @@ public sealed record CurrencyOption(string Code, string Label);
 /// Display option pairing a theme identifier with its Spanish label.
 /// </summary>
 public sealed record ThemeOption(string Code, string Label);
+
+/// <summary>
+/// Display option pairing a <see cref="CreditFeeMode"/> value with its Spanish label.
+/// </summary>
+public sealed record CreditFeeModeOption(CreditFeeMode Mode, string Label);
 
 /// <summary>
 /// ViewModel managing persisted application preferences with <see cref="System.ComponentModel.INotifyDataErrorInfo"/> validation
@@ -58,6 +64,33 @@ public partial class SettingsViewModel : ValidatableViewModel
     private string _shippingRatePerMinuteText = "0";
 
     [ObservableProperty]
+    private bool _enableCashPayment = true;
+
+    [ObservableProperty]
+    private bool _enableTransferPayment = true;
+
+    [ObservableProperty]
+    private bool _enableCardPayment = true;
+
+    [ObservableProperty]
+    private bool _enableAddiPayment = true;
+
+    [ObservableProperty]
+    private bool _enableSistecreditoPayment = true;
+
+    [ObservableProperty]
+    private bool _enableStoreCreditPayment = true;
+
+    [ObservableProperty]
+    private string _addiCommissionPercentText = "6";
+
+    [ObservableProperty]
+    private string _sistecreditoCommissionPercentText = "5";
+
+    [ObservableProperty]
+    private CreditFeeMode _selectedCreditFeeMode = CreditFeeMode.AddToCustomer;
+
+    [ObservableProperty]
     private string _businessNameError = string.Empty;
 
     [ObservableProperty]
@@ -65,6 +98,9 @@ public partial class SettingsViewModel : ValidatableViewModel
 
     [ObservableProperty]
     private string _shippingRatesError = string.Empty;
+
+    [ObservableProperty]
+    private string _paymentSettingsError = string.Empty;
 
     [ObservableProperty]
     private string _statusMessage = string.Empty;
@@ -99,6 +135,15 @@ public partial class SettingsViewModel : ValidatableViewModel
         new ThemeOption("Light", "Claro"),
         new ThemeOption("Dark", "Oscuro"),
         new ThemeOption("System", "Seguir al sistema")
+    };
+
+    /// <summary>
+    /// Gets selectable modes for applying Addi and Sistecrédito percentages.
+    /// </summary>
+    public IReadOnlyList<CreditFeeModeOption> CreditFeeModeOptions { get; } = new[]
+    {
+        new CreditFeeModeOption(CreditFeeMode.AddToCustomer, "Sumar al precio del cliente (recargo visible)"),
+        new CreditFeeModeOption(CreditFeeMode.DeductFromStore, "Descontar a la tienda (comisión asumida)")
     };
 
     /// <summary>
@@ -212,6 +257,15 @@ public partial class SettingsViewModel : ValidatableViewModel
             ShippingBaseFeeText = settings.ShippingBaseFee.ToString("0.##", CultureInfo.InvariantCulture);
             ShippingRatePerKmText = settings.ShippingRatePerKm.ToString("0.##", CultureInfo.InvariantCulture);
             ShippingRatePerMinuteText = settings.ShippingRatePerMinute.ToString("0.##", CultureInfo.InvariantCulture);
+            EnableCashPayment = settings.IsPaymentMethodEnabled(PaymentMethodType.Cash);
+            EnableTransferPayment = settings.IsPaymentMethodEnabled(PaymentMethodType.Transfer);
+            EnableCardPayment = settings.IsPaymentMethodEnabled(PaymentMethodType.Card);
+            EnableAddiPayment = settings.IsPaymentMethodEnabled(PaymentMethodType.Addi);
+            EnableSistecreditoPayment = settings.IsPaymentMethodEnabled(PaymentMethodType.Sistecredito);
+            EnableStoreCreditPayment = settings.IsPaymentMethodEnabled(PaymentMethodType.StoreCredit);
+            AddiCommissionPercentText = settings.AddiCommissionPercent.ToString("0.##", CultureInfo.InvariantCulture);
+            SistecreditoCommissionPercentText = settings.SistecreditoCommissionPercent.ToString("0.##", CultureInfo.InvariantCulture);
+            SelectedCreditFeeMode = settings.CreditFeeMode;
 
             BusinessNameError = string.Empty;
             SetPropertyError(nameof(BusinessName), null);
@@ -219,6 +273,8 @@ public partial class SettingsViewModel : ValidatableViewModel
             SetPropertyError(nameof(LowStockThresholdText), null);
             ShippingRatesError = string.Empty;
             SetPropertyError(nameof(ShippingBaseFeeText), null);
+            PaymentSettingsError = string.Empty;
+            SetPropertyError(nameof(AddiCommissionPercentText), null);
             ExchangeRatePreviewText = string.Empty;
             ClearStatus();
             Users?.LoadData();
@@ -268,15 +324,20 @@ public partial class SettingsViewModel : ValidatableViewModel
         ValidateBusinessName();
         ValidateLowStockThreshold();
         ValidateShippingRates();
+        ValidatePaymentSettings();
 
         if (HasErrors
             || !TryParseNonNegativeInt(LowStockThresholdText, out var threshold)
             || !TryParseNonNegativeDecimal(ShippingBaseFeeText, out var baseFee)
             || !TryParseNonNegativeDecimal(ShippingRatePerKmText, out var perKm)
-            || !TryParseNonNegativeDecimal(ShippingRatePerMinuteText, out var perMin))
+            || !TryParseNonNegativeDecimal(ShippingRatePerMinuteText, out var perMin)
+            || !TryParseCommissionPercent(AddiCommissionPercentText, out var addiCommission)
+            || !TryParseCommissionPercent(SistecreditoCommissionPercentText, out var sistecreditoCommission))
         {
             return;
         }
+
+        var enabledMethodsCsv = BuildEnabledPaymentMethodsCsv();
 
         CancelPreviewRequest();
         IsBusy = true;
@@ -289,7 +350,11 @@ public partial class SettingsViewModel : ValidatableViewModel
                 SelectedThemeMode,
                 shippingBaseFee: baseFee,
                 shippingRatePerKm: perKm,
-                shippingRatePerMinute: perMin);
+                shippingRatePerMinute: perMin,
+                enabledPaymentMethods: enabledMethodsCsv,
+                addiCommissionPercent: addiCommission,
+                sistecreditoCommissionPercent: sistecreditoCommission,
+                creditFeeMode: SelectedCreditFeeMode);
             _savedCurrencyCode = result.Settings.CurrencyCode;
             ExchangeRatePreviewText = string.Empty;
 
@@ -320,6 +385,17 @@ public partial class SettingsViewModel : ValidatableViewModel
         {
             IsBusy = false;
         }
+    }
+
+    /// <summary>
+    /// Resets the Addi and Sistecrédito percentage inputs to current Colombia market reference values (6% / 5%).
+    /// </summary>
+    [RelayCommand]
+    public void RestoreDefaultCreditRates()
+    {
+        AddiCommissionPercentText = PaymentMethodCatalog.DefaultAddiCommissionPercent.ToString("0.##", CultureInfo.InvariantCulture);
+        SistecreditoCommissionPercentText = PaymentMethodCatalog.DefaultSistecreditoCommissionPercent.ToString("0.##", CultureInfo.InvariantCulture);
+        ValidatePaymentSettings();
     }
 
     /// <summary>
@@ -475,6 +551,51 @@ public partial class SettingsViewModel : ValidatableViewModel
         var error = valid ? string.Empty : "Las tarifas de envío (base, km y minuto) deben ser valores numéricos mayores o iguales a 0.";
         ShippingRatesError = error;
         SetPropertyError(nameof(ShippingBaseFeeText), error);
+    }
+
+    private void ValidatePaymentSettings()
+    {
+        string error;
+        if (string.IsNullOrWhiteSpace(BuildEnabledPaymentMethodsCsv()))
+        {
+            error = "Debe mantener al menos un medio de pago habilitado.";
+        }
+        else if (!TryParseCommissionPercent(AddiCommissionPercentText, out _)
+            || !TryParseCommissionPercent(SistecreditoCommissionPercentText, out _))
+        {
+            error = "Las comisiones de Addi y Sistecrédito deben ser porcentajes válidos entre 0 y 100.";
+        }
+        else
+        {
+            error = string.Empty;
+        }
+
+        PaymentSettingsError = error;
+        SetPropertyError(nameof(AddiCommissionPercentText), error);
+    }
+
+    private string BuildEnabledPaymentMethodsCsv()
+    {
+        var selected = new List<PaymentMethodType>();
+        if (EnableCashPayment) selected.Add(PaymentMethodType.Cash);
+        if (EnableTransferPayment) selected.Add(PaymentMethodType.Transfer);
+        if (EnableCardPayment) selected.Add(PaymentMethodType.Card);
+        if (EnableAddiPayment) selected.Add(PaymentMethodType.Addi);
+        if (EnableSistecreditoPayment) selected.Add(PaymentMethodType.Sistecredito);
+        if (EnableStoreCreditPayment) selected.Add(PaymentMethodType.StoreCredit);
+        return PaymentMethodCatalog.SerializeEnabledMethods(selected);
+    }
+
+    private static bool TryParseCommissionPercent(string? text, out decimal value)
+    {
+        value = 0m;
+        if (string.IsNullOrWhiteSpace(text))
+            return true;
+
+        var normalized = text.Trim().Replace(',', '.');
+        return decimal.TryParse(normalized, NumberStyles.Number, CultureInfo.InvariantCulture, out value)
+            && value >= 0m
+            && value <= 100m;
     }
 
     private static bool TryParseNonNegativeDecimal(string? text, out decimal value)

@@ -1,5 +1,6 @@
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Domain.Entities;
+using TiendaBodegas.Domain.Enums;
 
 namespace TiendaBodegas.Application.Interfaces;
 
@@ -28,7 +29,11 @@ public interface ISettingsService
         string? themeMode = null,
         decimal? shippingBaseFee = null,
         decimal? shippingRatePerKm = null,
-        decimal? shippingRatePerMinute = null);
+        decimal? shippingRatePerMinute = null,
+        string? enabledPaymentMethods = null,
+        decimal? addiCommissionPercent = null,
+        decimal? sistecreditoCommissionPercent = null,
+        CreditFeeMode? creditFeeMode = null);
 
     /// <summary>
     /// Validates and persists preferences, converting catalog prices at the daily exchange rate
@@ -42,6 +47,10 @@ public interface ISettingsService
         CancellationToken cancellationToken = default,
         decimal? shippingBaseFee = null,
         decimal? shippingRatePerKm = null,
-        decimal? shippingRatePerMinute = null);
+        decimal? shippingRatePerMinute = null,
+        string? enabledPaymentMethods = null,
+        decimal? addiCommissionPercent = null,
+        decimal? sistecreditoCommissionPercent = null,
+        CreditFeeMode? creditFeeMode = null);
 }
 

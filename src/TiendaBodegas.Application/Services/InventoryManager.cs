@@ -16,6 +16,8 @@ public class InventoryManager : IInventoryService
     private readonly ISupplierRepository? _supplierRepository;
     private readonly IProductModificationRepository? _modificationRepository;
     private readonly IAuthService? _authService;
+    private readonly ISettingsService? _settingsService;
+    private readonly IStoreCreditRepository? _storeCreditRepository;
 
     /// <summary>
     /// Initializes a new instance of <see cref="InventoryManager"/>.
@@ -25,13 +27,17 @@ public class InventoryManager : IInventoryService
         IProductRepository productRepository,
         ISupplierRepository? supplierRepository = null,
         IProductModificationRepository? modificationRepository = null,
-        IAuthService? authService = null)
+        IAuthService? authService = null,
+        ISettingsService? settingsService = null,
+        IStoreCreditRepository? storeCreditRepository = null)
     {
         _movementRepository = movementRepository;
         _productRepository = productRepository;
         _supplierRepository = supplierRepository;
         _modificationRepository = modificationRepository;
         _authService = authService;
+        _settingsService = settingsService;
+        _storeCreditRepository = storeCreditRepository;
     }
 
     /// <summary>
@@ -48,11 +54,95 @@ public class InventoryManager : IInventoryService
                 break;
 
             case MovementType.Exit:
-                RegisterExit(request.ProductId, request.Quantity, request.Notes);
+                RegisterSaleExit(request);
                 break;
 
             default:
                 throw new ArgumentOutOfRangeException(nameof(request), "El tipo de movimiento especificado no es válido.");
+        }
+    }
+
+    private void RegisterSaleExit(StockMovementRequest request)
+    {
+        ValidateQuantity(request.Quantity);
+        var product = GetRequiredProduct(request.ProductId);
+
+        var availableStock = GetTotalStockByProduct(request.ProductId);
+        if (availableStock < request.Quantity)
+        {
+            throw new InvalidOperationException(
+                $"Stock insuficiente. Disponible: {availableStock}, solicitado: {request.Quantity}.");
+        }
+
+        var settings = _settingsService?.GetSettings();
+        if (settings != null && !settings.IsPaymentMethodEnabled(request.PaymentMethod))
+        {
+            throw new InvalidOperationException(
+                $"El medio de pago {PaymentMethodCatalog.GetLabel(request.PaymentMethod)} está desactivado en Ajustes.");
+        }
+
+        var reference = (request.PaymentReference ?? string.Empty).Trim();
+        if (PaymentMethodCatalog.RequiresApprovalReference(request.PaymentMethod) && string.IsNullOrWhiteSpace(reference))
+        {
+            throw new ArgumentException(
+                $"En ventas por {PaymentMethodCatalog.GetLabel(request.PaymentMethod)}, el código de aprobación o referencia es obligatorio.",
+                nameof(request));
+        }
+
+        var customerName = (request.CustomerName ?? string.Empty).Trim();
+        if (PaymentMethodCatalog.RequiresCustomerName(request.PaymentMethod) && string.IsNullOrWhiteSpace(customerName))
+        {
+            throw new ArgumentException(
+                "Para registrar una venta a Crédito propio, indique el nombre del cliente.",
+                nameof(request));
+        }
+
+        var grossAmount = product.SalePrice * request.Quantity;
+        var commissionPercent = settings?.GetCommissionPercent(request.PaymentMethod) ?? 0m;
+        var feeMode = settings?.CreditFeeMode ?? CreditFeeMode.AddToCustomer;
+        var breakdown = PaymentMethodCatalog.CalculateFeeBreakdown(
+            grossAmount,
+            commissionPercent,
+            feeMode,
+            settings?.CurrencyCode);
+
+        var now = DateTime.Now;
+        var (actorGuid, actorName) = ResolveCurrentActorIdentity();
+        var newMovement = new StockMovement(
+            request.ProductId,
+            request.Quantity,
+            MovementType.Exit,
+            request.Notes ?? string.Empty,
+            now,
+            actorGuid,
+            actorName,
+            request.PaymentMethod,
+            reference,
+            customerName,
+            commissionPercent,
+            breakdown.FeeAmount,
+            breakdown.StoreNetAmount,
+            breakdown.AddedToCustomer);
+
+        _movementRepository.Add(newMovement);
+
+        if (request.PaymentMethod == PaymentMethodType.StoreCredit && _storeCreditRepository != null)
+        {
+            var account = new StoreCreditAccount(
+                customerName: customerName,
+                originalAmount: grossAmount,
+                productSummary: $"{request.Quantity} x {product.Name}",
+                movementId: newMovement.Id,
+                dispatchId: null,
+                customerDocument: request.CustomerDocument,
+                customerPhone: request.CustomerPhone,
+                dueDate: request.CreditDueDate,
+                notes: request.Notes ?? string.Empty,
+                createdByGuid: actorGuid,
+                createdByName: actorName,
+                createdAt: now);
+
+            _storeCreditRepository.AddAccount(account);
         }
     }
 
@@ -146,6 +236,12 @@ public class InventoryManager : IInventoryService
                 var actorGuid = filter.PerformedByGuid.Value;
                 query = query.Where(m => m.PerformedByGuid == actorGuid);
             }
+
+            if (filter.PaymentMethod.HasValue)
+            {
+                var paymentMethod = filter.PaymentMethod.Value;
+                query = query.Where(m => m.MovementType == MovementType.Exit && m.PaymentMethod == paymentMethod);
+            }
         }
 
         return query
@@ -171,7 +267,10 @@ public class InventoryManager : IInventoryService
             var unitPrice = hasProduct
                 ? (m.MovementType == MovementType.Exit ? product!.SalePrice : product!.PurchasePrice)
                 : 0m;
-            var totalAmount = unitPrice * m.Quantity;
+            var baseAmount = unitPrice * m.Quantity;
+            var totalAmount = m.MovementType == MovementType.Exit && m.FeeAddedToCustomer
+                ? baseAmount + m.CommissionAmount
+                : baseAmount;
 
             var movementTypeLabel = m.MovementType switch
             {
@@ -179,6 +278,10 @@ public class InventoryManager : IInventoryService
                 MovementType.Exit => "Salida",
                 _ => m.MovementType.ToString()
             };
+
+            var resolvedNet = m.NetAmount > 0m
+                ? m.NetAmount
+                : (m.FeeAddedToCustomer ? baseAmount : Math.Max(0m, baseAmount - m.CommissionAmount));
 
             return new StockMovementDisplayDto(
                 m.Id,
@@ -194,7 +297,14 @@ public class InventoryManager : IInventoryService
                 totalAmount,
                 m.Notes,
                 m.PerformedByGuid,
-                m.PerformedByName);
+                m.PerformedByName,
+                m.PaymentMethod,
+                m.PaymentReference,
+                m.CustomerName,
+                m.CommissionPercent,
+                m.CommissionAmount,
+                resolvedNet,
+                m.FeeAddedToCustomer);
         }).ToList();
     }
 

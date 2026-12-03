@@ -25,7 +25,11 @@ public sealed record DispatchTicketDto(
     string OriginChannel = "",
     string PaymentPlatform = "",
     string CourierName = "",
-    bool ShippingPaidByCustomerOnDelivery = false)
+    bool ShippingPaidByCustomerOnDelivery = false,
+    string SalePaymentMethodLabel = "",
+    decimal CommissionAmount = 0m,
+    decimal CommissionPercent = 0m,
+    bool FeeAddedToCustomer = false)
 {
     /// <summary>Gets the product subtotal prior to shipping fee.</summary>
     public decimal ResolvedSubtotal => SubtotalAmount ?? (UnitPrice * Quantity);

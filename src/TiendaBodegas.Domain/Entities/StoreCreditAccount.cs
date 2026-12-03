@@ -1,0 +1,157 @@
+using TiendaBodegas.Domain.Enums;
+
+namespace TiendaBodegas.Domain.Entities;
+
+/// <summary>
+/// Represents an internal store credit receivable account opened for a customer on a sale, dispatch, or manual balance.
+/// </summary>
+public class StoreCreditAccount
+{
+    public int Id { get; private set; }
+    public string CustomerName { get; private set; } = string.Empty;
+    public string CustomerDocument { get; private set; } = string.Empty;
+    public string CustomerPhone { get; private set; } = string.Empty;
+    public int? MovementId { get; private set; }
+    public int? DispatchId { get; private set; }
+    public string ProductSummary { get; private set; } = string.Empty;
+    public decimal OriginalAmount { get; private set; }
+    public decimal PaidAmount { get; private set; }
+    public decimal RemainingBalance => Status == StoreCreditStatus.Cancelled
+        ? 0m
+        : Math.Max(0m, OriginalAmount - PaidAmount);
+    public StoreCreditStatus Status { get; private set; }
+    public DateTime CreatedAt { get; private set; }
+    public DateTime? DueDate { get; private set; }
+    public DateTime UpdatedAt { get; private set; }
+    public string Notes { get; private set; } = string.Empty;
+    public Guid? CreatedByGuid { get; private set; }
+    public string CreatedByName { get; private set; } = "Sistema";
+
+    /// <summary>Parameterless constructor for serialization and hydration.</summary>
+    public StoreCreditAccount() { }
+
+    /// <summary>Initializes a new open store credit account.</summary>
+    public StoreCreditAccount(
+        string customerName,
+        decimal originalAmount,
+        string productSummary = "",
+        int? movementId = null,
+        int? dispatchId = null,
+        string customerDocument = "",
+        string customerPhone = "",
+        DateTime? dueDate = null,
+        string notes = "",
+        Guid? createdByGuid = null,
+        string createdByName = "Sistema",
+        DateTime? createdAt = null)
+    {
+        if (string.IsNullOrWhiteSpace(customerName))
+            throw new ArgumentException("El nombre del cliente es obligatorio para crédito propio.", nameof(customerName));
+
+        if (originalAmount <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(originalAmount), "El monto del crédito debe ser mayor a cero.");
+
+        var now = createdAt ?? DateTime.Now;
+        CustomerName = customerName.Trim();
+        CustomerDocument = (customerDocument ?? string.Empty).Trim();
+        CustomerPhone = (customerPhone ?? string.Empty).Trim();
+        MovementId = movementId.HasValue && movementId.Value > 0 ? movementId : null;
+        DispatchId = dispatchId.HasValue && dispatchId.Value > 0 ? dispatchId : null;
+        ProductSummary = (productSummary ?? string.Empty).Trim();
+        OriginalAmount = originalAmount;
+        PaidAmount = 0m;
+        Status = StoreCreditStatus.Open;
+        CreatedAt = now;
+        DueDate = dueDate?.Date;
+        UpdatedAt = now;
+        Notes = (notes ?? string.Empty).Trim();
+        CreatedByGuid = createdByGuid.HasValue && createdByGuid.Value != Guid.Empty ? createdByGuid : null;
+        CreatedByName = string.IsNullOrWhiteSpace(createdByName) ? "Sistema" : createdByName.Trim();
+    }
+
+    /// <summary>Hydrates a persisted store credit account record.</summary>
+    public static StoreCreditAccount Hydrate(
+        int id,
+        string customerName,
+        string customerDocument,
+        string customerPhone,
+        int? movementId,
+        int? dispatchId,
+        string productSummary,
+        decimal originalAmount,
+        decimal paidAmount,
+        StoreCreditStatus status,
+        DateTime createdAt,
+        DateTime? dueDate,
+        DateTime updatedAt,
+        string notes,
+        Guid? createdByGuid,
+        string createdByName)
+    {
+        return new StoreCreditAccount
+        {
+            Id = id,
+            CustomerName = customerName,
+            CustomerDocument = customerDocument,
+            CustomerPhone = customerPhone,
+            MovementId = movementId,
+            DispatchId = dispatchId,
+            ProductSummary = productSummary,
+            OriginalAmount = originalAmount,
+            PaidAmount = paidAmount,
+            Status = status,
+            CreatedAt = createdAt,
+            DueDate = dueDate,
+            UpdatedAt = updatedAt,
+            Notes = notes,
+            CreatedByGuid = createdByGuid.HasValue && createdByGuid.Value != Guid.Empty ? createdByGuid : null,
+            CreatedByName = string.IsNullOrWhiteSpace(createdByName) ? "Sistema" : createdByName.Trim()
+        };
+    }
+
+    /// <summary>Assigns the persisted identifier after insertion.</summary>
+    public void AssignId(int id)
+    {
+        if (id <= 0)
+            throw new ArgumentOutOfRangeException(nameof(id), "Id must be greater than zero.");
+
+        if (Id == 0)
+            Id = id;
+    }
+
+    /// <summary>Applies a customer installment to this account and settles it when the balance reaches zero.</summary>
+    public void ApplyPayment(decimal amount, DateTime? timestamp = null)
+    {
+        if (Status != StoreCreditStatus.Open)
+            throw new InvalidOperationException("Solo se pueden registrar abonos en créditos en estado Pendiente.");
+
+        if (amount <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(amount), "El monto del abono debe ser mayor a cero.");
+
+        if (amount > RemainingBalance)
+            throw new InvalidOperationException("El monto del abono no puede superar el saldo pendiente del crédito.");
+
+        PaidAmount += amount;
+        UpdatedAt = timestamp ?? DateTime.Now;
+        if (OriginalAmount - PaidAmount <= 0m)
+        {
+            PaidAmount = OriginalAmount;
+            Status = StoreCreditStatus.Paid;
+        }
+    }
+
+    /// <summary>Voids an open credit account (for example, when an order or dispatch is cancelled).</summary>
+    public void Cancel(string reason, DateTime? timestamp = null)
+    {
+        if (Status != StoreCreditStatus.Open)
+            throw new InvalidOperationException("Solo se pueden anular créditos en estado Pendiente.");
+
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new ArgumentException("Indique el motivo para anular el crédito.", nameof(reason));
+
+        Status = StoreCreditStatus.Cancelled;
+        var noteSuffix = $"Anulado: {reason.Trim()}";
+        Notes = string.IsNullOrWhiteSpace(Notes) ? noteSuffix : $"{Notes} · {noteSuffix}";
+        UpdatedAt = timestamp ?? DateTime.Now;
+    }
+}

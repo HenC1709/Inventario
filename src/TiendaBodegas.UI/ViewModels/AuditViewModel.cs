@@ -87,7 +87,8 @@ public partial class AuditViewModel : ObservableObject
         new StringFilterOption("Venta", "Ventas"),
         new StringFilterOption("Entrada", "Entradas"),
         new StringFilterOption("Inventario", "Ajustes inventario"),
-        new StringFilterOption("Envío", "Envíos")
+        new StringFilterOption("Envío", "Envíos"),
+        new StringFilterOption("Cartera", "Cartera / Abonos")
     };
 
     /// <summary>Gets whether the filtered event list is empty.</summary>

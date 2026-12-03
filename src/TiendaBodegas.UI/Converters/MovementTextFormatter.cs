@@ -44,6 +44,18 @@ public static class MovementTextFormatter
         var units = movement.Quantity == 1 ? "unidad" : "unidades";
         var text = $"{BuildDateLabel(movement.Date, now)} • {movement.Quantity} {units} ({movement.ProductName})";
 
+        if (movement.MovementType == MovementType.Exit)
+        {
+            if (movement.HasCommission && movement.FeeAddedToCustomer)
+                text = $"{text} • +{movement.CommissionPercent:0.##}% {movement.PaymentMethodLabel}";
+
+            if (movement.HasCustomerName)
+                text = $"{text} • Cliente: {movement.CustomerName}";
+
+            if (movement.HasPaymentReference)
+                text = $"{text} • Ref: {movement.PaymentReference}";
+        }
+
         var hasCustomNote = !string.IsNullOrWhiteSpace(movement.Notes)
             && !movement.Notes.StartsWith("Orden #", StringComparison.OrdinalIgnoreCase);
 

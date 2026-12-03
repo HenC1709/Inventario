@@ -20,6 +20,7 @@ public partial class MainViewModel : ObservableObject
     private readonly SuppliersViewModel _suppliersViewModel;
     private readonly MovementsViewModel _movementsViewModel;
     private readonly DispatchesViewModel? _dispatchesViewModel;
+    private readonly StoreCreditsViewModel? _storeCreditsViewModel;
     private readonly AuditViewModel? _auditViewModel;
     private readonly ReportsViewModel _reportsViewModel;
     private readonly SettingsViewModel _settingsViewModel;
@@ -27,6 +28,7 @@ public partial class MainViewModel : ObservableObject
     private readonly ISettingsService? _settingsService;
     private readonly IToastService? _toastService;
     private readonly IDispatchService? _dispatchService;
+    private readonly IStoreCreditService? _storeCreditService;
     private readonly ObservableCollection<ToastItem> _fallbackToasts = new();
 
     [ObservableProperty]
@@ -47,6 +49,13 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>Gets whether there are pending shipments awaiting owner approval.</summary>
     public bool HasPendingDispatches => PendingDispatchesCount > 0;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOpenStoreCredits))]
+    private int _openStoreCreditsCount;
+
+    /// <summary>Gets whether there are open internal store credit accounts with pending balances.</summary>
+    public bool HasOpenStoreCredits => OpenStoreCreditsCount > 0;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDistinctUserRole))]
@@ -119,6 +128,7 @@ public partial class MainViewModel : ObservableObject
         NavigationSection.Suppliers => "Directorio comercial de proveedores",
         NavigationSection.Sales => "Historial de entradas, salidas y tickets",
         NavigationSection.Dispatches => "Rectificación, aprobación, tickets y devoluciones de envíos",
+        NavigationSection.StoreCredits => "Cartera de crédito propio, saldos pendientes y abonos",
         NavigationSection.Audit => "Auditoría separada por GUID de empleado y exportación JSON",
         NavigationSection.Reports => "Exportación de reportes y auditoría",
         NavigationSection.Settings => "Preferencias, respaldos y empleados",
@@ -148,6 +158,9 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Gets whether the Dispatches section is currently active.</summary>
     public bool IsDispatchesActive => ActiveSection == NavigationSection.Dispatches;
 
+    /// <summary>Gets whether the Store Credits section is currently active.</summary>
+    public bool IsStoreCreditsActive => ActiveSection == NavigationSection.StoreCredits;
+
     /// <summary>Gets whether the Audit section is currently active.</summary>
     public bool IsAuditActive => ActiveSection == NavigationSection.Audit;
 
@@ -173,17 +186,21 @@ public partial class MainViewModel : ObservableObject
         IToastService? toastService = null,
         DispatchesViewModel? dispatchesViewModel = null,
         IDispatchService? dispatchService = null,
-        AuditViewModel? auditViewModel = null)
+        AuditViewModel? auditViewModel = null,
+        StoreCreditsViewModel? storeCreditsViewModel = null,
+        IStoreCreditService? storeCreditService = null)
     {
         _authService = authService;
         _settingsService = settingsService;
         _toastService = toastService;
         _dispatchService = dispatchService;
+        _storeCreditService = storeCreditService;
         _dashboardViewModel = dashboardViewModel;
         _inventoryViewModel = inventoryViewModel;
         _suppliersViewModel = suppliersViewModel;
         _movementsViewModel = movementsViewModel;
         _dispatchesViewModel = dispatchesViewModel;
+        _storeCreditsViewModel = storeCreditsViewModel;
         _auditViewModel = auditViewModel;
         _reportsViewModel = reportsViewModel;
         _settingsViewModel = settingsViewModel;
@@ -191,12 +208,27 @@ public partial class MainViewModel : ObservableObject
         _currentViewModel = _inventoryViewModel;
         _inventoryCount = _inventoryViewModel.TotalProductsCount;
         _inventoryViewModel.TotalProductCountChanged += count => InventoryCount = count;
-        _inventoryViewModel.DispatchCreated += RefreshPendingDispatchesCount;
+        _inventoryViewModel.DispatchCreated += () =>
+        {
+            RefreshPendingDispatchesCount();
+            RefreshOpenStoreCreditsCount();
+        };
         _dashboardViewModel.NavigateToInventoryRequested += ShowInventory;
         _dashboardViewModel.NavigateToCriticalAlertsRequested += ShowInventoryLowStock;
 
         if (_dispatchesViewModel != null)
-            _dispatchesViewModel.DispatchesChanged += RefreshPendingDispatchesCount;
+        {
+            _dispatchesViewModel.DispatchesChanged += () =>
+            {
+                RefreshPendingDispatchesCount();
+                RefreshOpenStoreCreditsCount();
+            };
+        }
+
+        if (_storeCreditsViewModel != null)
+            _storeCreditsViewModel.CreditsChanged += RefreshOpenStoreCreditsCount;
+
+        _movementsViewModel.MovementRecorded += RefreshOpenStoreCreditsCount;
 
         if (backupService != null)
             backupService.DatabaseRestored += OnDatabaseRestored;
@@ -208,6 +240,7 @@ public partial class MainViewModel : ObservableObject
         }
 
         RefreshPendingDispatchesCount();
+        RefreshOpenStoreCreditsCount();
         ObserveStatusNotifications();
     }
 
@@ -234,6 +267,7 @@ public partial class MainViewModel : ObservableObject
 
         _toastService?.Clear();
         RefreshPendingDispatchesCount();
+        RefreshOpenStoreCreditsCount();
         ShowInventory();
     }
 
@@ -278,6 +312,7 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsSuppliersActive));
         OnPropertyChanged(nameof(IsSalesActive));
         OnPropertyChanged(nameof(IsDispatchesActive));
+        OnPropertyChanged(nameof(IsStoreCreditsActive));
         OnPropertyChanged(nameof(IsAuditActive));
         OnPropertyChanged(nameof(IsReportsActive));
         OnPropertyChanged(nameof(IsSettingsActive));
@@ -367,6 +402,22 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Navigates to the internal Store Credits (Cartera) section and refreshes open balances and installments.
+    /// </summary>
+    [RelayCommand]
+    public void ShowStoreCredits()
+    {
+        if (_storeCreditsViewModel == null)
+            return;
+
+        _storeCreditsViewModel.LoadData();
+        RefreshOpenStoreCreditsCount();
+        ActiveSection = NavigationSection.StoreCredits;
+        CurrentViewModel = _storeCreditsViewModel;
+        CurrentSectionTitle = "Cartera";
+    }
+
+    /// <summary>
     /// Navigates to the dedicated admin-only per-employee Audit section and refreshes summaries and events.
     /// </summary>
     [RelayCommand]
@@ -423,9 +474,19 @@ public partial class MainViewModel : ObservableObject
         _dashboardViewModel.LoadData();
         _reportsViewModel.LoadData();
         _dispatchesViewModel?.LoadData();
+        _storeCreditsViewModel?.LoadData();
         _auditViewModel?.LoadData();
         InventoryCount = _inventoryViewModel.TotalProductsCount;
         RefreshPendingDispatchesCount();
+        RefreshOpenStoreCreditsCount();
+    }
+
+    private void RefreshOpenStoreCreditsCount()
+    {
+        if (_storeCreditService != null)
+            OpenStoreCreditsCount = _storeCreditService.GetOpenCount();
+        else if (_storeCreditsViewModel != null)
+            OpenStoreCreditsCount = _storeCreditsViewModel.OpenAccountsCount;
     }
 
     private void RefreshPendingDispatchesCount()
@@ -446,6 +507,8 @@ public partial class MainViewModel : ObservableObject
         SubscribeStatus(_movementsViewModel, () => _movementsViewModel.StatusMessage, () => _movementsViewModel.IsErrorMessage, "Ventas");
         if (_dispatchesViewModel != null)
             SubscribeStatus(_dispatchesViewModel, () => _dispatchesViewModel.StatusMessage, () => _dispatchesViewModel.IsErrorMessage, "Envíos");
+        if (_storeCreditsViewModel != null)
+            SubscribeStatus(_storeCreditsViewModel, () => _storeCreditsViewModel.StatusMessage, () => _storeCreditsViewModel.IsErrorMessage, "Cartera");
         if (_auditViewModel != null)
             SubscribeStatus(_auditViewModel, () => _auditViewModel.StatusMessage, () => _auditViewModel.IsErrorMessage, "Auditoría");
         SubscribeStatus(_reportsViewModel, () => _reportsViewModel.StatusMessage, () => _reportsViewModel.IsErrorMessage, "Reportes");

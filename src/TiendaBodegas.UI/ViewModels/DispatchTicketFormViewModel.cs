@@ -83,6 +83,27 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
     private string _paymentPlatform = "Nequi";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPrepaidTransfer))]
+    [NotifyPropertyChangedFor(nameof(IsPrepaidStoreCredit))]
+    [NotifyPropertyChangedFor(nameof(IsPrepaidReferenceRequired))]
+    [NotifyPropertyChangedFor(nameof(PrepaidReferenceLabel))]
+    [NotifyPropertyChangedFor(nameof(ShowPrepaidCommissionPreview))]
+    [NotifyPropertyChangedFor(nameof(PrepaidCommissionPreviewText))]
+    [NotifyPropertyChangedFor(nameof(PrepaidHelperNotice))]
+    [NotifyPropertyChangedFor(nameof(GrandTotalText))]
+    [NotifyPropertyChangedFor(nameof(CollectionSummaryValue))]
+    private PaymentMethodType _selectedPrepaidMethod = PaymentMethodType.Transfer;
+
+    [ObservableProperty]
+    private string _customerDocument = string.Empty;
+
+    [ObservableProperty]
+    private string _customerPhone = string.Empty;
+
+    [ObservableProperty]
+    private DateTime? _creditDueDate;
+
+    [ObservableProperty]
     private string _referenceCode = string.Empty;
 
     [ObservableProperty]
@@ -150,6 +171,64 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
         "Otro"
     ];
 
+    /// <summary>Gets enabled non-COD store payment methods available under Pago previo / Crédito.</summary>
+    public ObservableCollection<PaymentMethodOption> PrepaidPaymentMethods { get; } = new();
+
+    /// <summary>Gets whether the selected prepaid/credit method is bank transfer (showing Nequi/Bancolombia selector).</summary>
+    public bool IsPrepaidTransfer => SelectedPrepaidMethod == PaymentMethodType.Transfer;
+
+    /// <summary>Gets whether the selected prepaid/credit method is internal store credit.</summary>
+    public bool IsPrepaidStoreCredit => SelectedPrepaidMethod == PaymentMethodType.StoreCredit;
+
+    /// <summary>Gets whether the selected prepaid/credit method requires a reference or approval code.</summary>
+    public bool IsPrepaidReferenceRequired => IsPrepaid && SelectedPrepaidMethod != PaymentMethodType.StoreCredit;
+
+    /// <summary>Gets the contextual label for the prepaid reference or approval code input.</summary>
+    public string PrepaidReferenceLabel => SelectedPrepaidMethod switch
+    {
+        PaymentMethodType.Addi => "Código de aprobación Addi *",
+        PaymentMethodType.Sistecredito => "Código de aprobación Sistecrédito *",
+        PaymentMethodType.StoreCredit => "Referencia interna (opcional)",
+        PaymentMethodType.Card => "N° de aprobación / comprobante *",
+        _ => "N° de referencia / comprobante *"
+    };
+
+    /// <summary>Gets whether an Addi or Sistecrédito commission summary should be shown.</summary>
+    public bool ShowPrepaidCommissionPreview => IsPrepaid && PaymentMethodCatalog.SupportsCommission(SelectedPrepaidMethod);
+
+    /// <summary>Gets the live surcharge/commission preview for Addi or Sistecrédito dispatches.</summary>
+    public string PrepaidCommissionPreviewText
+    {
+        get
+        {
+            if (!ShowPrepaidCommissionPreview)
+                return string.Empty;
+
+            var baseTotal = CalculateSubtotal() + CalculateParsedShippingFee();
+            var settings = _settingsService?.GetSettings();
+            var pct = settings?.GetCommissionPercent(SelectedPrepaidMethod) ?? 0m;
+            var feeMode = settings?.CreditFeeMode ?? CreditFeeMode.AddToCustomer;
+            var breakdown = PaymentMethodCatalog.CalculateFeeBreakdown(baseTotal, pct, feeMode, CurrencyCode);
+            var label = PaymentMethodCatalog.GetLabel(SelectedPrepaidMethod);
+
+            if (pct <= 0m)
+                return $"{label}: total financiado {CurrencyFormatter.Format(baseTotal, CurrencyCode)} (sin porcentaje configurado en Ajustes)";
+
+            return breakdown.AddedToCustomer
+                ? $"{label} (+{pct:0.##}% al cliente): base {CurrencyFormatter.Format(breakdown.BaseAmount, CurrencyCode)} + recargo {CurrencyFormatter.Format(breakdown.FeeAmount, CurrencyCode)} = Total cliente {CurrencyFormatter.Format(breakdown.CustomerTotal, CurrencyCode)}"
+                : $"{label} (comisión tienda {pct:0.##}%): cliente paga {CurrencyFormatter.Format(breakdown.CustomerTotal, CurrencyCode)} · comisión -{CurrencyFormatter.Format(breakdown.FeeAmount, CurrencyCode)} · neto tienda {CurrencyFormatter.Format(breakdown.StoreNetAmount, CurrencyCode)}";
+        }
+    }
+
+    /// <summary>Gets contextual verification guidance matching the chosen prepaid/credit payment method.</summary>
+    public string PrepaidHelperNotice => SelectedPrepaidMethod switch
+    {
+        PaymentMethodType.Addi => "Addi: el producto se despacha tras verificar el código de aprobación. El ticket 80 mm se habilita cuando el administrador aprueba el envío.",
+        PaymentMethodType.Sistecredito => "Sistecrédito: el producto se despacha tras verificar la aprobación del crédito. El ticket 80 mm se habilita al aprobar el envío.",
+        PaymentMethodType.StoreCredit => "Crédito propio: se creará automáticamente una cuenta por cobrar en Cartera a nombre del destinatario. Si el envío se detiene o devuelve, el crédito se anula automáticamente.",
+        _ => "Transferencia / pago previo: el producto se entrega una vez el administrador verifique el comprobante e ingreso en banco. El ticket 80 mm se habilita al aprobar."
+    };
+
     /// <summary>Gets whether the product selector dropdown should be shown.</summary>
     public bool CanSelectProduct => AvailableProducts.Count > 1;
 
@@ -206,8 +285,22 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
     /// <summary>Gets the formatted product subtotal for the currently entered dispatch quantity.</summary>
     public string EstimatedTotalText => CurrencyFormatter.Format(CalculateSubtotal(), CurrencyCode);
 
-    /// <summary>Gets the formatted grand total (product subtotal + shipping fee).</summary>
-    public string GrandTotalText => CurrencyFormatter.Format(CalculateSubtotal() + CalculateParsedShippingFee(), CurrencyCode);
+    /// <summary>Gets the formatted grand total (product subtotal + shipping fee + customer credit surcharge when active).</summary>
+    public string GrandTotalText
+    {
+        get
+        {
+            var baseTotal = CalculateSubtotal() + CalculateParsedShippingFee();
+            if (!IsPrepaid || !PaymentMethodCatalog.SupportsCommission(SelectedPrepaidMethod))
+                return CurrencyFormatter.Format(baseTotal, CurrencyCode);
+
+            var settings = _settingsService?.GetSettings();
+            var pct = settings?.GetCommissionPercent(SelectedPrepaidMethod) ?? 0m;
+            var feeMode = settings?.CreditFeeMode ?? CreditFeeMode.AddToCustomer;
+            var breakdown = PaymentMethodCatalog.CalculateFeeBreakdown(baseTotal, pct, feeMode, CurrencyCode);
+            return CurrencyFormatter.Format(breakdown.CustomerTotal, CurrencyCode);
+        }
+    }
 
     /// <summary>Gets the contextual total label adapting to COD vs. Prepaid and shipping collection mode.</summary>
     public string CollectionSummaryLabel
@@ -298,13 +391,46 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
             AvailableProducts.Add(item);
         }
 
+        var enabledMethods = settingsService?.GetSettings().GetEnabledPaymentMethods() ?? PaymentMethodCatalog.All;
+        foreach (var method in enabledMethods.Where(m => m != PaymentMethodType.Cash))
+            PrepaidPaymentMethods.Add(new PaymentMethodOption(method, PaymentMethodCatalog.GetLabel(method)));
+
+        if (PrepaidPaymentMethods.Count == 0)
+            PrepaidPaymentMethods.Add(new PaymentMethodOption(PaymentMethodType.Transfer, PaymentMethodCatalog.GetLabel(PaymentMethodType.Transfer)));
+
+        _selectedPrepaidMethod = PrepaidPaymentMethods[0].Method;
+
         RecalculateSuggestedShippingFee();
     }
 
-    partial void OnSelectedProductChanged(ProductStockSummaryDto value) => ValidateQuantity();
-    partial void OnQuantityTextChanged(string value) => ValidateQuantity();
+    partial void OnSelectedProductChanged(ProductStockSummaryDto value)
+    {
+        ValidateQuantity();
+        OnPropertyChanged(nameof(PrepaidCommissionPreviewText));
+    }
+
+    partial void OnQuantityTextChanged(string value)
+    {
+        ValidateQuantity();
+        OnPropertyChanged(nameof(PrepaidCommissionPreviewText));
+    }
+
     partial void OnRecipientNameChanged(string value) => ValidateRecipient();
     partial void OnDestinationAddressChanged(string value) => ValidateDestination();
+
+    partial void OnSelectedPrepaidMethodChanged(PaymentMethodType value)
+    {
+        FormError = string.Empty;
+        if (value == PaymentMethodType.StoreCredit)
+        {
+            ReferenceError = string.Empty;
+            SetPropertyError(nameof(ReferenceCode), string.Empty);
+        }
+        else if (!string.IsNullOrWhiteSpace(ReferenceError))
+        {
+            ValidateReferenceCode();
+        }
+    }
 
     partial void OnIsCashOnDeliveryChanged(bool value)
     {
@@ -319,6 +445,9 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
             ValidateReferenceCode();
         }
 
+        OnPropertyChanged(nameof(IsPrepaidReferenceRequired));
+        OnPropertyChanged(nameof(ShowPrepaidCommissionPreview));
+        OnPropertyChanged(nameof(PrepaidCommissionPreviewText));
         PaymentModeChanged?.Invoke(value);
     }
 
@@ -348,6 +477,7 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
             _hasManualFeeOverride = true;
 
         ValidateRouteAndFee();
+        OnPropertyChanged(nameof(PrepaidCommissionPreviewText));
     }
 
     /// <summary>Selects cash-on-delivery (contra entrega) modality.</summary>
@@ -415,6 +545,12 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
                     ? string.Empty
                     : (SelectedOriginChannel ?? string.Empty).Trim();
 
+                var resolvedPlatform = IsPrepaid
+                    ? (SelectedPrepaidMethod == PaymentMethodType.Transfer
+                        ? PaymentPlatform
+                        : PaymentMethodCatalog.GetLabel(SelectedPrepaidMethod))
+                    : string.Empty;
+
                 CreatedOrder = _dispatchService.CreatePendingDispatch(new CreateDispatchRequest(
                     ProductId,
                     quantity,
@@ -427,10 +563,14 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
                     IsPrepaid ? ReferenceCode : string.Empty,
                     Notes,
                     normalizedChannel,
-                    IsPrepaid ? PaymentPlatform : string.Empty,
+                    resolvedPlatform,
                     IsPrepaid ? ProofFilePath : string.Empty,
                     IsCashOnDelivery ? CourierName : string.Empty,
-                    IsCashOnDelivery && ShippingPaidByCustomerOnDelivery));
+                    IsCashOnDelivery && ShippingPaidByCustomerOnDelivery,
+                    IsCashOnDelivery ? PaymentMethodType.Cash : SelectedPrepaidMethod,
+                    IsPrepaid && IsPrepaidStoreCredit ? CustomerDocument : string.Empty,
+                    IsPrepaid && IsPrepaidStoreCredit ? CustomerPhone : string.Empty,
+                    IsPrepaid && IsPrepaidStoreCredit ? CreditDueDate : null));
 
                 RequestClose?.Invoke(true);
                 return;
@@ -546,8 +686,10 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
 
     private void ValidateReferenceCode()
     {
-        var error = IsManagedDispatchFlow && IsPrepaid && string.IsNullOrWhiteSpace(ReferenceCode)
-            ? "El número de referencia o comprobante es obligatorio en pago previo."
+        var error = IsManagedDispatchFlow && IsPrepaidReferenceRequired && string.IsNullOrWhiteSpace(ReferenceCode)
+            ? (PaymentMethodCatalog.RequiresApprovalReference(SelectedPrepaidMethod)
+                ? $"El código de aprobación de {PaymentMethodCatalog.GetLabel(SelectedPrepaidMethod)} es obligatorio."
+                : "El número de referencia o comprobante es obligatorio en pago previo.")
             : string.Empty;
 
         ReferenceError = error;

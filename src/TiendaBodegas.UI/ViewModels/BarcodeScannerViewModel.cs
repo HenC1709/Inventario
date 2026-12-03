@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
 using TiendaBodegas.Application.Services;
+using TiendaBodegas.Domain.Enums;
 using TiendaBodegas.UI.Services;
 
 namespace TiendaBodegas.UI.ViewModels;
@@ -44,6 +45,19 @@ public partial class BarcodeScannerViewModel : ObservableObject
 
     [ObservableProperty]
     private int _actionQuantity = 1;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowQuickPaymentReference))]
+    [NotifyPropertyChangedFor(nameof(QuickPaymentReferenceLabel))]
+    [NotifyPropertyChangedFor(nameof(ShowQuickCustomerName))]
+    [NotifyPropertyChangedFor(nameof(SaleButtonLabel))]
+    private PaymentMethodType _selectedPaymentMethod = PaymentMethodType.Cash;
+
+    [ObservableProperty]
+    private string _quickPaymentReference = string.Empty;
+
+    [ObservableProperty]
+    private string _quickCustomerName = string.Empty;
 
     [ObservableProperty]
     private string _actionNotes = string.Empty;
@@ -90,6 +104,20 @@ public partial class BarcodeScannerViewModel : ObservableObject
 
     /// <summary>Gets clickable near-match product suggestions when manual input did not match exactly.</summary>
     public ObservableCollection<ProductStockSummaryDto> Suggestions { get; } = new();
+
+    /// <summary>Gets the enabled store payment methods available for quick barcode sales.</summary>
+    public ObservableCollection<PaymentMethodOption> PaymentMethods { get; } = new();
+
+    /// <summary>Gets whether a payment reference input should be shown for the chosen quick-sale payment method.</summary>
+    public bool ShowQuickPaymentReference => SelectedPaymentMethod is not (PaymentMethodType.Cash or PaymentMethodType.StoreCredit);
+
+    /// <summary>Gets the contextual label for the quick-sale payment reference input.</summary>
+    public string QuickPaymentReferenceLabel => PaymentMethodCatalog.RequiresApprovalReference(SelectedPaymentMethod)
+        ? $"Código aprobación {PaymentMethodCatalog.GetLabel(SelectedPaymentMethod)} *"
+        : "Referencia / comprobante (opcional)";
+
+    /// <summary>Gets whether the customer name field should be shown for a quick Crédito propio sale.</summary>
+    public bool ShowQuickCustomerName => SelectedPaymentMethod == PaymentMethodType.StoreCredit;
 
     /// <summary>Gets whether decoding 1D barcodes from image files is configured.</summary>
     public bool HasImageReader => _barcodeImageReader != null;
@@ -161,10 +189,26 @@ public partial class BarcodeScannerViewModel : ObservableObject
     /// <summary>Gets whether near-match clickable suggestions are displayed.</summary>
     public bool HasSuggestions => Suggestions.Count > 0;
 
-    /// <summary>Gets the dynamic sale CTA label showing exact quantity and estimated total.</summary>
-    public string SaleButtonLabel => CurrentResult?.Product != null
-        ? $"Registrar venta ({ActionQuantity} u. · {CurrencyFormatter.Format(CurrentResult.Product.SalePrice * ActionQuantity, _currencyCode)})"
-        : "Registrar venta";
+    /// <summary>Gets the dynamic sale CTA label showing exact quantity and customer total (including credit surcharge when active).</summary>
+    public string SaleButtonLabel
+    {
+        get
+        {
+            if (CurrentResult?.Product == null)
+                return "Registrar venta";
+
+            var baseAmount = CurrentResult.Product.SalePrice * ActionQuantity;
+            var settings = _settingsService?.GetSettings();
+            var pct = settings?.GetCommissionPercent(SelectedPaymentMethod) ?? 0m;
+            var feeMode = settings?.CreditFeeMode ?? CreditFeeMode.AddToCustomer;
+            var breakdown = PaymentMethodCatalog.CalculateFeeBreakdown(baseAmount, pct, feeMode, _currencyCode);
+            var formattedTotal = CurrencyFormatter.Format(breakdown.CustomerTotal, _currencyCode);
+
+            return breakdown.AddedToCustomer
+                ? $"Registrar venta ({ActionQuantity} u. · {formattedTotal}, +{pct:0.##}%)"
+                : $"Registrar venta ({ActionQuantity} u. · {formattedTotal})";
+        }
+    }
 
     /// <summary>Gets the SKU chosen via <see cref="LocateProductCommand"/>, if any.</summary>
     public string? LocatedProductSku { get; private set; }
@@ -202,6 +246,13 @@ public partial class BarcodeScannerViewModel : ObservableObject
         _settingsService = settingsService;
         _allowLocateProduct = allowLocateProduct;
         _currencyCode = CurrencyFormatter.NormalizeCurrencyCode(_settingsService?.GetSettings().CurrencyCode);
+
+        var enabledMethods = _settingsService?.GetSettings().GetEnabledPaymentMethods() ?? PaymentMethodCatalog.All;
+        foreach (var method in enabledMethods)
+            PaymentMethods.Add(new PaymentMethodOption(method, PaymentMethodCatalog.GetLabel(method)));
+
+        if (PaymentMethods.Count > 0)
+            _selectedPaymentMethod = PaymentMethods[0].Method;
 
         if (!string.IsNullOrWhiteSpace(windowTitle))
             WindowTitle = windowTitle.Trim();
@@ -331,14 +382,25 @@ public partial class BarcodeScannerViewModel : ObservableObject
 
         try
         {
-            _inventoryService.RegisterExit(product.ProductId, ActionQuantity, notes);
+            _inventoryService.RegisterMovement(new StockMovementRequest(
+                product.ProductId,
+                MovementType.Exit,
+                ActionQuantity,
+                notes,
+                SelectedPaymentMethod,
+                ShowQuickPaymentReference ? (QuickPaymentReference?.Trim() ?? string.Empty) : string.Empty,
+                ShowQuickCustomerName ? (QuickCustomerName?.Trim() ?? string.Empty) : string.Empty));
+
             DidModifyInventory = true;
             var soldQty = ActionQuantity;
+            var methodLabel = PaymentMethodCatalog.GetLabel(SelectedPaymentMethod);
             ActionNotes = string.Empty;
+            QuickPaymentReference = string.Empty;
+            QuickCustomerName = string.Empty;
             ActionQuantity = 1;
 
             ReloadCurrentProduct(product.ProductSku);
-            SetSuccessStatus($"Venta registrada: {soldQty} u. de \"{product.ProductName}\". Nuevo stock: {CurrentResult?.Product?.TotalStock ?? 0} u.");
+            SetSuccessStatus($"Venta registrada ({methodLabel}): {soldQty} u. de \"{product.ProductName}\". Nuevo stock: {CurrentResult?.Product?.TotalStock ?? 0} u.");
             ScanResultRevealed?.Invoke(false);
             RequestInputFocus?.Invoke();
         }
@@ -379,6 +441,8 @@ public partial class BarcodeScannerViewModel : ObservableObject
         ScannedInputText = string.Empty;
         ActionQuantity = 1;
         ActionNotes = string.Empty;
+        QuickPaymentReference = string.Empty;
+        QuickCustomerName = string.Empty;
         CurrentResult = null;
         Suggestions.Clear();
         ClearStatus();

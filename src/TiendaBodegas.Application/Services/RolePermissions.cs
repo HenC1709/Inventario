@@ -17,6 +17,8 @@ public enum AccessArea
     Sales,
     /// <summary>Shipments and dispatch rectification.</summary>
     Dispatches,
+    /// <summary>Internal store credit ledger and customer installments.</summary>
+    StoreCredits,
     /// <summary>Per-employee GUID audit workspace.</summary>
     Audit,
     /// <summary>Reports and exports.</summary>
@@ -37,9 +39,14 @@ public static class RolePermissions
     public static bool CanAccess(UserRole role, AccessArea area) => role switch
     {
         UserRole.Administrator => true,
-        UserRole.Seller => area is AccessArea.Dashboard or AccessArea.Inventory or AccessArea.Sales or AccessArea.Dispatches,
+        UserRole.Seller => area is AccessArea.Dashboard or AccessArea.Inventory or AccessArea.Sales or AccessArea.Dispatches or AccessArea.StoreCredits,
         _ => false
     };
+
+    /// <summary>
+    /// Returns whether <paramref name="role"/> may void or cancel an open internal store credit account.
+    /// </summary>
+    public static bool CanCancelStoreCredit(UserRole role) => role == UserRole.Administrator;
 
     /// <summary>
     /// Returns whether <paramref name="role"/> may approve, stop, dispatch, or register returns for shipments.

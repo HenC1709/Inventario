@@ -39,6 +39,13 @@ public class DispatchOrder
     public string ProofFilePath { get; private set; } = string.Empty;
     public string CourierName { get; private set; } = string.Empty;
     public bool ShippingPaidByCustomerOnDelivery { get; private set; }
+    public PaymentMethodType SalePaymentMethod { get; private set; } = PaymentMethodType.Cash;
+    public decimal CommissionPercent { get; private set; }
+    public decimal CommissionAmount { get; private set; }
+    public bool FeeAddedToCustomer { get; private set; }
+    public decimal NetAmount => FeeAddedToCustomer
+        ? SubtotalAmount + ShippingFee
+        : Math.Max(0m, TotalAmount - CommissionAmount);
 
     /// <summary>
     /// Parameterless constructor for serialization/hydration.
@@ -70,7 +77,11 @@ public class DispatchOrder
         string proofFilePath = "",
         string courierName = "",
         bool shippingPaidByCustomerOnDelivery = false,
-        Guid? createdByGuid = null)
+        Guid? createdByGuid = null,
+        PaymentMethodType? salePaymentMethod = null,
+        decimal commissionPercent = 0m,
+        decimal commissionAmount = 0m,
+        bool feeAddedToCustomer = false)
     {
         var now = createdAt ?? DateTime.Now;
         CreatedAt = now;
@@ -85,7 +96,10 @@ public class DispatchOrder
         DistanceKm = Math.Max(0m, distanceKm);
         EstimatedMinutes = Math.Max(0, estimatedMinutes);
         ShippingFee = Math.Max(0m, shippingFee);
-        TotalAmount = SubtotalAmount + ShippingFee;
+        CommissionPercent = Math.Clamp(commissionPercent, 0m, 100m);
+        CommissionAmount = Math.Max(0m, commissionAmount);
+        FeeAddedToCustomer = feeAddedToCustomer && CommissionAmount > 0m;
+        TotalAmount = SubtotalAmount + ShippingFee + (FeeAddedToCustomer ? CommissionAmount : 0m);
         PaymentMethod = paymentMethod;
         Status = DispatchStatus.PendingReview;
         RecipientName = (recipientName ?? string.Empty).Trim();
@@ -99,6 +113,8 @@ public class DispatchOrder
         ProofFilePath = (proofFilePath ?? string.Empty).Trim();
         CourierName = (courierName ?? string.Empty).Trim();
         ShippingPaidByCustomerOnDelivery = paymentMethod == DispatchPaymentMethod.CashOnDelivery && shippingPaidByCustomerOnDelivery;
+        SalePaymentMethod = salePaymentMethod
+            ?? (paymentMethod == DispatchPaymentMethod.CashOnDelivery ? PaymentMethodType.Cash : PaymentMethodType.Transfer);
     }
 
     /// <summary>
@@ -135,7 +151,11 @@ public class DispatchOrder
         string courierName = "",
         bool shippingPaidByCustomerOnDelivery = false,
         Guid? createdByGuid = null,
-        Guid? reviewedByGuid = null)
+        Guid? reviewedByGuid = null,
+        PaymentMethodType? salePaymentMethod = null,
+        decimal commissionPercent = 0m,
+        decimal commissionAmount = 0m,
+        bool feeAddedToCustomer = false)
     {
         var order = new DispatchOrder
         {
@@ -169,7 +189,12 @@ public class DispatchOrder
             PaymentPlatform = paymentPlatform,
             ProofFilePath = proofFilePath,
             CourierName = courierName,
-            ShippingPaidByCustomerOnDelivery = shippingPaidByCustomerOnDelivery
+            ShippingPaidByCustomerOnDelivery = shippingPaidByCustomerOnDelivery,
+            SalePaymentMethod = salePaymentMethod
+                ?? (paymentMethod == DispatchPaymentMethod.CashOnDelivery ? PaymentMethodType.Cash : PaymentMethodType.Transfer),
+            CommissionPercent = Math.Clamp(commissionPercent, 0m, 100m),
+            CommissionAmount = Math.Max(0m, commissionAmount),
+            FeeAddedToCustomer = feeAddedToCustomer && commissionAmount > 0m
         };
         return order;
     }

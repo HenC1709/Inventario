@@ -156,6 +156,136 @@
                     </Grid>
                     <TextBlock Text="{Binding ShippingRatesError}" Style="{StaticResource FieldErrorTextStyle}" />
 
+                    <Border Height="1" Background="{DynamicResource Pearl200Brush}" Margin="0,18,0,14" />
+
+                    <TextBlock Text="Medios de Pago y Crédito (POS)"
+                               FontSize="13.5"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Activa los medios disponibles en Ventas, lector de barras y Envíos. Addi y Sistecrédito pactan su tarifa por contrato (referencia en Colombia: 6% Addi y 5% Sistecrédito), pero puedes editar el % manualmente según el criterio de tu tienda."
+                               FontSize="12"
+                               Foreground="{DynamicResource Stone600Brush}"
+                               TextWrapping="Wrap"
+                               Margin="0,3,0,10" />
+
+                    <UniformGrid Columns="3" Margin="0,0,0,10">
+                        <CheckBox Content="Efectivo"
+                                  IsChecked="{Binding EnableCashPayment, Mode=TwoWay}"
+                                  IsEnabled="{Binding IsNotBusy}"
+                                  Foreground="{DynamicResource TextPrimaryBrush}"
+                                  FontSize="12.5"
+                                  Margin="0,4,10,4"
+                                  Cursor="Hand"
+                                  AutomationProperties.Name="Habilitar pago en Efectivo" />
+                        <CheckBox Content="Transferencia"
+                                  IsChecked="{Binding EnableTransferPayment, Mode=TwoWay}"
+                                  IsEnabled="{Binding IsNotBusy}"
+                                  Foreground="{DynamicResource TextPrimaryBrush}"
+                                  FontSize="12.5"
+                                  Margin="0,4,10,4"
+                                  Cursor="Hand"
+                                  AutomationProperties.Name="Habilitar pago por Transferencia" />
+                        <CheckBox Content="Tarjeta"
+                                  IsChecked="{Binding EnableCardPayment, Mode=TwoWay}"
+                                  IsEnabled="{Binding IsNotBusy}"
+                                  Foreground="{DynamicResource TextPrimaryBrush}"
+                                  FontSize="12.5"
+                                  Margin="0,4,10,4"
+                                  Cursor="Hand"
+                                  AutomationProperties.Name="Habilitar pago con Tarjeta" />
+                        <CheckBox Content="Addi"
+                                  IsChecked="{Binding EnableAddiPayment, Mode=TwoWay}"
+                                  IsEnabled="{Binding IsNotBusy}"
+                                  Foreground="{DynamicResource TextPrimaryBrush}"
+                                  FontSize="12.5"
+                                  Margin="0,4,10,4"
+                                  Cursor="Hand"
+                                  AutomationProperties.Name="Habilitar pago con Addi" />
+                        <CheckBox Content="Sistecrédito"
+                                  IsChecked="{Binding EnableSistecreditoPayment, Mode=TwoWay}"
+                                  IsEnabled="{Binding IsNotBusy}"
+                                  Foreground="{DynamicResource TextPrimaryBrush}"
+                                  FontSize="12.5"
+                                  Margin="0,4,10,4"
+                                  Cursor="Hand"
+                                  AutomationProperties.Name="Habilitar pago con Sistecrédito" />
+                        <CheckBox Content="Crédito propio"
+                                  IsChecked="{Binding EnableStoreCreditPayment, Mode=TwoWay}"
+                                  IsEnabled="{Binding IsNotBusy}"
+                                  Foreground="{DynamicResource TextPrimaryBrush}"
+                                  FontSize="12.5"
+                                  Margin="0,4,10,4"
+                                  Cursor="Hand"
+                                  AutomationProperties.Name="Habilitar Crédito propio de tienda" />
+                    </UniformGrid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Porcentaje Addi (%)"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,0,5" />
+                            <TextBox Text="{Binding AddiCommissionPercentText, UpdateSourceTrigger=PropertyChanged}"
+                                     IsEnabled="{Binding IsNotBusy}"
+                                     Background="{DynamicResource Pearl50Brush}"
+                                     Tag="Ej. 6"
+                                     AutomationProperties.Name="Porcentaje aplicado para Addi"
+                                     Style="{StaticResource ModernTextBoxStyle}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Porcentaje Sistecrédito (%)"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,0,5" />
+                            <TextBox Text="{Binding SistecreditoCommissionPercentText, UpdateSourceTrigger=PropertyChanged}"
+                                     IsEnabled="{Binding IsNotBusy}"
+                                     Background="{DynamicResource Pearl50Brush}"
+                                     Tag="Ej. 5"
+                                     AutomationProperties.Name="Porcentaje aplicado para Sistecrédito"
+                                     Style="{StaticResource ModernTextBoxStyle}" />
+                        </StackPanel>
+
+                        <Button Grid.Column="4"
+                                Content="Referencia 6% / 5%"
+                                Command="{Binding RestoreDefaultCreditRatesCommand}"
+                                IsEnabled="{Binding IsNotBusy}"
+                                ToolTip="Restaurar porcentajes de referencia en Colombia (6% Addi y 5% Sistecrédito)"
+                                AutomationProperties.Name="Restaurar porcentajes de referencia de Addi y Sistecrédito"
+                                Style="{StaticResource SecondaryCoolButtonStyle}"
+                                VerticalAlignment="Bottom" />
+                    </Grid>
+
+                    <TextBlock Text="Cómo aplicar el % en Addi y Sistecrédito"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,12,0,5" />
+                    <ComboBox ItemsSource="{Binding CreditFeeModeOptions}"
+                              SelectedValue="{Binding SelectedCreditFeeMode, Mode=TwoWay}"
+                              SelectedValuePath="Mode"
+                              DisplayMemberPath="Label"
+                              IsEnabled="{Binding IsNotBusy}"
+                              Background="{DynamicResource Pearl50Brush}"
+                              AutomationProperties.Name="Modo de aplicación del porcentaje de Addi y Sistecrédito"
+                              Style="{StaticResource ModernComboBoxStyle}" />
+                    <TextBlock Text="En 'Sumar al precio del cliente' el total sube y el ticket muestra el recargo de forma visible (normativa SIC). En 'Descontar a la tienda' el cliente paga el precio de etiqueta y se calcula el neto de liquidación."
+                               FontSize="11.5"
+                               Foreground="{DynamicResource TextMutedBrush}"
+                               TextWrapping="Wrap"
+                               Margin="0,5,0,0" />
+                    <TextBlock Text="{Binding PaymentSettingsError}" Style="{StaticResource FieldErrorTextStyle}" />
+
                     <!-- Aviso de tasa de cambio del día -->
                     <Border Background="{DynamicResource Cool50Brush}"
                             BorderBrush="{DynamicResource Cool200Brush}"

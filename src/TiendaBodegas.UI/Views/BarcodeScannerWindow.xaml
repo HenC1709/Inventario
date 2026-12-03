@@ -417,6 +417,55 @@
                                             </StackPanel>
                                         </Grid>
 
+                                        <!-- Medio de pago rápido (Efectivo, Transferencia, Tarjeta, Addi, Sistecrédito, Crédito propio) -->
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="175" />
+                                                <ColumnDefinition Width="12" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="Medio de pago"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           Margin="0,0,0,4" />
+                                                <ComboBox ItemsSource="{Binding PaymentMethods}"
+                                                          SelectedValue="{Binding SelectedPaymentMethod, Mode=TwoWay}"
+                                                          SelectedValuePath="Method"
+                                                          DisplayMemberPath="Label"
+                                                          AutomationProperties.Name="Medio de pago para venta rápida"
+                                                          Style="{StaticResource ModernComboBoxStyle}" />
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="2"
+                                                        Visibility="{Binding ShowQuickPaymentReference, Converter={StaticResource BoolToVisibility}}">
+                                                <TextBlock Text="{Binding QuickPaymentReferenceLabel}"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           Margin="0,0,0,4" />
+                                                <TextBox Text="{Binding QuickPaymentReference, UpdateSourceTrigger=PropertyChanged}"
+                                                         Tag="Ej. ADDI-94821 o SISTE-44201"
+                                                         AutomationProperties.Name="Referencia o código de aprobación"
+                                                         Style="{StaticResource ModernTextBoxStyle}" />
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="2"
+                                                        Visibility="{Binding ShowQuickCustomerName, Converter={StaticResource BoolToVisibility}}">
+                                                <TextBlock Text="Cliente (Crédito propio) *"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           Margin="0,0,0,4" />
+                                                <TextBox Text="{Binding QuickCustomerName, UpdateSourceTrigger=PropertyChanged}"
+                                                         Tag="Nombre del cliente para cartera"
+                                                         AutomationProperties.Name="Nombre del cliente para venta rápida a crédito propio"
+                                                         Style="{StaticResource ModernTextBoxStyle}" />
+                                            </StackPanel>
+                                        </Grid>
+
                                         <WrapPanel Orientation="Horizontal">
                                             <Button Content="{Binding SaleButtonLabel}"
                                                     Command="{Binding RegisterSaleCommand}"

@@ -37,7 +37,11 @@ public sealed record DispatchOrderDto(
     string CourierName = "",
     bool ShippingPaidByCustomerOnDelivery = false,
     Guid? CreatedByGuid = null,
-    Guid? ReviewedByGuid = null)
+    Guid? ReviewedByGuid = null,
+    PaymentMethodType SalePaymentMethod = PaymentMethodType.Cash,
+    decimal CommissionPercent = 0m,
+    decimal CommissionAmount = 0m,
+    bool FeeAddedToCustomer = false)
 {
     /// <summary>Gets the compact 8-character GUID code of the employee who created this dispatch.</summary>
     public string CreatedByShortGuid => CreatedByGuid.HasValue && CreatedByGuid.Value != Guid.Empty
@@ -97,9 +101,27 @@ public sealed record DispatchOrderDto(
     public string PaymentMethodLabel => PaymentMethod switch
     {
         DispatchPaymentMethod.CashOnDelivery => "Contra entrega",
-        DispatchPaymentMethod.Prepaid => "Pago previo",
+        DispatchPaymentMethod.Prepaid => SalePaymentMethod switch
+        {
+            PaymentMethodType.Addi => "Addi",
+            PaymentMethodType.Sistecredito => "Sistecrédito",
+            PaymentMethodType.StoreCredit => "Crédito propio",
+            PaymentMethodType.Card => "Tarjeta",
+            _ => "Pago previo"
+        },
         _ => PaymentMethod.ToString()
     };
+
+    /// <summary>Gets the localized Spanish label for the underlying POS payment method.</summary>
+    public string SalePaymentMethodLabel => PaymentMethodCatalog.GetLabel(SalePaymentMethod);
+
+    /// <summary>Gets whether a provider commission (Addi or Sistecrédito) applies to this dispatch.</summary>
+    public bool HasCommission => CommissionAmount > 0m;
+
+    /// <summary>Gets the net store payout after any provider commission.</summary>
+    public decimal NetAmount => FeeAddedToCustomer
+        ? SubtotalAmount + ShippingFee
+        : Math.Max(0m, TotalAmount - CommissionAmount);
 
     /// <summary>Gets whether this dispatch uses cash-on-delivery modality.</summary>
     public bool IsCashOnDelivery => PaymentMethod == DispatchPaymentMethod.CashOnDelivery;

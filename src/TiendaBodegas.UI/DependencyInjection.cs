@@ -38,10 +38,12 @@ public static class DependencyInjection
         services.AddSingleton<IStockMovementRepository, SqliteStockMovementRepository>();
         services.AddSingleton<IProductModificationRepository, SqliteProductModificationRepository>();
         services.AddSingleton<IDispatchRepository, SqliteDispatchRepository>();
+        services.AddSingleton<IStoreCreditRepository, SqliteStoreCreditRepository>();
         services.AddSingleton<ISettingsRepository, SqliteSettingsRepository>();
         services.AddSingleton<IExchangeRateService, DailyExchangeRateService>();
         services.AddSingleton<IInventoryService, InventoryManager>();
         services.AddSingleton<IDispatchService, DispatchManager>();
+        services.AddSingleton<IStoreCreditService, StoreCreditManager>();
         services.AddSingleton<IEmployeeAuditService, EmployeeAuditManager>();
         services.AddSingleton<ICatalogService, CatalogManager>();
         services.AddSingleton<ISettingsService, SettingsManager>();
@@ -75,6 +77,7 @@ public static class DependencyInjection
         services.AddSingleton<SuppliersViewModel>();
         services.AddSingleton<MovementsViewModel>();
         services.AddSingleton<DispatchesViewModel>();
+        services.AddSingleton<StoreCreditsViewModel>();
         services.AddSingleton<AuditViewModel>();
         services.AddSingleton<ReportsViewModel>();
         services.AddSingleton<UserManagementViewModel>();

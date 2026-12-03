@@ -1,6 +1,7 @@
 <Window x:Class="TiendaBodegas.UI.Views.DispatchTicketWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:TiendaBodegas.UI.Views.Controls"
         Title="{Binding Title}"
         Icon="pack://application:,,,/StockFlow;component/Assets/Inventory.ico"
         Width="568"
@@ -326,9 +327,9 @@
                                             </Style>
                                         </Button.Style>
                                     </Button>
-                                    <Button Content="Pago previo"
+                                    <Button Content="Pago previo / Crédito"
                                             Command="{Binding SelectPrepaidCommand}"
-                                            AutomationProperties.Name="Modalidad de pago previo o transferencia">
+                                            AutomationProperties.Name="Modalidad de pago previo, Addi, Sistecrédito o Crédito propio">
                                         <Button.Style>
                                             <Style TargetType="Button" BasedOn="{StaticResource PrimarySegmentItemStyle}">
                                                 <Style.Triggers>
@@ -558,7 +559,7 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- PAGO PREVIO / TRANSFERENCIA -->
+                            <!-- PAGO PREVIO / CRÉDITO (Transferencia, Tarjeta, Addi, Sistecrédito, Crédito propio) -->
                             <Border Background="{DynamicResource Pearl50Brush}"
                                     BorderBrush="{DynamicResource FeedBlueBorderBrush}"
                                     BorderThickness="1"
@@ -574,28 +575,97 @@
                                         </Grid.ColumnDefinitions>
 
                                         <StackPanel Grid.Column="0">
-                                            <Label Target="{Binding ElementName=PaymentPlatformCombo}"
-                                                   Content="Medio de pago"
+                                            <Label Target="{Binding ElementName=PrepaidMethodCombo}"
+                                                   Content="Tipo de pago"
                                                    Style="{StaticResource ModalFieldLabelStyle}"
                                                    Margin="0,0,0,4" />
-                                            <ComboBox x:Name="PaymentPlatformCombo"
-                                                      ItemsSource="{Binding PaymentPlatformOptions}"
-                                                      SelectedItem="{Binding PaymentPlatform, Mode=TwoWay}"
-                                                      AutomationProperties.Name="Medio de pago previo"
+                                            <ComboBox x:Name="PrepaidMethodCombo"
+                                                      ItemsSource="{Binding PrepaidPaymentMethods}"
+                                                      SelectedValue="{Binding SelectedPrepaidMethod, Mode=TwoWay}"
+                                                      SelectedValuePath="Method"
+                                                      DisplayMemberPath="Label"
+                                                      AutomationProperties.Name="Tipo de pago previo o crédito"
                                                       Style="{StaticResource ModernComboBoxStyle}" />
                                         </StackPanel>
 
                                         <StackPanel Grid.Column="2">
                                             <Label Target="{Binding ElementName=ReferenceTextBox}"
-                                                   Content="N° de referencia / comprobante *"
+                                                   Content="{Binding PrepaidReferenceLabel}"
                                                    Style="{StaticResource ModalFieldLabelStyle}"
                                                    Margin="0,0,0,4" />
                                             <TextBox x:Name="ReferenceTextBox"
                                                      Text="{Binding ReferenceCode, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                                                     Tag="Ej. TRF-0042891"
-                                                     AutomationProperties.Name="Número de referencia o comprobante obligatorio"
+                                                     Tag="Ej. TRF-0042891, ADDI-94821 o SISTE-44201"
+                                                     AutomationProperties.Name="Número de referencia o código de aprobación"
                                                      Style="{StaticResource ModernTextBoxStyle}" />
                                             <TextBlock Text="{Binding ReferenceError}" Style="{StaticResource FieldErrorTextStyle}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <StackPanel Visibility="{Binding IsPrepaidTransfer, Converter={StaticResource BoolToVisibility}}" Margin="0,8,0,0">
+                                        <Label Target="{Binding ElementName=PaymentPlatformCombo}"
+                                               Content="Plataforma bancaria / billetera"
+                                               Style="{StaticResource ModalFieldLabelStyle}"
+                                               Margin="0,0,0,4" />
+                                        <ComboBox x:Name="PaymentPlatformCombo"
+                                                  ItemsSource="{Binding PaymentPlatformOptions}"
+                                                  SelectedItem="{Binding PaymentPlatform, Mode=TwoWay}"
+                                                  AutomationProperties.Name="Plataforma de transferencia bancaria"
+                                                  Style="{StaticResource ModernComboBoxStyle}" />
+                                    </StackPanel>
+
+                                    <Border Background="{DynamicResource Warm100Brush}"
+                                            BorderBrush="{DynamicResource Warm200Brush}"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            Padding="10,7"
+                                            Margin="0,8,0,0"
+                                            Visibility="{Binding ShowPrepaidCommissionPreview, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBlock Text="{Binding PrepaidCommissionPreviewText}"
+                                                   FontSize="11.5"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Warm700Brush}"
+                                                   TextWrapping="Wrap" />
+                                    </Border>
+
+                                    <Grid Margin="0,8,0,0" Visibility="{Binding IsPrepaidStoreCredit, Converter={StaticResource BoolToVisibility}}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="145" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <Label Target="{Binding ElementName=CreditDocTextBox}"
+                                                   Content="Cédula / NIT (opcional)"
+                                                   Style="{StaticResource ModalFieldLabelStyle}"
+                                                   Margin="0,0,0,4" />
+                                            <TextBox x:Name="CreditDocTextBox"
+                                                     Text="{Binding CustomerDocument, UpdateSourceTrigger=PropertyChanged}"
+                                                     Tag="Opcional"
+                                                     AutomationProperties.Name="Documento del cliente para crédito propio"
+                                                     Style="{StaticResource ModernTextBoxStyle}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <Label Target="{Binding ElementName=CreditPhoneTextBox}"
+                                                   Content="Teléfono (opcional)"
+                                                   Style="{StaticResource ModalFieldLabelStyle}"
+                                                   Margin="0,0,0,4" />
+                                            <TextBox x:Name="CreditPhoneTextBox"
+                                                     Text="{Binding CustomerPhone, UpdateSourceTrigger=PropertyChanged}"
+                                                     Tag="Ej. 300 000 0000"
+                                                     AutomationProperties.Name="Teléfono del cliente para crédito propio"
+                                                     Style="{StaticResource ModernTextBoxStyle}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="4">
+                                            <TextBlock Text="Fecha límite"
+                                                       FontSize="11.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource Stone600Brush}"
+                                                       Margin="0,0,0,4" />
+                                            <controls:ModernDateSelector SelectedDate="{Binding CreditDueDate, Mode=TwoWay}"
+                                                                         Placeholder="Opcional" />
                                         </StackPanel>
                                     </Grid>
 
@@ -673,7 +743,7 @@
                                             Padding="10,7"
                                             Margin="0,10,0,0"
                                             Visibility="{Binding IsManagedDispatchFlow, Converter={StaticResource BoolToVisibility}}">
-                                        <TextBlock Text="Transferencia / pago previo: el producto se entrega una vez el administrador verifique el comprobante e ingreso en banco. El ticket 80 mm se habilita al aprobar."
+                                        <TextBlock Text="{Binding PrepaidHelperNotice}"
                                                    FontSize="11.5"
                                                    Foreground="{DynamicResource FeedAmberTextBrush}"
                                                    TextWrapping="Wrap" />

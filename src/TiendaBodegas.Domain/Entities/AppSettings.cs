@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using TiendaBodegas.Domain.Enums;
 
 namespace TiendaBodegas.Domain.Entities;
 
@@ -41,6 +42,26 @@ public class AppSettings
     [JsonPropertyName("TarifaPorMinuto")]
     public decimal ShippingRatePerMinute { get; private set; }
 
+    /// <summary>Gets the comma-separated list of enabled POS payment method names.</summary>
+    [JsonInclude]
+    [JsonPropertyName("MediosPagoActivos")]
+    public string EnabledPaymentMethods { get; private set; } = PaymentMethodCatalog.DefaultEnabledCsv;
+
+    /// <summary>Gets the store-configured Addi percentage (0 to 100). Defaults to market reference (6%).</summary>
+    [JsonInclude]
+    [JsonPropertyName("ComisionAddiPorcentaje")]
+    public decimal AddiCommissionPercent { get; private set; } = PaymentMethodCatalog.DefaultAddiCommissionPercent;
+
+    /// <summary>Gets the store-configured Sistecrédito percentage (0 to 100). Defaults to market reference (5%).</summary>
+    [JsonInclude]
+    [JsonPropertyName("ComisionSistecreditoPorcentaje")]
+    public decimal SistecreditoCommissionPercent { get; private set; } = PaymentMethodCatalog.DefaultSistecreditoCommissionPercent;
+
+    /// <summary>Gets whether Addi/Sistecrédito percentages are added to the customer price or deducted from the store payout.</summary>
+    [JsonInclude]
+    [JsonPropertyName("ModoComisionCredito")]
+    public CreditFeeMode CreditFeeMode { get; private set; } = CreditFeeMode.AddToCustomer;
+
     /// <summary>
     /// Gets the currency symbol corresponding to <see cref="CurrencyCode"/>.
     /// </summary>
@@ -62,9 +83,24 @@ public class AppSettings
         string? themeMode = null,
         decimal shippingBaseFee = 0m,
         decimal shippingRatePerKm = 0m,
-        decimal shippingRatePerMinute = 0m)
+        decimal shippingRatePerMinute = 0m,
+        string? enabledPaymentMethods = null,
+        decimal? addiCommissionPercent = null,
+        decimal? sistecreditoCommissionPercent = null,
+        CreditFeeMode creditFeeMode = CreditFeeMode.AddToCustomer)
     {
-        Update(businessName, currencyCode, defaultLowStockThreshold, themeMode, shippingBaseFee, shippingRatePerKm, shippingRatePerMinute);
+        Update(
+            businessName,
+            currencyCode,
+            defaultLowStockThreshold,
+            themeMode,
+            shippingBaseFee,
+            shippingRatePerKm,
+            shippingRatePerMinute,
+            enabledPaymentMethods ?? PaymentMethodCatalog.DefaultEnabledCsv,
+            addiCommissionPercent ?? PaymentMethodCatalog.DefaultAddiCommissionPercent,
+            sistecreditoCommissionPercent ?? PaymentMethodCatalog.DefaultSistecreditoCommissionPercent,
+            creditFeeMode);
     }
 
     /// <summary>
@@ -77,7 +113,11 @@ public class AppSettings
         string? themeMode = null,
         decimal? shippingBaseFee = null,
         decimal? shippingRatePerKm = null,
-        decimal? shippingRatePerMinute = null)
+        decimal? shippingRatePerMinute = null,
+        string? enabledPaymentMethods = null,
+        decimal? addiCommissionPercent = null,
+        decimal? sistecreditoCommissionPercent = null,
+        CreditFeeMode? creditFeeMode = null)
     {
         if (themeMode != null)
             ThemeMode = ThemeModes.Normalize(themeMode);
@@ -89,10 +129,41 @@ public class AppSettings
         if (shippingRatePerMinute.HasValue)
             ShippingRatePerMinute = Math.Max(0m, shippingRatePerMinute.Value);
 
+        if (enabledPaymentMethods != null)
+        {
+            var normalized = PaymentMethodCatalog.ParseEnabledMethods(enabledPaymentMethods);
+            EnabledPaymentMethods = PaymentMethodCatalog.SerializeEnabledMethods(normalized);
+        }
+
+        if (addiCommissionPercent.HasValue)
+            AddiCommissionPercent = Math.Clamp(addiCommissionPercent.Value, 0m, 100m);
+
+        if (sistecreditoCommissionPercent.HasValue)
+            SistecreditoCommissionPercent = Math.Clamp(sistecreditoCommissionPercent.Value, 0m, 100m);
+
+        if (creditFeeMode.HasValue)
+            CreditFeeMode = creditFeeMode.Value;
+
         BusinessName = businessName.Trim();
         CurrencyCode = currencyCode.Trim().ToUpperInvariant();
         DefaultLowStockThreshold = defaultLowStockThreshold;
     }
+
+    /// <summary>Returns the ordered list of payment methods currently enabled for this store.</summary>
+    public IReadOnlyList<PaymentMethodType> GetEnabledPaymentMethods() =>
+        PaymentMethodCatalog.ParseEnabledMethods(EnabledPaymentMethods);
+
+    /// <summary>Returns whether a specific payment method is enabled in store settings.</summary>
+    public bool IsPaymentMethodEnabled(PaymentMethodType method) =>
+        GetEnabledPaymentMethods().Contains(method);
+
+    /// <summary>Returns the configured provider commission percentage for the given payment method.</summary>
+    public decimal GetCommissionPercent(PaymentMethodType method) => method switch
+    {
+        PaymentMethodType.Addi => AddiCommissionPercent,
+        PaymentMethodType.Sistecredito => SistecreditoCommissionPercent,
+        _ => 0m
+    };
 }
 
 /// <summary>

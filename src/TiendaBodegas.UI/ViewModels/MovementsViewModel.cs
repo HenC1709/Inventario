@@ -56,7 +56,13 @@ public partial class MovementsViewModel : ObservableObject
     private MovementTypeFilterOption _selectedMovementTypeFilter;
 
     [ObservableProperty]
+    private PaymentMethodFilterOption _selectedPaymentMethodFilter;
+
+    [ObservableProperty]
     private EmployeeFilterOption? _selectedEmployeeFilter;
+
+    /// <summary>Raised whenever a sale or entry is recorded so sidebar badges (such as Cartera) refresh.</summary>
+    public event Action? MovementRecorded;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PageSubtitle))]
@@ -75,6 +81,20 @@ public partial class MovementsViewModel : ObservableObject
         new MovementTypeFilterOption(null, "Todos"),
         new MovementTypeFilterOption(MovementType.Entry, "Entrada"),
         new MovementTypeFilterOption(MovementType.Exit, "Salida")
+    };
+
+    /// <summary>
+    /// Gets the selectable POS payment method filter options including "Todos".
+    /// </summary>
+    public IReadOnlyList<PaymentMethodFilterOption> PaymentMethodFilters { get; } = new[]
+    {
+        new PaymentMethodFilterOption(null, "Pago: Todos"),
+        new PaymentMethodFilterOption(PaymentMethodType.Cash, "Efectivo"),
+        new PaymentMethodFilterOption(PaymentMethodType.Transfer, "Transferencia"),
+        new PaymentMethodFilterOption(PaymentMethodType.Card, "Tarjeta"),
+        new PaymentMethodFilterOption(PaymentMethodType.Addi, "Addi"),
+        new PaymentMethodFilterOption(PaymentMethodType.Sistecredito, "Sistecrédito"),
+        new PaymentMethodFilterOption(PaymentMethodType.StoreCredit, "Crédito propio")
     };
 
     /// <summary>
@@ -117,6 +137,7 @@ public partial class MovementsViewModel : ObservableObject
         _barcodeScannerService = barcodeScannerService;
         _barcodeImageReader = barcodeImageReader;
         _selectedMovementTypeFilter = MovementTypeFilters[0];
+        _selectedPaymentMethodFilter = PaymentMethodFilters[0];
 
         if (_settingsService != null)
         {
@@ -157,6 +178,7 @@ public partial class MovementsViewModel : ObservableObject
             FromDate = null;
             ToDate = null;
             SelectedMovementTypeFilter = MovementTypeFilters[0];
+            SelectedPaymentMethodFilter = PaymentMethodFilters[0];
             if (EmployeeFilters.Count > 0)
                 SelectedEmployeeFilter = EmployeeFilters[0];
         }
@@ -295,6 +317,7 @@ public partial class MovementsViewModel : ObservableObject
         if (vm.DidModifyInventory)
         {
             LoadData();
+            MovementRecorded?.Invoke();
             SetSuccessStatus("Movimientos actualizados tras la operación con código de barras.");
         }
     }
@@ -321,6 +344,12 @@ public partial class MovementsViewModel : ObservableObject
     /// Reapplies history filters when the movement type filter changes.
     /// </summary>
     partial void OnSelectedMovementTypeFilterChanged(MovementTypeFilterOption value)
+    {
+        if (!_isUpdatingFilters)
+            ApplyFilters();
+    }
+
+    partial void OnSelectedPaymentMethodFilterChanged(PaymentMethodFilterOption value)
     {
         if (!_isUpdatingFilters)
             ApplyFilters();
@@ -357,7 +386,8 @@ public partial class MovementsViewModel : ObservableObject
             FromDate,
             ToDate,
             SelectedMovementTypeFilter?.Type,
-            PerformedByGuid: actorFilterGuid);
+            PerformedByGuid: actorFilterGuid,
+            PaymentMethod: SelectedPaymentMethodFilter?.Method);
 
         Movements.Clear();
         foreach (var movement in _inventoryService.GetMovementDetails(filter))
@@ -434,10 +464,11 @@ public partial class MovementsViewModel : ObservableObject
             return;
         }
 
-        var formViewModel = new MovementFormViewModel(_inventoryService, _catalogService, movementType);
+        var formViewModel = new MovementFormViewModel(_inventoryService, _catalogService, movementType, _settingsService);
         if (_dialogService.ShowMovementForm(formViewModel))
         {
             LoadData();
+            MovementRecorded?.Invoke();
             SetSuccessStatus(successMessage);
         }
     }

@@ -37,6 +37,27 @@ public class StockMovement
     [JsonInclude]
     public string PerformedByName { get; private set; } = "Sistema";
 
+    [JsonInclude]
+    public PaymentMethodType PaymentMethod { get; private set; } = PaymentMethodType.Cash;
+
+    [JsonInclude]
+    public string PaymentReference { get; private set; } = string.Empty;
+
+    [JsonInclude]
+    public string CustomerName { get; private set; } = string.Empty;
+
+    [JsonInclude]
+    public decimal CommissionPercent { get; private set; }
+
+    [JsonInclude]
+    public decimal CommissionAmount { get; private set; }
+
+    [JsonInclude]
+    public decimal NetAmount { get; private set; }
+
+    [JsonInclude]
+    public bool FeeAddedToCustomer { get; private set; }
+
     /// <summary>
     /// Parameterless constructor required for JSON deserialization.
     /// </summary>
@@ -51,7 +72,8 @@ public class StockMovement
     }
 
     /// <summary>
-    /// Initializes a stock movement (entry or exit) with explicit timestamp and optional actor GUID attribution.
+    /// Initializes a stock movement (entry or exit) with explicit timestamp, optional actor GUID attribution,
+    /// and POS payment/credit metadata.
     /// </summary>
     public StockMovement(
         int productId,
@@ -60,7 +82,14 @@ public class StockMovement
         string notes,
         DateTime date,
         Guid? performedByGuid = null,
-        string performedByName = "Sistema")
+        string performedByName = "Sistema",
+        PaymentMethodType paymentMethod = PaymentMethodType.Cash,
+        string paymentReference = "",
+        string customerName = "",
+        decimal commissionPercent = 0m,
+        decimal commissionAmount = 0m,
+        decimal netAmount = 0m,
+        bool feeAddedToCustomer = false)
     {
         Date = date;
         ProductId = productId;
@@ -69,6 +98,13 @@ public class StockMovement
         Notes = notes ?? string.Empty;
         PerformedByGuid = performedByGuid.HasValue && performedByGuid.Value != Guid.Empty ? performedByGuid : null;
         PerformedByName = string.IsNullOrWhiteSpace(performedByName) ? "Sistema" : performedByName.Trim();
+        PaymentMethod = paymentMethod;
+        PaymentReference = (paymentReference ?? string.Empty).Trim();
+        CustomerName = (customerName ?? string.Empty).Trim();
+        CommissionPercent = Math.Clamp(commissionPercent, 0m, 100m);
+        CommissionAmount = Math.Max(0m, commissionAmount);
+        NetAmount = Math.Max(0m, netAmount);
+        FeeAddedToCustomer = feeAddedToCustomer && CommissionAmount > 0m;
     }
 
     /// <summary>

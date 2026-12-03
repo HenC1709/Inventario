@@ -1,5 +1,6 @@
 using System.Globalization;
 using TiendaBodegas.Domain.Entities;
+using TiendaBodegas.Domain.Enums;
 using TiendaBodegas.Domain.Interfaces;
 
 namespace TiendaBodegas.Infrastructure.Persistence.Sqlite.Repositories;
@@ -26,7 +27,8 @@ public class SqliteSettingsRepository : ISettingsRepository
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT BusinessName, CurrencyCode, DefaultLowStockThreshold, ThemeMode,
-                   ShippingBaseFee, ShippingRatePerKm, ShippingRatePerMinute
+                   ShippingBaseFee, ShippingRatePerKm, ShippingRatePerMinute,
+                   EnabledPaymentMethods, AddiCommissionPercent, SistecreditoCommissionPercent, CreditFeeMode
             FROM Settings
             WHERE Id = 1;
             """;
@@ -42,7 +44,11 @@ public class SqliteSettingsRepository : ISettingsRepository
             reader.GetString(3),
             decimal.Parse(reader.GetString(4), CultureInfo.InvariantCulture),
             decimal.Parse(reader.GetString(5), CultureInfo.InvariantCulture),
-            decimal.Parse(reader.GetString(6), CultureInfo.InvariantCulture));
+            decimal.Parse(reader.GetString(6), CultureInfo.InvariantCulture),
+            reader.GetString(7),
+            decimal.Parse(reader.GetString(8), CultureInfo.InvariantCulture),
+            decimal.Parse(reader.GetString(9), CultureInfo.InvariantCulture),
+            (CreditFeeMode)reader.GetInt32(10));
     }
 
     /// <inheritdoc />
@@ -53,8 +59,16 @@ public class SqliteSettingsRepository : ISettingsRepository
         using var connection = _context.CreateOpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO Settings (Id, BusinessName, CurrencyCode, DefaultLowStockThreshold, ThemeMode, ShippingBaseFee, ShippingRatePerKm, ShippingRatePerMinute)
-            VALUES (1, @BusinessName, @CurrencyCode, @DefaultLowStockThreshold, @ThemeMode, @ShippingBaseFee, @ShippingRatePerKm, @ShippingRatePerMinute)
+            INSERT INTO Settings (
+                Id, BusinessName, CurrencyCode, DefaultLowStockThreshold, ThemeMode,
+                ShippingBaseFee, ShippingRatePerKm, ShippingRatePerMinute,
+                EnabledPaymentMethods, AddiCommissionPercent, SistecreditoCommissionPercent, CreditFeeMode
+            )
+            VALUES (
+                1, @BusinessName, @CurrencyCode, @DefaultLowStockThreshold, @ThemeMode,
+                @ShippingBaseFee, @ShippingRatePerKm, @ShippingRatePerMinute,
+                @EnabledPaymentMethods, @AddiCommissionPercent, @SistecreditoCommissionPercent, @CreditFeeMode
+            )
             ON CONFLICT(Id) DO UPDATE SET
                 BusinessName = excluded.BusinessName,
                 CurrencyCode = excluded.CurrencyCode,
@@ -62,7 +76,11 @@ public class SqliteSettingsRepository : ISettingsRepository
                 ThemeMode = excluded.ThemeMode,
                 ShippingBaseFee = excluded.ShippingBaseFee,
                 ShippingRatePerKm = excluded.ShippingRatePerKm,
-                ShippingRatePerMinute = excluded.ShippingRatePerMinute;
+                ShippingRatePerMinute = excluded.ShippingRatePerMinute,
+                EnabledPaymentMethods = excluded.EnabledPaymentMethods,
+                AddiCommissionPercent = excluded.AddiCommissionPercent,
+                SistecreditoCommissionPercent = excluded.SistecreditoCommissionPercent,
+                CreditFeeMode = excluded.CreditFeeMode;
             """;
         command.Parameters.AddWithValue("@BusinessName", settings.BusinessName);
         command.Parameters.AddWithValue("@CurrencyCode", settings.CurrencyCode);
@@ -71,6 +89,10 @@ public class SqliteSettingsRepository : ISettingsRepository
         command.Parameters.AddWithValue("@ShippingBaseFee", settings.ShippingBaseFee.ToString(CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("@ShippingRatePerKm", settings.ShippingRatePerKm.ToString(CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("@ShippingRatePerMinute", settings.ShippingRatePerMinute.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@EnabledPaymentMethods", settings.EnabledPaymentMethods);
+        command.Parameters.AddWithValue("@AddiCommissionPercent", settings.AddiCommissionPercent.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@SistecreditoCommissionPercent", settings.SistecreditoCommissionPercent.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@CreditFeeMode", (int)settings.CreditFeeMode);
         command.ExecuteNonQuery();
     }
 }

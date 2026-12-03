@@ -20,4 +20,8 @@ public sealed record CreateDispatchRequest(
     string PaymentPlatform = "",
     string ProofFilePath = "",
     string CourierName = "",
-    bool ShippingPaidByCustomerOnDelivery = false);
+    bool ShippingPaidByCustomerOnDelivery = false,
+    PaymentMethodType? SalePaymentMethod = null,
+    string CustomerDocument = "",
+    string CustomerPhone = "",
+    DateTime? CreditDueDate = null);

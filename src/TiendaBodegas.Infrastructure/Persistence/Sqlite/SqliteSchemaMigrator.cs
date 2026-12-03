@@ -211,6 +211,89 @@ public static class SqliteSchemaMigrator
                     SecretHex TEXT NOT NULL,
                     CreatedAtUtc TEXT NOT NULL
                 );
+                """),
+        new SchemaMigration(
+            Version: 9,
+            Description: "Add configurable POS payment methods, Addi/Sistecredito commission metadata, and StoreCredit ledger tables",
+            Sql: """
+                ALTER TABLE Settings ADD COLUMN EnabledPaymentMethods TEXT NOT NULL DEFAULT 'Cash,Transfer,Card,Addi,Sistecredito,StoreCredit';
+                ALTER TABLE Settings ADD COLUMN AddiCommissionPercent TEXT NOT NULL DEFAULT '0';
+                ALTER TABLE Settings ADD COLUMN SistecreditoCommissionPercent TEXT NOT NULL DEFAULT '0';
+
+                ALTER TABLE StockMovements ADD COLUMN PaymentMethod INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE StockMovements ADD COLUMN PaymentReference TEXT NOT NULL DEFAULT '';
+                ALTER TABLE StockMovements ADD COLUMN CustomerName TEXT NOT NULL DEFAULT '';
+                ALTER TABLE StockMovements ADD COLUMN CommissionPercent TEXT NOT NULL DEFAULT '0';
+                ALTER TABLE StockMovements ADD COLUMN CommissionAmount TEXT NOT NULL DEFAULT '0';
+                ALTER TABLE StockMovements ADD COLUMN NetAmount TEXT NOT NULL DEFAULT '0';
+
+                CREATE INDEX IF NOT EXISTS IX_StockMovements_PaymentMethod
+                    ON StockMovements (PaymentMethod);
+
+                ALTER TABLE Dispatches ADD COLUMN SalePaymentMethod INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE Dispatches ADD COLUMN CommissionPercent TEXT NOT NULL DEFAULT '0';
+                ALTER TABLE Dispatches ADD COLUMN CommissionAmount TEXT NOT NULL DEFAULT '0';
+
+                UPDATE Dispatches
+                SET SalePaymentMethod = CASE WHEN PaymentMethod = 1 THEN 1 ELSE 0 END;
+
+                CREATE TABLE IF NOT EXISTS StoreCreditAccounts (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    CustomerName TEXT NOT NULL,
+                    CustomerDocument TEXT NOT NULL DEFAULT '',
+                    CustomerPhone TEXT NOT NULL DEFAULT '',
+                    MovementId INTEGER NULL,
+                    DispatchId INTEGER NULL,
+                    ProductSummary TEXT NOT NULL DEFAULT '',
+                    OriginalAmount TEXT NOT NULL,
+                    PaidAmount TEXT NOT NULL DEFAULT '0',
+                    Status INTEGER NOT NULL DEFAULT 0 CHECK (Status IN (0, 1, 2)),
+                    CreatedAt TEXT NOT NULL,
+                    DueDate TEXT NOT NULL DEFAULT '',
+                    UpdatedAt TEXT NOT NULL,
+                    Notes TEXT NOT NULL DEFAULT '',
+                    CreatedByGuid TEXT NOT NULL DEFAULT '',
+                    CreatedByName TEXT NOT NULL DEFAULT 'Sistema'
+                );
+
+                CREATE INDEX IF NOT EXISTS IX_StoreCreditAccounts_Status
+                    ON StoreCreditAccounts (Status);
+
+                CREATE INDEX IF NOT EXISTS IX_StoreCreditAccounts_CustomerName
+                    ON StoreCreditAccounts (CustomerName);
+
+                CREATE INDEX IF NOT EXISTS IX_StoreCreditAccounts_DispatchId
+                    ON StoreCreditAccounts (DispatchId);
+
+                CREATE TABLE IF NOT EXISTS StoreCreditPayments (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    StoreCreditAccountId INTEGER NOT NULL,
+                    Date TEXT NOT NULL,
+                    Amount TEXT NOT NULL,
+                    PaymentMethod INTEGER NOT NULL DEFAULT 0,
+                    ReferenceCode TEXT NOT NULL DEFAULT '',
+                    Notes TEXT NOT NULL DEFAULT '',
+                    ReceivedByGuid TEXT NOT NULL DEFAULT '',
+                    ReceivedByName TEXT NOT NULL DEFAULT 'Sistema',
+                    FOREIGN KEY (StoreCreditAccountId) REFERENCES StoreCreditAccounts (Id) ON DELETE CASCADE
+                );
+
+                CREATE INDEX IF NOT EXISTS IX_StoreCreditPayments_AccountId
+                    ON StoreCreditPayments (StoreCreditAccountId);
+
+                CREATE INDEX IF NOT EXISTS IX_StoreCreditPayments_Date
+                    ON StoreCreditPayments (Date);
+                """),
+        new SchemaMigration(
+            Version: 10,
+            Description: "Add CreditFeeMode setting (AddToCustomer vs DeductFromStore), FeeAddedToCustomer flags, and reference Addi/Sistecredito defaults",
+            Sql: """
+                ALTER TABLE Settings ADD COLUMN CreditFeeMode INTEGER NOT NULL DEFAULT 0 CHECK (CreditFeeMode IN (0, 1));
+                UPDATE Settings SET AddiCommissionPercent = '6' WHERE AddiCommissionPercent = '0';
+                UPDATE Settings SET SistecreditoCommissionPercent = '5' WHERE SistecreditoCommissionPercent = '0';
+
+                ALTER TABLE StockMovements ADD COLUMN FeeAddedToCustomer INTEGER NOT NULL DEFAULT 0 CHECK (FeeAddedToCustomer IN (0, 1));
+                ALTER TABLE Dispatches ADD COLUMN FeeAddedToCustomer INTEGER NOT NULL DEFAULT 0 CHECK (FeeAddedToCustomer IN (0, 1));
                 """)
     ];
 

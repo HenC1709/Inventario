@@ -1,6 +1,7 @@
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
 using TiendaBodegas.Domain.Entities;
+using TiendaBodegas.Domain.Enums;
 using TiendaBodegas.Domain.Interfaces;
 
 namespace TiendaBodegas.Application.Services;
@@ -54,12 +55,37 @@ public class SettingsManager : ISettingsService
         string? themeMode = null,
         decimal? shippingBaseFee = null,
         decimal? shippingRatePerKm = null,
-        decimal? shippingRatePerMinute = null)
+        decimal? shippingRatePerMinute = null,
+        string? enabledPaymentMethods = null,
+        decimal? addiCommissionPercent = null,
+        decimal? sistecreditoCommissionPercent = null,
+        CreditFeeMode? creditFeeMode = null)
     {
-        ValidateInputs(businessName, currencyCode, defaultLowStockThreshold, themeMode, shippingBaseFee, shippingRatePerKm, shippingRatePerMinute);
+        ValidateInputs(
+            businessName,
+            currencyCode,
+            defaultLowStockThreshold,
+            themeMode,
+            shippingBaseFee,
+            shippingRatePerKm,
+            shippingRatePerMinute,
+            enabledPaymentMethods,
+            addiCommissionPercent,
+            sistecreditoCommissionPercent);
 
         var settings = _settingsRepository.Get();
-        settings.Update(businessName, currencyCode, defaultLowStockThreshold, themeMode, shippingBaseFee, shippingRatePerKm, shippingRatePerMinute);
+        settings.Update(
+            businessName,
+            currencyCode,
+            defaultLowStockThreshold,
+            themeMode,
+            shippingBaseFee,
+            shippingRatePerKm,
+            shippingRatePerMinute,
+            enabledPaymentMethods,
+            addiCommissionPercent,
+            sistecreditoCommissionPercent,
+            creditFeeMode);
         _settingsRepository.Save(settings);
 
         SettingsChanged?.Invoke(settings);
@@ -78,9 +104,23 @@ public class SettingsManager : ISettingsService
         CancellationToken cancellationToken = default,
         decimal? shippingBaseFee = null,
         decimal? shippingRatePerKm = null,
-        decimal? shippingRatePerMinute = null)
+        decimal? shippingRatePerMinute = null,
+        string? enabledPaymentMethods = null,
+        decimal? addiCommissionPercent = null,
+        decimal? sistecreditoCommissionPercent = null,
+        CreditFeeMode? creditFeeMode = null)
     {
-        ValidateInputs(businessName, currencyCode, defaultLowStockThreshold, themeMode, shippingBaseFee, shippingRatePerKm, shippingRatePerMinute);
+        ValidateInputs(
+            businessName,
+            currencyCode,
+            defaultLowStockThreshold,
+            themeMode,
+            shippingBaseFee,
+            shippingRatePerKm,
+            shippingRatePerMinute,
+            enabledPaymentMethods,
+            addiCommissionPercent,
+            sistecreditoCommissionPercent);
 
         var settings = _settingsRepository.Get();
         var previousCurrency = settings.CurrencyCode.Trim().ToUpperInvariant();
@@ -111,7 +151,18 @@ public class SettingsManager : ISettingsService
             }
         }
 
-        settings.Update(businessName, targetCurrency, defaultLowStockThreshold, themeMode, shippingBaseFee, shippingRatePerKm, shippingRatePerMinute);
+        settings.Update(
+            businessName,
+            targetCurrency,
+            defaultLowStockThreshold,
+            themeMode,
+            shippingBaseFee,
+            shippingRatePerKm,
+            shippingRatePerMinute,
+            enabledPaymentMethods,
+            addiCommissionPercent,
+            sistecreditoCommissionPercent,
+            creditFeeMode);
         _settingsRepository.Save(settings);
 
         SettingsChanged?.Invoke(settings);
@@ -129,7 +180,10 @@ public class SettingsManager : ISettingsService
         string? themeMode = null,
         decimal? shippingBaseFee = null,
         decimal? shippingRatePerKm = null,
-        decimal? shippingRatePerMinute = null)
+        decimal? shippingRatePerMinute = null,
+        string? enabledPaymentMethods = null,
+        decimal? addiCommissionPercent = null,
+        decimal? sistecreditoCommissionPercent = null)
     {
         if (themeMode != null && !ThemeModes.IsValid(themeMode.Trim()))
             throw new ArgumentException("El tema seleccionado no es válido.", nameof(themeMode));
@@ -145,6 +199,22 @@ public class SettingsManager : ISettingsService
 
         if (shippingBaseFee is < 0m || shippingRatePerKm is < 0m || shippingRatePerMinute is < 0m)
             throw new ArgumentOutOfRangeException(nameof(shippingBaseFee), "Las tarifas de envío no pueden ser negativas.");
+
+        if (enabledPaymentMethods != null)
+        {
+            var validTokens = enabledPaymentMethods
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Any(t => Enum.TryParse<PaymentMethodType>(t, ignoreCase: true, out _));
+
+            if (!validTokens)
+                throw new ArgumentException("Debe mantener al menos un medio de pago habilitado.", nameof(enabledPaymentMethods));
+        }
+
+        if (addiCommissionPercent is < 0m or > 100m)
+            throw new ArgumentOutOfRangeException(nameof(addiCommissionPercent), "La comisión de Addi debe estar entre 0% y 100%.");
+
+        if (sistecreditoCommissionPercent is < 0m or > 100m)
+            throw new ArgumentOutOfRangeException(nameof(sistecreditoCommissionPercent), "La comisión de Sistecrédito debe estar entre 0% y 100%.");
     }
 }
 

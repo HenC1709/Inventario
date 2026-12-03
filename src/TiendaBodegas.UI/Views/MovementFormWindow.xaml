@@ -1,9 +1,11 @@
 <Window x:Class="TiendaBodegas.UI.Views.MovementFormWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:TiendaBodegas.UI.Views.Controls"
         Title="{Binding Title}"
         Icon="pack://application:,,,/StockFlow;component/Assets/Inventory.ico"
-        Width="500"
+        Width="540"
+        MaxHeight="760"
         SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
@@ -84,8 +86,94 @@
                     <TextBlock Text="CANTIDAD" Style="{StaticResource FieldLabelTextStyle}" Margin="0,14,0,5" />
                     <TextBox Text="{Binding QuantityText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
                              Tag="Ej. 10"
+                             AutomationProperties.Name="Cantidad de unidades"
                              Style="{StaticResource ModernTextBoxStyle}" />
                     <TextBlock Text="{Binding QuantityError}" Style="{StaticResource FieldErrorTextStyle}" />
+
+                    <!-- Medio de pago POS (solo en Venta / Salida) -->
+                    <StackPanel Visibility="{Binding IsSaleExit, Converter={StaticResource BoolToVisibility}}" Margin="0,14,0,0">
+                        <TextBlock Text="MEDIO DE PAGO" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,5" />
+                        <ComboBox ItemsSource="{Binding PaymentMethods}"
+                                  SelectedValue="{Binding SelectedPaymentMethod, Mode=TwoWay}"
+                                  SelectedValuePath="Method"
+                                  DisplayMemberPath="Label"
+                                  AutomationProperties.Name="Medio de pago de la venta"
+                                  Style="{StaticResource ModernComboBoxStyle}" />
+
+                        <!-- Referencia / aprobación para Transferencia, Tarjeta, Addi o Sistecrédito -->
+                        <StackPanel Visibility="{Binding ShowPaymentReference, Converter={StaticResource BoolToVisibility}}" Margin="0,12,0,0">
+                            <TextBlock Text="{Binding PaymentReferenceLabel}" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,5" />
+                            <TextBox Text="{Binding PaymentReference, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
+                                     Tag="Ej. ADDI-94821 o SISTE-44201"
+                                     AutomationProperties.Name="Código de aprobación o referencia de pago"
+                                     Style="{StaticResource ModernTextBoxStyle}" />
+                            <TextBlock Text="{Binding PaymentReferenceError}" Style="{StaticResource FieldErrorTextStyle}" />
+                        </StackPanel>
+
+                        <!-- Vista previa de comisión y neto tienda para Addi / Sistecrédito -->
+                        <Border Background="{DynamicResource Warm100Brush}"
+                                BorderBrush="{DynamicResource Warm200Brush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="10,7"
+                                Margin="0,8,0,0"
+                                Visibility="{Binding ShowCommissionPreview, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{Binding CommissionPreviewText}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Warm700Brush}"
+                                       TextWrapping="Wrap" />
+                        </Border>
+
+                        <!-- Datos del cliente para Crédito propio -->
+                        <Border Background="{DynamicResource Pearl50Brush}"
+                                BorderBrush="{DynamicResource Pearl300Brush}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="12,10"
+                                Margin="0,12,0,0"
+                                Visibility="{Binding ShowStoreCreditFields, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel>
+                                <TextBlock Text="Datos para cartera de Crédito propio"
+                                           FontSize="12"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           Margin="0,0,0,8" />
+                                <TextBlock Text="CLIENTE *" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding CustomerName, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
+                                         Tag="Nombre completo del cliente"
+                                         AutomationProperties.Name="Nombre del cliente para crédito propio"
+                                         Style="{StaticResource ModernTextBoxStyle}" />
+                                <TextBlock Text="{Binding CustomerNameError}" Style="{StaticResource FieldErrorTextStyle}" />
+
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="CÉDULA / NIT (OPCIONAL)" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,4" />
+                                        <TextBox Text="{Binding CustomerDocument, UpdateSourceTrigger=PropertyChanged}"
+                                                 Tag="Ej. 1020304050"
+                                                 AutomationProperties.Name="Documento del cliente"
+                                                 Style="{StaticResource ModernTextBoxStyle}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="TELÉFONO (OPCIONAL)" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,4" />
+                                        <TextBox Text="{Binding CustomerPhone, UpdateSourceTrigger=PropertyChanged}"
+                                                 Tag="Ej. 300 000 0000"
+                                                 AutomationProperties.Name="Teléfono del cliente"
+                                                 Style="{StaticResource ModernTextBoxStyle}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <TextBlock Text="FECHA LÍMITE DE PAGO (OPCIONAL)" Style="{StaticResource FieldLabelTextStyle}" Margin="0,8,0,4" />
+                                <controls:ModernDateSelector SelectedDate="{Binding CreditDueDate, Mode=TwoWay}"
+                                                             Placeholder="Sin fecha límite" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
 
                     <TextBlock Text="OBSERVACIONES" Style="{StaticResource FieldLabelTextStyle}" Margin="0,14,0,5" />
                     <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"

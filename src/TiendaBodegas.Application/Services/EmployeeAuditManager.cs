@@ -28,6 +28,7 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
     private readonly IDispatchRepository? _dispatchRepository;
     private readonly ISettingsService? _settingsService;
     private readonly IAuthService? _authService;
+    private readonly IStoreCreditRepository? _storeCreditRepository;
 
     /// <summary>
     /// Initializes a new instance of <see cref="EmployeeAuditManager"/>.
@@ -39,7 +40,8 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
         IProductModificationRepository? modificationRepository = null,
         IDispatchRepository? dispatchRepository = null,
         ISettingsService? settingsService = null,
-        IAuthService? authService = null)
+        IAuthService? authService = null,
+        IStoreCreditRepository? storeCreditRepository = null)
     {
         _userRepository = userRepository ?? throw new ArgumentNullException(nameof(userRepository));
         _movementRepository = movementRepository ?? throw new ArgumentNullException(nameof(movementRepository));
@@ -48,6 +50,7 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
         _dispatchRepository = dispatchRepository;
         _settingsService = settingsService;
         _authService = authService;
+        _storeCreditRepository = storeCreditRepository;
     }
 
     /// <inheritdoc />
@@ -76,7 +79,13 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
                 .ToList();
 
             var salesTotal = userSales.Sum(m =>
-                productsById.TryGetValue(m.ProductId, out var product) ? product.SalePrice * m.Quantity : 0m);
+            {
+                if (!productsById.TryGetValue(m.ProductId, out var product))
+                    return 0m;
+
+                var baseSale = product.SalePrice * m.Quantity;
+                return m.FeeAddedToCustomer ? baseSale + m.CommissionAmount : baseSale;
+            });
 
             var userMods = modifications.Where(m => m.PerformedByGuid == user.UserGuid).ToList();
             var userDispatches = dispatches.Where(d => d.CreatedByGuid == user.UserGuid).ToList();
@@ -140,18 +149,67 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
             var isExit = movement.MovementType == MovementType.Exit;
             var unitPrice = hasProduct ? (isExit ? product!.SalePrice : product!.PurchasePrice) : 0m;
 
+            var paymentLabel = PaymentMethodCatalog.GetLabel(movement.PaymentMethod);
+            var noteParts = new List<string>();
+            if (isExit)
+                noteParts.Add($"Medio: {paymentLabel}");
+            if (!string.IsNullOrWhiteSpace(movement.PaymentReference))
+                noteParts.Add($"Ref: {movement.PaymentReference}");
+            if (!string.IsNullOrWhiteSpace(movement.CustomerName))
+                noteParts.Add($"Cliente: {movement.CustomerName}");
+            if (!string.IsNullOrWhiteSpace(movement.Notes))
+                noteParts.Add(movement.Notes);
+
+            var baseAmount = unitPrice * movement.Quantity;
+            var resolvedAmount = isExit && movement.FeeAddedToCustomer
+                ? baseAmount + movement.CommissionAmount
+                : baseAmount;
+
             events.Add(new EmployeeAuditEventDto(
                 Date: movement.Date,
                 ActorGuid: movement.PerformedByGuid,
                 ActorName: movement.PerformedByName,
                 Category: isExit ? "Venta" : "Entrada",
-                ActionLabel: isExit ? "Venta / Salida" : "Entrada de stock",
+                ActionLabel: isExit ? $"Venta · {paymentLabel}" : "Entrada de stock",
                 ProductSku: sku,
                 ProductName: name,
                 QuantityDelta: isExit ? -movement.Quantity : movement.Quantity,
-                MonetaryAmount: unitPrice * movement.Quantity,
+                MonetaryAmount: resolvedAmount,
                 Reference: isExit ? $"#V-{movement.Id:0000}" : $"#C-{movement.Id:0000}",
-                Notes: movement.Notes));
+                Notes: string.Join(" · ", noteParts)));
+        }
+
+        if (_storeCreditRepository != null)
+        {
+            var accountsById = _storeCreditRepository.GetAllAccounts().ToDictionary(a => a.Id);
+            var payments = FilterByDate(_storeCreditRepository.GetAllPayments(), p => p.Date, fromDate, toDate);
+            foreach (var payment in payments)
+            {
+                if (employeeGuid.HasValue && payment.ReceivedByGuid != employeeGuid.Value)
+                    continue;
+
+                accountsById.TryGetValue(payment.StoreCreditAccountId, out var account);
+                var customerLabel = account?.CustomerName ?? $"Crédito #{payment.StoreCreditAccountId}";
+                var methodLabel = PaymentMethodCatalog.GetLabel(payment.PaymentMethod);
+                var noteParts = new List<string> { $"Medio: {methodLabel}" };
+                if (!string.IsNullOrWhiteSpace(payment.ReferenceCode))
+                    noteParts.Add($"Ref: {payment.ReferenceCode}");
+                if (!string.IsNullOrWhiteSpace(payment.Notes))
+                    noteParts.Add(payment.Notes);
+
+                events.Add(new EmployeeAuditEventDto(
+                    Date: payment.Date,
+                    ActorGuid: payment.ReceivedByGuid,
+                    ActorName: payment.ReceivedByName,
+                    Category: "Cartera",
+                    ActionLabel: $"Abono crédito · {methodLabel}",
+                    ProductSku: $"#CR-{payment.StoreCreditAccountId:0000}",
+                    ProductName: customerLabel,
+                    QuantityDelta: 0,
+                    MonetaryAmount: payment.Amount,
+                    Reference: $"#ABN-{payment.Id:0000}",
+                    Notes: string.Join(" · ", noteParts)));
+            }
         }
 
         foreach (var mod in modifications)

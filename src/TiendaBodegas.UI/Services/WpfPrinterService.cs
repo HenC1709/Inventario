@@ -84,6 +84,7 @@ public class WpfPrinterService : IPrinterService
 
         var resolvedCurrency = CurrencyFormatter.NormalizeCurrencyCode(currencyCode ?? settings?.CurrencyCode);
         var formattedUnitPrice = CurrencyFormatter.Format(movement.UnitPrice, resolvedCurrency);
+        var formattedSubtotal = CurrencyFormatter.Format(movement.BaseSubtotalAmount, resolvedCurrency);
         var formattedTotal = CurrencyFormatter.Format(movement.TotalAmount, resolvedCurrency);
 
         var isExit = movement.MovementType == MovementType.Exit;
@@ -131,6 +132,24 @@ public class WpfPrinterService : IPrinterService
             headerParagraph.Inlines.Add(new Run($"Atendió: {movement.ActorDisplayLabel}"));
         }
 
+        if (isExit)
+        {
+            headerParagraph.Inlines.Add(new LineBreak());
+            headerParagraph.Inlines.Add(new Run($"Medio pago: {movement.PaymentMethodLabel}") { FontWeight = FontWeights.SemiBold });
+
+            if (movement.HasPaymentReference)
+            {
+                headerParagraph.Inlines.Add(new LineBreak());
+                headerParagraph.Inlines.Add(new Run($"Ref.: {movement.PaymentReference}"));
+            }
+
+            if (movement.HasCustomerName)
+            {
+                headerParagraph.Inlines.Add(new LineBreak());
+                headerParagraph.Inlines.Add(new Run($"Cliente: {movement.CustomerName}"));
+            }
+        }
+
         document.Blocks.Add(headerParagraph);
 
         document.Blocks.Add(CreateDividerParagraph());
@@ -162,7 +181,7 @@ public class WpfPrinterService : IPrinterService
             Margin = new Thickness(0),
             FontSize = 10
         }));
-        detailRow.Cells.Add(new TableCell(new Paragraph(new Run(formattedTotal))
+        detailRow.Cells.Add(new TableCell(new Paragraph(new Run(movement.FeeAddedToCustomer ? formattedSubtotal : formattedTotal))
         {
             Margin = new Thickness(0),
             FontSize = 10,
@@ -170,6 +189,25 @@ public class WpfPrinterService : IPrinterService
             TextAlignment = TextAlignment.Right
         }));
         rowGroup.Rows.Add(detailRow);
+
+        if (isExit && movement.FeeAddedToCustomer && movement.CommissionAmount > 0m)
+        {
+            var feeRow = new TableRow();
+            feeRow.Cells.Add(new TableCell(new Paragraph(new Run($"Recargo {movement.PaymentMethodLabel} ({movement.CommissionPercent:0.##}%)"))
+            {
+                Margin = new Thickness(0, 2, 0, 0),
+                FontSize = 9.5
+            }));
+            feeRow.Cells.Add(new TableCell(new Paragraph(new Run($"+{CurrencyFormatter.Format(movement.CommissionAmount, resolvedCurrency)}"))
+            {
+                Margin = new Thickness(0, 2, 0, 0),
+                FontSize = 9.5,
+                FontWeight = FontWeights.SemiBold,
+                TextAlignment = TextAlignment.Right
+            }));
+            rowGroup.Rows.Add(feeRow);
+        }
+
         lineTable.RowGroups.Add(rowGroup);
         document.Blocks.Add(lineTable);
 
@@ -191,6 +229,17 @@ public class WpfPrinterService : IPrinterService
             FontWeight = FontWeights.Bold,
             Margin = new Thickness(0, 2, 0, 6)
         });
+
+        if (isExit && movement.PaymentMethod == PaymentMethodType.StoreCredit)
+        {
+            document.Blocks.Add(new Paragraph(new Run("Saldo registrado en Crédito propio (Cartera)"))
+            {
+                TextAlignment = TextAlignment.Center,
+                FontSize = 9,
+                FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(0, 0, 0, 4)
+            });
+        }
 
         if (_qrCodeService != null)
         {
@@ -326,6 +375,13 @@ public class WpfPrinterService : IPrinterService
             destinationParagraph.Inlines.Add(new Run("Medio pago: ") { FontWeight = FontWeights.Bold });
             destinationParagraph.Inlines.Add(new Run(ticket.PaymentPlatform));
         }
+        else if (!string.IsNullOrWhiteSpace(ticket.SalePaymentMethodLabel)
+            && !string.Equals(ticket.SalePaymentMethodLabel, ticket.PaymentMethodLabel, StringComparison.OrdinalIgnoreCase))
+        {
+            destinationParagraph.Inlines.Add(new LineBreak());
+            destinationParagraph.Inlines.Add(new Run("Medio pago: ") { FontWeight = FontWeights.Bold });
+            destinationParagraph.Inlines.Add(new Run(ticket.SalePaymentMethodLabel));
+        }
 
         if (!string.IsNullOrWhiteSpace(ticket.CourierName))
         {
@@ -410,6 +466,27 @@ public class WpfPrinterService : IPrinterService
                 TextAlignment = TextAlignment.Right
             }));
             rowGroup.Rows.Add(feeRow);
+        }
+
+        if (ticket.FeeAddedToCustomer && ticket.CommissionAmount > 0m)
+        {
+            var providerLabel = string.IsNullOrWhiteSpace(ticket.SalePaymentMethodLabel)
+                ? ticket.PaymentMethodLabel
+                : ticket.SalePaymentMethodLabel;
+            var surchargeRow = new TableRow();
+            surchargeRow.Cells.Add(new TableCell(new Paragraph(new Run($"Recargo {providerLabel} ({ticket.CommissionPercent:0.##}%)"))
+            {
+                Margin = new Thickness(0, 2, 0, 0),
+                FontSize = 9.5
+            }));
+            surchargeRow.Cells.Add(new TableCell(new Paragraph(new Run($"+{CurrencyFormatter.Format(ticket.CommissionAmount, resolvedCurrency)}"))
+            {
+                Margin = new Thickness(0, 2, 0, 0),
+                FontSize = 9.5,
+                FontWeight = FontWeights.SemiBold,
+                TextAlignment = TextAlignment.Right
+            }));
+            rowGroup.Rows.Add(surchargeRow);
         }
 
         lineTable.RowGroups.Add(rowGroup);

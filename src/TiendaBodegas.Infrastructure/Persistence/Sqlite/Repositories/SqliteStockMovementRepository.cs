@@ -11,7 +11,9 @@ namespace TiendaBodegas.Infrastructure.Persistence.Sqlite.Repositories;
 /// </summary>
 public class SqliteStockMovementRepository : IStockMovementRepository
 {
-    private const string SelectColumns = "Id, Date, ProductId, Quantity, MovementType, Notes, PerformedByGuid, PerformedByName";
+    private const string SelectColumns =
+        "Id, Date, ProductId, Quantity, MovementType, Notes, PerformedByGuid, PerformedByName, "
+        + "PaymentMethod, PaymentReference, CustomerName, CommissionPercent, CommissionAmount, NetAmount, FeeAddedToCustomer";
 
     private readonly SqliteDataContext _context;
 
@@ -114,8 +116,14 @@ public class SqliteStockMovementRepository : IStockMovementRepository
         using var connection = _context.CreateOpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO StockMovements (Date, ProductId, Quantity, MovementType, Notes, PerformedByGuid, PerformedByName)
-            VALUES (@Date, @ProductId, @Quantity, @MovementType, @Notes, @PerformedByGuid, @PerformedByName);
+            INSERT INTO StockMovements (
+                Date, ProductId, Quantity, MovementType, Notes, PerformedByGuid, PerformedByName,
+                PaymentMethod, PaymentReference, CustomerName, CommissionPercent, CommissionAmount, NetAmount, FeeAddedToCustomer
+            )
+            VALUES (
+                @Date, @ProductId, @Quantity, @MovementType, @Notes, @PerformedByGuid, @PerformedByName,
+                @PaymentMethod, @PaymentReference, @CustomerName, @CommissionPercent, @CommissionAmount, @NetAmount, @FeeAddedToCustomer
+            );
             SELECT last_insert_rowid();
             """;
         command.Parameters.AddWithValue("@Date", movement.Date.ToString("O", CultureInfo.InvariantCulture));
@@ -125,6 +133,13 @@ public class SqliteStockMovementRepository : IStockMovementRepository
         command.Parameters.AddWithValue("@Notes", movement.Notes ?? string.Empty);
         command.Parameters.AddWithValue("@PerformedByGuid", movement.PerformedByGuid.HasValue ? movement.PerformedByGuid.Value.ToString("D") : string.Empty);
         command.Parameters.AddWithValue("@PerformedByName", string.IsNullOrWhiteSpace(movement.PerformedByName) ? "Sistema" : movement.PerformedByName);
+        command.Parameters.AddWithValue("@PaymentMethod", (int)movement.PaymentMethod);
+        command.Parameters.AddWithValue("@PaymentReference", movement.PaymentReference ?? string.Empty);
+        command.Parameters.AddWithValue("@CustomerName", movement.CustomerName ?? string.Empty);
+        command.Parameters.AddWithValue("@CommissionPercent", movement.CommissionPercent.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@CommissionAmount", movement.CommissionAmount.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@NetAmount", movement.NetAmount.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@FeeAddedToCustomer", movement.FeeAddedToCustomer ? 1 : 0);
 
         var newId = Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
         movement.AssignId(newId);
@@ -141,8 +156,29 @@ public class SqliteStockMovementRepository : IStockMovementRepository
         var guidText = reader.GetString(6);
         Guid? performedByGuid = Guid.TryParse(guidText, out var parsed) ? parsed : null;
         var performedByName = reader.GetString(7);
+        var paymentMethod = (PaymentMethodType)reader.GetInt32(8);
+        var paymentReference = reader.GetString(9);
+        var customerName = reader.GetString(10);
+        var commissionPercent = decimal.Parse(reader.GetString(11), CultureInfo.InvariantCulture);
+        var commissionAmount = decimal.Parse(reader.GetString(12), CultureInfo.InvariantCulture);
+        var netAmount = decimal.Parse(reader.GetString(13), CultureInfo.InvariantCulture);
+        var feeAddedToCustomer = reader.GetInt32(14) != 0;
 
-        var movement = new StockMovement(productId, quantity, movementType, notes, date, performedByGuid, performedByName);
+        var movement = new StockMovement(
+            productId,
+            quantity,
+            movementType,
+            notes,
+            date,
+            performedByGuid,
+            performedByName,
+            paymentMethod,
+            paymentReference,
+            customerName,
+            commissionPercent,
+            commissionAmount,
+            netAmount,
+            feeAddedToCustomer);
         movement.AssignId(id);
         return movement;
     }

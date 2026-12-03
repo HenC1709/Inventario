@@ -33,7 +33,7 @@ public class SqliteDispatchRepository : IDispatchRepository
                    PaymentMethod, Status, RecipientName, DestinationAddress, ReferenceCode, Notes,
                    CreatedBy, ReviewedBy, ReviewNotes, StockRestored,
                    OriginChannel, PaymentPlatform, ProofFilePath, CourierName, ShippingPaidByCustomerOnDelivery,
-                   CreatedByGuid, ReviewedByGuid
+                   CreatedByGuid, ReviewedByGuid, SalePaymentMethod, CommissionPercent, CommissionAmount, FeeAddedToCustomer
             FROM Dispatches
             ORDER BY CreatedAt DESC, Id DESC;
             """;
@@ -58,7 +58,7 @@ public class SqliteDispatchRepository : IDispatchRepository
                    PaymentMethod, Status, RecipientName, DestinationAddress, ReferenceCode, Notes,
                    CreatedBy, ReviewedBy, ReviewNotes, StockRestored,
                    OriginChannel, PaymentPlatform, ProofFilePath, CourierName, ShippingPaidByCustomerOnDelivery,
-                   CreatedByGuid, ReviewedByGuid
+                   CreatedByGuid, ReviewedByGuid, SalePaymentMethod, CommissionPercent, CommissionAmount, FeeAddedToCustomer
             FROM Dispatches
             WHERE Id = @Id;
             """;
@@ -82,7 +82,7 @@ public class SqliteDispatchRepository : IDispatchRepository
                 PaymentMethod, Status, RecipientName, DestinationAddress, ReferenceCode, Notes,
                 CreatedBy, ReviewedBy, ReviewNotes, StockRestored,
                 OriginChannel, PaymentPlatform, ProofFilePath, CourierName, ShippingPaidByCustomerOnDelivery,
-                CreatedByGuid, ReviewedByGuid
+                CreatedByGuid, ReviewedByGuid, SalePaymentMethod, CommissionPercent, CommissionAmount, FeeAddedToCustomer
             )
             VALUES (
                 @CreatedAt, @UpdatedAt, @MovementId, @ProductId, @ProductSku, @ProductName, @Quantity,
@@ -90,7 +90,7 @@ public class SqliteDispatchRepository : IDispatchRepository
                 @PaymentMethod, @Status, @RecipientName, @DestinationAddress, @ReferenceCode, @Notes,
                 @CreatedBy, @ReviewedBy, @ReviewNotes, @StockRestored,
                 @OriginChannel, @PaymentPlatform, @ProofFilePath, @CourierName, @ShippingPaidByCustomerOnDelivery,
-                @CreatedByGuid, @ReviewedByGuid
+                @CreatedByGuid, @ReviewedByGuid, @SalePaymentMethod, @CommissionPercent, @CommissionAmount, @FeeAddedToCustomer
             );
             SELECT last_insert_rowid();
             """;
@@ -159,6 +159,10 @@ public class SqliteDispatchRepository : IDispatchRepository
         command.Parameters.AddWithValue("@ShippingPaidByCustomerOnDelivery", order.ShippingPaidByCustomerOnDelivery ? 1 : 0);
         command.Parameters.AddWithValue("@CreatedByGuid", order.CreatedByGuid.HasValue ? order.CreatedByGuid.Value.ToString("D") : string.Empty);
         command.Parameters.AddWithValue("@ReviewedByGuid", order.ReviewedByGuid.HasValue ? order.ReviewedByGuid.Value.ToString("D") : string.Empty);
+        command.Parameters.AddWithValue("@SalePaymentMethod", (int)order.SalePaymentMethod);
+        command.Parameters.AddWithValue("@CommissionPercent", order.CommissionPercent.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@CommissionAmount", order.CommissionAmount.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@FeeAddedToCustomer", order.FeeAddedToCustomer ? 1 : 0);
     }
 
     private static DispatchOrder MapOrder(SqliteDataReader reader)
@@ -199,6 +203,10 @@ public class SqliteDispatchRepository : IDispatchRepository
             courierName: reader.GetString(27),
             shippingPaidByCustomerOnDelivery: reader.GetInt32(28) != 0,
             createdByGuid: createdByGuid,
-            reviewedByGuid: reviewedByGuid);
+            reviewedByGuid: reviewedByGuid,
+            salePaymentMethod: (PaymentMethodType)reader.GetInt32(31),
+            commissionPercent: decimal.Parse(reader.GetString(32), CultureInfo.InvariantCulture),
+            commissionAmount: decimal.Parse(reader.GetString(33), CultureInfo.InvariantCulture),
+            feeAddedToCustomer: reader.GetInt32(34) != 0);
     }
 }
