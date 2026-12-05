@@ -15,6 +15,7 @@ public class CatalogManager : ICatalogService
     private readonly IStockMovementRepository _movementRepository;
     private readonly IProductModificationRepository? _modificationRepository;
     private readonly IAuthService? _authService;
+    private readonly IUnitOfWork? _unitOfWork;
 
     /// <summary>
     /// Initializes a new instance of <see cref="CatalogManager"/>.
@@ -24,13 +25,15 @@ public class CatalogManager : ICatalogService
         ISupplierRepository supplierRepository,
         IStockMovementRepository movementRepository,
         IProductModificationRepository? modificationRepository = null,
-        IAuthService? authService = null)
+        IAuthService? authService = null,
+        IUnitOfWork? unitOfWork = null)
     {
         _productRepository = productRepository;
         _supplierRepository = supplierRepository;
         _movementRepository = movementRepository;
         _modificationRepository = modificationRepository;
         _authService = authService;
+        _unitOfWork = unitOfWork;
     }
 
     /// <summary>
@@ -51,20 +54,23 @@ public class CatalogManager : ICatalogService
         int minStock = 0)
     {
         EnsureCanManageCatalog("crear productos en el catálogo");
-        ValidateProductInputs(name, sku, category, supplierId, purchasePrice, salePrice, minStock, excludeProductId: null);
+        return ExecuteInTransaction(() =>
+        {
+            ValidateProductInputs(name, sku, category, supplierId, purchasePrice, salePrice, minStock, excludeProductId: null);
 
-        var product = new Product(name, sku, category, supplierId, purchasePrice, salePrice, minStock);
-        _productRepository.Add(product);
+            var product = new Product(name, sku, category, supplierId, purchasePrice, salePrice, minStock);
+            _productRepository.Add(product);
 
-        RecordProductAudit(
-            product.Id,
-            product.SKU,
-            product.Name,
-            "Creación de producto",
-            stock: 0,
-            notes: $"Categoría: {product.Category} · Venta: {product.SalePrice:0.##} · Mín.: {product.MinStock}");
+            RecordProductAudit(
+                product.Id,
+                product.SKU,
+                product.Name,
+                "Creación de producto",
+                stock: 0,
+                notes: $"Categoría: {product.Category} · Venta: {product.SalePrice:0.##} · Mín.: {product.MinStock}");
 
-        return product;
+            return product;
+        });
     }
 
     /// <summary>
@@ -81,26 +87,29 @@ public class CatalogManager : ICatalogService
         int minStock = 0)
     {
         EnsureCanManageCatalog("editar productos del catálogo");
-        var existing = _productRepository.GetById(id)
-            ?? throw new ArgumentException("El producto especificado no existe.", nameof(id));
-
-        ValidateProductInputs(name, sku, category, supplierId, purchasePrice, salePrice, minStock, excludeProductId: id);
-
-        var changes = DescribeProductChanges(existing, name, sku, category, supplierId, purchasePrice, salePrice, minStock);
-        existing.Update(name, sku, category, supplierId, purchasePrice, salePrice, minStock);
-        _productRepository.Update(existing);
-
-        if (changes.Count > 0)
+        ExecuteInTransaction(() =>
         {
-            var currentStock = CalculateCurrentStock(existing.Id);
-            RecordProductAudit(
-                existing.Id,
-                existing.SKU,
-                existing.Name,
-                "Edición de producto",
-                stock: currentStock,
-                notes: string.Join(" · ", changes));
-        }
+            var existing = _productRepository.GetById(id)
+                ?? throw new ArgumentException("El producto especificado no existe.", nameof(id));
+
+            ValidateProductInputs(name, sku, category, supplierId, purchasePrice, salePrice, minStock, excludeProductId: id);
+
+            var changes = DescribeProductChanges(existing, name, sku, category, supplierId, purchasePrice, salePrice, minStock);
+            existing.Update(name, sku, category, supplierId, purchasePrice, salePrice, minStock);
+            _productRepository.Update(existing);
+
+            if (changes.Count > 0)
+            {
+                var currentStock = CalculateCurrentStock(existing.Id);
+                RecordProductAudit(
+                    existing.Id,
+                    existing.SKU,
+                    existing.Name,
+                    "Edición de producto",
+                    stock: currentStock,
+                    notes: string.Join(" · ", changes));
+            }
+        });
     }
 
     /// <summary>
@@ -109,20 +118,23 @@ public class CatalogManager : ICatalogService
     public void DeleteProduct(int id)
     {
         EnsureCanManageCatalog("eliminar productos del catálogo");
-        var existing = _productRepository.GetById(id)
-            ?? throw new ArgumentException("El producto especificado no existe.", nameof(id));
+        ExecuteInTransaction(() =>
+        {
+            var existing = _productRepository.GetById(id)
+                ?? throw new ArgumentException("El producto especificado no existe.", nameof(id));
 
-        if (_movementRepository.GetByProductId(id).Any())
-            throw new InvalidOperationException("No se puede eliminar un producto que ya tiene movimientos registrados.");
+            if (_movementRepository.GetByProductId(id).Any())
+                throw new InvalidOperationException("No se puede eliminar un producto que ya tiene movimientos registrados.");
 
-        _productRepository.Delete(id);
-        RecordProductAudit(
-            existing.Id,
-            existing.SKU,
-            existing.Name,
-            "Eliminación de producto",
-            stock: 0,
-            notes: $"Producto eliminado ({existing.Category})");
+            _productRepository.Delete(id);
+            RecordProductAudit(
+                existing.Id,
+                existing.SKU,
+                existing.Name,
+                "Eliminación de producto",
+                stock: 0,
+                notes: $"Producto eliminado ({existing.Category})");
+        });
     }
 
     /// <summary>
@@ -153,11 +165,14 @@ public class CatalogManager : ICatalogService
         string code = "")
     {
         EnsureCanManageCatalog("crear proveedores");
-        ValidateSupplierInputs(name, contact, mainCategory, status, code, excludeSupplierId: null);
+        return ExecuteInTransaction(() =>
+        {
+            ValidateSupplierInputs(name, contact, mainCategory, status, code, excludeSupplierId: null);
 
-        var supplier = new Supplier(name, contact, mainCategory, status, code);
-        _supplierRepository.Add(supplier);
-        return supplier;
+            var supplier = new Supplier(name, contact, mainCategory, status, code);
+            _supplierRepository.Add(supplier);
+            return supplier;
+        });
     }
 
     /// <summary>
@@ -172,13 +187,16 @@ public class CatalogManager : ICatalogService
         string? code = null)
     {
         EnsureCanManageCatalog("editar proveedores");
-        var existing = _supplierRepository.GetById(id)
-            ?? throw new ArgumentException("El proveedor especificado no existe.", nameof(id));
+        ExecuteInTransaction(() =>
+        {
+            var existing = _supplierRepository.GetById(id)
+                ?? throw new ArgumentException("El proveedor especificado no existe.", nameof(id));
 
-        ValidateSupplierInputs(name, contact, mainCategory, status, code, excludeSupplierId: id);
+            ValidateSupplierInputs(name, contact, mainCategory, status, code, excludeSupplierId: id);
 
-        existing.Update(name, contact, mainCategory, status, code);
-        _supplierRepository.Update(existing);
+            existing.Update(name, contact, mainCategory, status, code);
+            _supplierRepository.Update(existing);
+        });
     }
 
     /// <summary>
@@ -187,14 +205,28 @@ public class CatalogManager : ICatalogService
     public void DeleteSupplier(int id)
     {
         EnsureCanManageCatalog("eliminar proveedores");
-        _ = _supplierRepository.GetById(id)
-            ?? throw new ArgumentException("El proveedor especificado no existe.", nameof(id));
+        ExecuteInTransaction(() =>
+        {
+            _ = _supplierRepository.GetById(id)
+                ?? throw new ArgumentException("El proveedor especificado no existe.", nameof(id));
 
-        if (_productRepository.GetBySupplierId(id).Any())
-            throw new InvalidOperationException("No se puede eliminar un proveedor que tiene productos asociados.");
+            if (_productRepository.GetBySupplierId(id).Any())
+                throw new InvalidOperationException("No se puede eliminar un proveedor que tiene productos asociados.");
 
-        _supplierRepository.Delete(id);
+            _supplierRepository.Delete(id);
+        });
     }
+
+    private void ExecuteInTransaction(Action work)
+    {
+        if (_unitOfWork != null)
+            _unitOfWork.ExecuteInTransaction(work);
+        else
+            work();
+    }
+
+    private T ExecuteInTransaction<T>(Func<T> work) =>
+        _unitOfWork != null ? _unitOfWork.ExecuteInTransaction(work) : work();
 
     /// <summary>
     /// Determines whether the provided supplier code is non-empty and free to use (optionally excluding the supplier being edited).

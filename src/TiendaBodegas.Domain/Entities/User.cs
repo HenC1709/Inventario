@@ -34,8 +34,20 @@ public class User
     /// <summary>Gets the UTC creation timestamp.</summary>
     public DateTime CreatedAtUtc { get; private set; } = DateTime.UtcNow;
 
+    /// <summary>Gets the salted PBKDF2 hash of the administrator master recovery key, or <c>null</c> when not configured.</summary>
+    public string? RecoveryKeyHash { get; private set; }
+
+    /// <summary>Gets a value indicating whether a master recovery key is configured for this account.</summary>
+    public bool HasRecoveryKey => !string.IsNullOrWhiteSpace(RecoveryKeyHash);
+
+    /// <summary>Gets the count of consecutive failed recovery attempts persisted across restarts.</summary>
+    public int RecoveryFailedAttempts { get; private set; }
+
+    /// <summary>Gets the UTC timestamp until which recovery attempts are locked, if any.</summary>
+    public DateTime? RecoveryLockedUntilUtc { get; private set; }
+
     /// <summary>
-    /// Initializes a new user with normalized username, display name, and persistent GUID.
+    /// Initializes a new user with normalized username, display name, persistent GUID, and optional recovery state.
     /// </summary>
     public User(
         string username,
@@ -44,7 +56,10 @@ public class User
         UserRole role,
         bool isActive = true,
         DateTime? createdAtUtc = null,
-        Guid? userGuid = null)
+        Guid? userGuid = null,
+        string? recoveryKeyHash = null,
+        int recoveryFailedAttempts = 0,
+        DateTime? recoveryLockedUntilUtc = null)
     {
         UserGuid = userGuid.HasValue && userGuid.Value != Guid.Empty ? userGuid.Value : Guid.NewGuid();
         Username = username.Trim();
@@ -53,6 +68,9 @@ public class User
         Role = role;
         IsActive = isActive;
         CreatedAtUtc = createdAtUtc ?? DateTime.UtcNow;
+        RecoveryKeyHash = string.IsNullOrWhiteSpace(recoveryKeyHash) ? null : recoveryKeyHash;
+        RecoveryFailedAttempts = Math.Max(0, recoveryFailedAttempts);
+        RecoveryLockedUntilUtc = recoveryLockedUntilUtc;
     }
 
     /// <summary>
@@ -76,6 +94,55 @@ public class User
             throw new ArgumentException("El hash de contraseña es obligatorio.", nameof(passwordHash));
 
         PasswordHash = passwordHash;
+    }
+
+    /// <summary>
+    /// Replaces the stored master recovery key hash and clears any prior recovery lockout state.
+    /// </summary>
+    public void SetRecoveryKeyHash(string recoveryKeyHash)
+    {
+        if (string.IsNullOrWhiteSpace(recoveryKeyHash))
+            throw new ArgumentException("El hash de la clave maestra es obligatorio.", nameof(recoveryKeyHash));
+
+        RecoveryKeyHash = recoveryKeyHash;
+        ResetRecoveryLockout();
+    }
+
+    /// <summary>
+    /// Returns whether recovery attempts are locked at <paramref name="utcNow"/>.
+    /// </summary>
+    public bool IsRecoveryLocked(DateTime utcNow) =>
+        RecoveryLockedUntilUtc.HasValue && RecoveryLockedUntilUtc.Value > utcNow;
+
+    /// <summary>
+    /// Increments failed recovery attempts and applies a temporary lockout once <paramref name="maxAttempts"/> is reached.
+    /// </summary>
+    public void RecordRecoveryFailure(DateTime utcNow, int maxAttempts, TimeSpan lockoutDuration)
+    {
+        if (maxAttempts <= 0)
+            throw new ArgumentOutOfRangeException(nameof(maxAttempts));
+
+        if (RecoveryLockedUntilUtc.HasValue && RecoveryLockedUntilUtc.Value <= utcNow)
+        {
+            RecoveryLockedUntilUtc = null;
+            RecoveryFailedAttempts = 0;
+        }
+
+        RecoveryFailedAttempts++;
+        if (RecoveryFailedAttempts >= maxAttempts)
+        {
+            RecoveryFailedAttempts = 0;
+            RecoveryLockedUntilUtc = utcNow.Add(lockoutDuration);
+        }
+    }
+
+    /// <summary>
+    /// Clears persisted recovery failure counters and lockout expiration.
+    /// </summary>
+    public void ResetRecoveryLockout()
+    {
+        RecoveryFailedAttempts = 0;
+        RecoveryLockedUntilUtc = null;
     }
 
     /// <summary>

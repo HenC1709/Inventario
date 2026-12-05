@@ -66,6 +66,12 @@ public class ThemeResourcesTests
                 Assert.IsType<Style>(controls["KpiPrimaryFocusCardStyle"]);
                 Assert.IsType<Style>(controls["KpiAlertCardStyle"]);
                 Assert.IsType<Style>(controls["TerracottaProgressBarStyle"]);
+
+                var displayFont = Assert.IsType<FontFamily>(colors["DisplayFontFamily"]);
+                Assert.Contains("Bahnschrift", displayFont.Source, StringComparison.OrdinalIgnoreCase);
+
+                var vectorLogo = new TiendaBodegas.UI.Views.Controls.StockFlowLogo();
+                Assert.NotNull(vectorLogo.Content);
             }
             catch (Exception ex)
             {

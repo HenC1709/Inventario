@@ -29,8 +29,8 @@ public class SqliteStockMovementRepository : IStockMovementRepository
     public IEnumerable<StockMovement> GetAll()
     {
         var movements = new List<StockMovement>();
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = $"""
             SELECT {SelectColumns}
             FROM StockMovements
@@ -49,8 +49,8 @@ public class SqliteStockMovementRepository : IStockMovementRepository
     /// <inheritdoc />
     public StockMovement? GetById(int id)
     {
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = $"""
             SELECT {SelectColumns}
             FROM StockMovements
@@ -66,8 +66,8 @@ public class SqliteStockMovementRepository : IStockMovementRepository
     public IEnumerable<StockMovement> GetByProductId(int productId)
     {
         var movements = new List<StockMovement>();
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = $"""
             SELECT {SelectColumns}
             FROM StockMovements
@@ -89,8 +89,8 @@ public class SqliteStockMovementRepository : IStockMovementRepository
     public IEnumerable<StockMovement> GetByMovementType(MovementType movementType)
     {
         var movements = new List<StockMovement>();
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = $"""
             SELECT {SelectColumns}
             FROM StockMovements
@@ -113,8 +113,8 @@ public class SqliteStockMovementRepository : IStockMovementRepository
     {
         ArgumentNullException.ThrowIfNull(movement);
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             INSERT INTO StockMovements (
                 Date, ProductId, Quantity, MovementType, Notes, PerformedByGuid, PerformedByName,

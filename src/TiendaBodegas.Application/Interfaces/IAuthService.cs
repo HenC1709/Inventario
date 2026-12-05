@@ -48,13 +48,13 @@ public interface IAuthService
     void SetRememberedUsername(string? username);
 
     /// <summary>
-    /// Generates a 6-digit temporary recovery code (valid for 5 minutes) for the sole employer administrator,
-    /// writes it to <c>recovery-code.txt</c> in the local data directory, and returns the file path.
+    /// Returns and clears the one-time master recovery key generated during initial administrator setup.
     /// </summary>
-    string RequestAdminRecoveryCode(string username);
+    string? ConsumePendingRecoveryKey();
 
     /// <summary>
-    /// Verifies the temporary recovery code for the employer administrator and replaces their password.
+    /// Verifies the employer's master recovery key without enumerating accounts, replaces the password,
+    /// rotates the recovery key, and returns the newly generated one-time recovery key.
     /// </summary>
-    void ResetAdminPasswordWithCode(string username, string recoveryCode, string newPassword);
+    string ResetAdminPasswordWithRecoveryKey(string username, string recoveryKey, string newPassword);
 }

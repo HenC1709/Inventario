@@ -294,6 +294,14 @@ public static class SqliteSchemaMigrator
 
                 ALTER TABLE StockMovements ADD COLUMN FeeAddedToCustomer INTEGER NOT NULL DEFAULT 0 CHECK (FeeAddedToCustomer IN (0, 1));
                 ALTER TABLE Dispatches ADD COLUMN FeeAddedToCustomer INTEGER NOT NULL DEFAULT 0 CHECK (FeeAddedToCustomer IN (0, 1));
+                """),
+        new SchemaMigration(
+            Version: 11,
+            Description: "Add hashed administrator master recovery key and persistent recovery lockout columns to Users",
+            Sql: """
+                ALTER TABLE Users ADD COLUMN RecoveryKeyHash TEXT NULL;
+                ALTER TABLE Users ADD COLUMN RecoveryFailedAttempts INTEGER NOT NULL DEFAULT 0 CHECK (RecoveryFailedAttempts >= 0);
+                ALTER TABLE Users ADD COLUMN RecoveryLockedUntilUtc TEXT NULL;
                 """)
     ];
 

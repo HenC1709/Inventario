@@ -11,7 +11,8 @@ namespace TiendaBodegas.Infrastructure.Persistence.Sqlite.Repositories;
 /// </summary>
 public class SqliteUserRepository : IUserRepository
 {
-    private const string SelectColumns = "Id, UserGuid, Username, DisplayName, PasswordHash, Role, IsActive, CreatedAtUtc";
+    private const string SelectColumns =
+        "Id, UserGuid, Username, DisplayName, PasswordHash, Role, IsActive, CreatedAtUtc, RecoveryKeyHash, RecoveryFailedAttempts, RecoveryLockedUntilUtc";
 
     private readonly SqliteDataContext _context;
 
@@ -27,8 +28,8 @@ public class SqliteUserRepository : IUserRepository
     public IEnumerable<User> GetAll()
     {
         var users = new List<User>();
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = $"SELECT {SelectColumns} FROM Users ORDER BY Id;";
 
         using var reader = command.ExecuteReader();
@@ -43,8 +44,8 @@ public class SqliteUserRepository : IUserRepository
     /// <inheritdoc />
     public User? GetById(int id)
     {
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = $"SELECT {SelectColumns} FROM Users WHERE Id = @Id;";
         command.Parameters.AddWithValue("@Id", id);
 
@@ -58,8 +59,8 @@ public class SqliteUserRepository : IUserRepository
         if (string.IsNullOrWhiteSpace(username))
             return null;
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = $"SELECT {SelectColumns} FROM Users WHERE Username = @Username COLLATE NOCASE;";
         command.Parameters.AddWithValue("@Username", username.Trim());
 
@@ -73,8 +74,8 @@ public class SqliteUserRepository : IUserRepository
         if (userGuid == Guid.Empty)
             return null;
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = $"SELECT {SelectColumns} FROM Users WHERE UserGuid = @UserGuid COLLATE NOCASE;";
         command.Parameters.AddWithValue("@UserGuid", userGuid.ToString("D"));
 
@@ -87,11 +88,11 @@ public class SqliteUserRepository : IUserRepository
     {
         ArgumentNullException.ThrowIfNull(user);
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
-            INSERT INTO Users (UserGuid, Username, DisplayName, PasswordHash, Role, IsActive, CreatedAtUtc)
-            VALUES (@UserGuid, @Username, @DisplayName, @PasswordHash, @Role, @IsActive, @CreatedAtUtc);
+            INSERT INTO Users (UserGuid, Username, DisplayName, PasswordHash, Role, IsActive, CreatedAtUtc, RecoveryKeyHash, RecoveryFailedAttempts, RecoveryLockedUntilUtc)
+            VALUES (@UserGuid, @Username, @DisplayName, @PasswordHash, @Role, @IsActive, @CreatedAtUtc, @RecoveryKeyHash, @RecoveryFailedAttempts, @RecoveryLockedUntilUtc);
             SELECT last_insert_rowid();
             """;
         command.Parameters.AddWithValue("@UserGuid", user.UserGuid.ToString("D"));
@@ -101,6 +102,13 @@ public class SqliteUserRepository : IUserRepository
         command.Parameters.AddWithValue("@Role", (int)user.Role);
         command.Parameters.AddWithValue("@IsActive", user.IsActive ? 1 : 0);
         command.Parameters.AddWithValue("@CreatedAtUtc", user.CreatedAtUtc.ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@RecoveryKeyHash", (object?)user.RecoveryKeyHash ?? DBNull.Value);
+        command.Parameters.AddWithValue("@RecoveryFailedAttempts", user.RecoveryFailedAttempts);
+        command.Parameters.AddWithValue(
+            "@RecoveryLockedUntilUtc",
+            user.RecoveryLockedUntilUtc.HasValue
+                ? user.RecoveryLockedUntilUtc.Value.ToString("O", CultureInfo.InvariantCulture)
+                : DBNull.Value);
 
         user.AssignId(Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture));
     }
@@ -110,14 +118,17 @@ public class SqliteUserRepository : IUserRepository
     {
         ArgumentNullException.ThrowIfNull(user);
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             UPDATE Users
             SET DisplayName = @DisplayName,
                 PasswordHash = @PasswordHash,
                 Role = @Role,
-                IsActive = @IsActive
+                IsActive = @IsActive,
+                RecoveryKeyHash = @RecoveryKeyHash,
+                RecoveryFailedAttempts = @RecoveryFailedAttempts,
+                RecoveryLockedUntilUtc = @RecoveryLockedUntilUtc
             WHERE Id = @Id;
             """;
         command.Parameters.AddWithValue("@Id", user.Id);
@@ -125,6 +136,13 @@ public class SqliteUserRepository : IUserRepository
         command.Parameters.AddWithValue("@PasswordHash", user.PasswordHash);
         command.Parameters.AddWithValue("@Role", (int)user.Role);
         command.Parameters.AddWithValue("@IsActive", user.IsActive ? 1 : 0);
+        command.Parameters.AddWithValue("@RecoveryKeyHash", (object?)user.RecoveryKeyHash ?? DBNull.Value);
+        command.Parameters.AddWithValue("@RecoveryFailedAttempts", user.RecoveryFailedAttempts);
+        command.Parameters.AddWithValue(
+            "@RecoveryLockedUntilUtc",
+            user.RecoveryLockedUntilUtc.HasValue
+                ? user.RecoveryLockedUntilUtc.Value.ToString("O", CultureInfo.InvariantCulture)
+                : DBNull.Value);
         command.ExecuteNonQuery();
     }
 
@@ -132,6 +150,11 @@ public class SqliteUserRepository : IUserRepository
     {
         var guidText = reader.GetString(1);
         var parsedGuid = Guid.TryParse(guidText, out var userGuid) ? userGuid : Guid.NewGuid();
+        var recoveryKeyHash = reader.IsDBNull(8) ? null : reader.GetString(8);
+        var recoveryFailedAttempts = reader.IsDBNull(9) ? 0 : reader.GetInt32(9);
+        DateTime? recoveryLockedUntilUtc = reader.IsDBNull(10)
+            ? null
+            : DateTime.Parse(reader.GetString(10), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
         var user = new User(
             reader.GetString(2),
             reader.GetString(3),
@@ -139,7 +162,10 @@ public class SqliteUserRepository : IUserRepository
             (UserRole)reader.GetInt32(5),
             reader.GetInt32(6) == 1,
             DateTime.Parse(reader.GetString(7), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
-            parsedGuid);
+            parsedGuid,
+            recoveryKeyHash,
+            recoveryFailedAttempts,
+            recoveryLockedUntilUtc);
         user.AssignId(reader.GetInt32(0));
         return user;
     }

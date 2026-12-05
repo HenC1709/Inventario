@@ -30,8 +30,8 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
     public IEnumerable<StoreCreditAccount> GetAllAccounts()
     {
         var items = new List<StoreCreditAccount>();
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = $"""
             SELECT {AccountColumns}
             FROM StoreCreditAccounts
@@ -48,8 +48,8 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
     /// <inheritdoc />
     public StoreCreditAccount? GetAccountById(int id)
     {
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = $"""
             SELECT {AccountColumns}
             FROM StoreCreditAccounts
@@ -64,8 +64,8 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
     /// <inheritdoc />
     public StoreCreditAccount? GetAccountByDispatchId(int dispatchId)
     {
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = $"""
             SELECT {AccountColumns}
             FROM StoreCreditAccounts
@@ -84,8 +84,8 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
     {
         ArgumentNullException.ThrowIfNull(account);
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             INSERT INTO StoreCreditAccounts (
                 CustomerName, CustomerDocument, CustomerPhone, MovementId, DispatchId, ProductSummary,
@@ -122,8 +122,8 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
     {
         ArgumentNullException.ThrowIfNull(account);
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             UPDATE StoreCreditAccounts SET
                 PaidAmount = @PaidAmount,
@@ -144,8 +144,8 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
     public IEnumerable<StoreCreditPayment> GetPaymentsByAccountId(int accountId)
     {
         var items = new List<StoreCreditPayment>();
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = $"""
             SELECT {PaymentColumns}
             FROM StoreCreditPayments
@@ -165,8 +165,8 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
     public IEnumerable<StoreCreditPayment> GetAllPayments()
     {
         var items = new List<StoreCreditPayment>();
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = $"""
             SELECT {PaymentColumns}
             FROM StoreCreditPayments
@@ -185,8 +185,8 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
     {
         ArgumentNullException.ThrowIfNull(payment);
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             INSERT INTO StoreCreditPayments (
                 StoreCreditAccountId, Date, Amount, PaymentMethod, ReferenceCode, Notes, ReceivedByGuid, ReceivedByName

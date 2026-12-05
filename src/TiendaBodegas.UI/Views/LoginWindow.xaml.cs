@@ -31,9 +31,11 @@ public partial class LoginWindow : Window
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        AnimationHelper.PlayStaggeredEntrance(BrandPanelContent, delayMs: 30, offsetX: -8, offsetY: 0, durationMs: 220);
-        AnimationHelper.PlayStaggeredEntrance(FormHeaderHost, delayMs: 65, offsetX: 0, offsetY: 6, durationMs: 210);
-        AnimationHelper.PlayStaggeredEntrance(FormContentHost, delayMs: 100, offsetX: 0, offsetY: 8, durationMs: 220);
+        AnimationHelper.PlayScanResultReveal(BrandLogoMark, durationMs: 320);
+        AnimationHelper.PlayStaggeredEntrance(BrandPanelContent, delayMs: 30, offsetX: -18, offsetY: 0, durationMs: 300);
+        AnimationHelper.PlayStaggeredEntrance(WelcomeCardBorder, delayMs: 115, offsetX: 0, offsetY: 14, durationMs: 300);
+        AnimationHelper.PlayStaggeredEntrance(FormHeaderHost, delayMs: 75, offsetX: 0, offsetY: 12, durationMs: 270);
+        AnimationHelper.PlayStaggeredEntrance(FormContentHost, delayMs: 135, offsetX: 0, offsetY: 16, durationMs: 290);
 
         UpdateStrengthSegments(_viewModel.PasswordStrengthScore);
         FocusInitialField();
@@ -77,10 +79,10 @@ public partial class LoginWindow : Window
         switch (e.PropertyName)
         {
             case nameof(LoginViewModel.IsRecoveryMode):
-                var offsetX = _viewModel.IsRecoveryMode ? 14.0 : -14.0;
-                AnimationHelper.PlayDirectionalTransition(FormContentHost, offsetX: offsetX, offsetY: 0, fromOpacity: 0.0, durationMs: 200);
-                AnimationHelper.PlayDirectionalTransition(FormHeaderHost, offsetX: offsetX * 0.5, offsetY: 0, fromOpacity: 0.35, durationMs: 190);
-                AnimationHelper.PlayDirectionalTransition(WelcomeCardBorder, offsetX: 0, offsetY: 5, fromOpacity: 0.55, durationMs: 200);
+                var offsetX = _viewModel.IsRecoveryMode ? 24.0 : -24.0;
+                AnimationHelper.PlayDirectionalTransition(FormContentHost, offsetX: offsetX, offsetY: 0, fromOpacity: 0.0, durationMs: 270);
+                AnimationHelper.PlayDirectionalTransition(FormHeaderHost, offsetX: offsetX * 0.55, offsetY: 0, fromOpacity: 0.25, durationMs: 250);
+                AnimationHelper.PlayDirectionalTransition(WelcomeCardBorder, offsetX: 0, offsetY: 10, fromOpacity: 0.45, durationMs: 260);
                 FocusActiveModeField();
                 break;
 
@@ -88,12 +90,16 @@ public partial class LoginWindow : Window
                 AnimationHelper.PlayBannerReveal(InfoBanner, durationMs: 180);
                 break;
 
-            case nameof(LoginViewModel.HasRecoveryFile) when _viewModel.HasRecoveryFile:
-                AnimationHelper.PlayBannerReveal(RecoveryFileBanner, durationMs: 180);
+            case nameof(LoginViewModel.IsRecoveryKeyRevealMode) when _viewModel.IsRecoveryKeyRevealMode:
+                AnimationHelper.PlayDirectionalTransition(FormContentHost, offsetX: 24.0, offsetY: 0, fromOpacity: 0.0, durationMs: 270);
+                AnimationHelper.PlayDirectionalTransition(FormHeaderHost, offsetX: 13.0, offsetY: 0, fromOpacity: 0.25, durationMs: 250);
+                AnimationHelper.PlayBannerReveal(RecoveryKeyRevealCard, durationMs: 200);
+                GeneratedRecoveryKeyBox.Focus();
                 break;
 
             case nameof(LoginViewModel.IsDarkTheme):
-                AnimationHelper.PlayMicroSwap(ThemeToggleIcon, fromAngle: -28, durationMs: 180);
+                AnimationHelper.PlayMicroSwap(ThemeToggleIcon, fromAngle: -160, durationMs: 320);
+                AnimationHelper.PlayPulse(BrandLogoMark, fromScale: 0.9, durationMs: 260);
                 break;
 
             case nameof(LoginViewModel.IsPasswordVisible):

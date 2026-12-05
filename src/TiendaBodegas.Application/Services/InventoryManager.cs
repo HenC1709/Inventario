@@ -18,6 +18,7 @@ public class InventoryManager : IInventoryService
     private readonly IAuthService? _authService;
     private readonly ISettingsService? _settingsService;
     private readonly IStoreCreditRepository? _storeCreditRepository;
+    private readonly IUnitOfWork? _unitOfWork;
 
     /// <summary>
     /// Initializes a new instance of <see cref="InventoryManager"/>.
@@ -29,7 +30,8 @@ public class InventoryManager : IInventoryService
         IProductModificationRepository? modificationRepository = null,
         IAuthService? authService = null,
         ISettingsService? settingsService = null,
-        IStoreCreditRepository? storeCreditRepository = null)
+        IStoreCreditRepository? storeCreditRepository = null,
+        IUnitOfWork? unitOfWork = null)
     {
         _movementRepository = movementRepository;
         _productRepository = productRepository;
@@ -38,6 +40,7 @@ public class InventoryManager : IInventoryService
         _authService = authService;
         _settingsService = settingsService;
         _storeCreditRepository = storeCreditRepository;
+        _unitOfWork = unitOfWork;
     }
 
     /// <summary>
@@ -65,85 +68,95 @@ public class InventoryManager : IInventoryService
     private void RegisterSaleExit(StockMovementRequest request)
     {
         ValidateQuantity(request.Quantity);
-        var product = GetRequiredProduct(request.ProductId);
 
-        var availableStock = GetTotalStockByProduct(request.ProductId);
-        if (availableStock < request.Quantity)
+        ExecuteInTransaction(() =>
         {
-            throw new InvalidOperationException(
-                $"Stock insuficiente. Disponible: {availableStock}, solicitado: {request.Quantity}.");
-        }
+            var product = GetRequiredProduct(request.ProductId);
 
-        var settings = _settingsService?.GetSettings();
-        if (settings != null && !settings.IsPaymentMethodEnabled(request.PaymentMethod))
-        {
-            throw new InvalidOperationException(
-                $"El medio de pago {PaymentMethodCatalog.GetLabel(request.PaymentMethod)} está desactivado en Ajustes.");
-        }
+            var availableStock = GetTotalStockByProduct(request.ProductId);
+            if (availableStock < request.Quantity)
+            {
+                throw new InvalidOperationException(
+                    $"Stock insuficiente. Disponible: {availableStock}, solicitado: {request.Quantity}.");
+            }
 
-        var reference = (request.PaymentReference ?? string.Empty).Trim();
-        if (PaymentMethodCatalog.RequiresApprovalReference(request.PaymentMethod) && string.IsNullOrWhiteSpace(reference))
-        {
-            throw new ArgumentException(
-                $"En ventas por {PaymentMethodCatalog.GetLabel(request.PaymentMethod)}, el código de aprobación o referencia es obligatorio.",
-                nameof(request));
-        }
+            var settings = _settingsService?.GetSettings();
+            if (settings != null && !settings.IsPaymentMethodEnabled(request.PaymentMethod))
+            {
+                throw new InvalidOperationException(
+                    $"El medio de pago {PaymentMethodCatalog.GetLabel(request.PaymentMethod)} está desactivado en Ajustes.");
+            }
 
-        var customerName = (request.CustomerName ?? string.Empty).Trim();
-        if (PaymentMethodCatalog.RequiresCustomerName(request.PaymentMethod) && string.IsNullOrWhiteSpace(customerName))
-        {
-            throw new ArgumentException(
-                "Para registrar una venta a Crédito propio, indique el nombre del cliente.",
-                nameof(request));
-        }
+            var reference = (request.PaymentReference ?? string.Empty).Trim();
+            if (PaymentMethodCatalog.RequiresApprovalReference(request.PaymentMethod) && string.IsNullOrWhiteSpace(reference))
+            {
+                throw new ArgumentException(
+                    $"En ventas por {PaymentMethodCatalog.GetLabel(request.PaymentMethod)}, el código de aprobación o referencia es obligatorio.",
+                    nameof(request));
+            }
 
-        var grossAmount = product.SalePrice * request.Quantity;
-        var commissionPercent = settings?.GetCommissionPercent(request.PaymentMethod) ?? 0m;
-        var feeMode = settings?.CreditFeeMode ?? CreditFeeMode.AddToCustomer;
-        var breakdown = PaymentMethodCatalog.CalculateFeeBreakdown(
-            grossAmount,
-            commissionPercent,
-            feeMode,
-            settings?.CurrencyCode);
+            var customerName = (request.CustomerName ?? string.Empty).Trim();
+            if (PaymentMethodCatalog.RequiresCustomerName(request.PaymentMethod) && string.IsNullOrWhiteSpace(customerName))
+            {
+                throw new ArgumentException(
+                    "Para registrar una venta a Crédito propio, indique el nombre del cliente.",
+                    nameof(request));
+            }
 
-        var now = DateTime.Now;
-        var (actorGuid, actorName) = ResolveCurrentActorIdentity();
-        var newMovement = new StockMovement(
-            request.ProductId,
-            request.Quantity,
-            MovementType.Exit,
-            request.Notes ?? string.Empty,
-            now,
-            actorGuid,
-            actorName,
-            request.PaymentMethod,
-            reference,
-            customerName,
-            commissionPercent,
-            breakdown.FeeAmount,
-            breakdown.StoreNetAmount,
-            breakdown.AddedToCustomer);
+            var grossAmount = product.SalePrice * request.Quantity;
+            if (request.PaymentMethod == PaymentMethodType.StoreCredit && grossAmount <= 0m)
+            {
+                throw new InvalidOperationException(
+                    "No se puede registrar una venta a Crédito propio para un producto con precio de venta cero o negativo.");
+            }
 
-        _movementRepository.Add(newMovement);
+            var commissionPercent = settings?.GetCommissionPercent(request.PaymentMethod) ?? 0m;
+            var feeMode = settings?.CreditFeeMode ?? CreditFeeMode.AddToCustomer;
+            var breakdown = PaymentMethodCatalog.CalculateFeeBreakdown(
+                grossAmount,
+                commissionPercent,
+                feeMode,
+                settings?.CurrencyCode);
 
-        if (request.PaymentMethod == PaymentMethodType.StoreCredit && _storeCreditRepository != null)
-        {
-            var account = new StoreCreditAccount(
-                customerName: customerName,
-                originalAmount: grossAmount,
-                productSummary: $"{request.Quantity} x {product.Name}",
-                movementId: newMovement.Id,
-                dispatchId: null,
-                customerDocument: request.CustomerDocument,
-                customerPhone: request.CustomerPhone,
-                dueDate: request.CreditDueDate,
-                notes: request.Notes ?? string.Empty,
-                createdByGuid: actorGuid,
-                createdByName: actorName,
-                createdAt: now);
+            var now = DateTime.Now;
+            var (actorGuid, actorName) = ResolveCurrentActorIdentity();
+            var newMovement = new StockMovement(
+                request.ProductId,
+                request.Quantity,
+                MovementType.Exit,
+                request.Notes ?? string.Empty,
+                now,
+                actorGuid,
+                actorName,
+                request.PaymentMethod,
+                reference,
+                customerName,
+                commissionPercent,
+                breakdown.FeeAmount,
+                breakdown.StoreNetAmount,
+                breakdown.AddedToCustomer);
 
-            _storeCreditRepository.AddAccount(account);
-        }
+            _movementRepository.Add(newMovement);
+
+            if (request.PaymentMethod == PaymentMethodType.StoreCredit && _storeCreditRepository != null)
+            {
+                var account = new StoreCreditAccount(
+                    customerName: customerName,
+                    originalAmount: grossAmount,
+                    productSummary: $"{request.Quantity} x {product.Name}",
+                    movementId: newMovement.Id,
+                    dispatchId: null,
+                    customerDocument: request.CustomerDocument,
+                    customerPhone: request.CustomerPhone,
+                    dueDate: request.CreditDueDate,
+                    notes: request.Notes ?? string.Empty,
+                    createdByGuid: actorGuid,
+                    createdByName: actorName,
+                    createdAt: now);
+
+                _storeCreditRepository.AddAccount(account);
+            }
+        });
     }
 
     /// <summary>
@@ -174,26 +187,30 @@ public class InventoryManager : IInventoryService
     public void RegisterExit(int productId, int quantity, string notes)
     {
         ValidateQuantity(quantity);
-        ValidateProduct(productId);
 
-        var availableStock = GetTotalStockByProduct(productId);
-        if (availableStock < quantity)
+        ExecuteInTransaction(() =>
         {
-            throw new InvalidOperationException(
-                $"Stock insuficiente. Disponible: {availableStock}, solicitado: {quantity}.");
-        }
+            ValidateProduct(productId);
 
-        var (actorGuid, actorName) = ResolveCurrentActorIdentity();
-        var newMovement = new StockMovement(
-            productId,
-            quantity,
-            MovementType.Exit,
-            notes ?? string.Empty,
-            DateTime.Now,
-            actorGuid,
-            actorName);
+            var availableStock = GetTotalStockByProduct(productId);
+            if (availableStock < quantity)
+            {
+                throw new InvalidOperationException(
+                    $"Stock insuficiente. Disponible: {availableStock}, solicitado: {quantity}.");
+            }
 
-        _movementRepository.Add(newMovement);
+            var (actorGuid, actorName) = ResolveCurrentActorIdentity();
+            var newMovement = new StockMovement(
+                productId,
+                quantity,
+                MovementType.Exit,
+                notes ?? string.Empty,
+                DateTime.Now,
+                actorGuid,
+                actorName);
+
+            _movementRepository.Add(newMovement);
+        });
     }
 
     /// <summary>
@@ -443,47 +460,50 @@ public class InventoryManager : IInventoryService
         if (quantityDelta == 0)
             throw new ArgumentOutOfRangeException(nameof(quantityDelta), "La cantidad de ajuste debe ser distinta de cero.");
 
-        var product = GetRequiredProduct(productId);
-        var previousStock = GetTotalStockByProduct(productId);
-        var cleanNotes = (notes ?? string.Empty).Trim();
-
-        if (quantityDelta > 0)
+        return ExecuteInTransaction(() =>
         {
-            var movementNote = string.IsNullOrEmpty(cleanNotes)
-                ? "Suma rápida desde inventario"
-                : $"Suma rápida: {cleanNotes}";
-            RegisterEntry(productId, quantityDelta, movementNote);
-        }
-        else
-        {
-            var reduction = -quantityDelta;
-            var movementNote = string.IsNullOrEmpty(cleanNotes)
-                ? "Reducción rápida desde inventario"
-                : $"Reducción rápida: {cleanNotes}";
-            RegisterExit(productId, reduction, movementNote);
-        }
+            var product = GetRequiredProduct(productId);
+            var previousStock = GetTotalStockByProduct(productId);
+            var cleanNotes = (notes ?? string.Empty).Trim();
 
-        var newStock = previousStock + quantityDelta;
-        var actionType = quantityDelta > 0 ? "Suma rápida" : "Reducción rápida";
-        var detailNotes = string.IsNullOrEmpty(cleanNotes)
-            ? (quantityDelta > 0 ? "Incremento directo desde fila de inventario" : "Reducción directa desde fila de inventario")
-            : cleanNotes;
+            if (quantityDelta > 0)
+            {
+                var movementNote = string.IsNullOrEmpty(cleanNotes)
+                    ? "Suma rápida desde inventario"
+                    : $"Suma rápida: {cleanNotes}";
+                RegisterEntry(productId, quantityDelta, movementNote);
+            }
+            else
+            {
+                var reduction = -quantityDelta;
+                var movementNote = string.IsNullOrEmpty(cleanNotes)
+                    ? "Reducción rápida desde inventario"
+                    : $"Reducción rápida: {cleanNotes}";
+                RegisterExit(productId, reduction, movementNote);
+            }
 
-        var (actorGuid, actorName) = ResolveCurrentActorIdentity();
-        var record = new ProductModification(
-            product.Id,
-            product.SKU,
-            product.Name,
-            actionType,
-            quantityDelta,
-            previousStock,
-            newStock,
-            actorName,
-            detailNotes,
-            performedByGuid: actorGuid);
+            var newStock = previousStock + quantityDelta;
+            var actionType = quantityDelta > 0 ? "Suma rápida" : "Reducción rápida";
+            var detailNotes = string.IsNullOrEmpty(cleanNotes)
+                ? (quantityDelta > 0 ? "Incremento directo desde fila de inventario" : "Reducción directa desde fila de inventario")
+                : cleanNotes;
 
-        _modificationRepository?.Add(record);
-        return ToModificationDto(record);
+            var (actorGuid, actorName) = ResolveCurrentActorIdentity();
+            var record = new ProductModification(
+                product.Id,
+                product.SKU,
+                product.Name,
+                actionType,
+                quantityDelta,
+                previousStock,
+                newStock,
+                actorName,
+                detailNotes,
+                performedByGuid: actorGuid);
+
+            _modificationRepository?.Add(record);
+            return ToModificationDto(record);
+        });
     }
 
     /// <summary>
@@ -499,7 +519,6 @@ public class InventoryManager : IInventoryService
         string notes = "")
     {
         ValidateQuantity(quantity);
-        var product = GetRequiredProduct(productId);
 
         var recipient = (recipientName ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(recipient))
@@ -509,61 +528,77 @@ public class InventoryManager : IInventoryService
         if (string.IsNullOrWhiteSpace(destination))
             throw new ArgumentException("La dirección o destino de envío es obligatorio.", nameof(destinationAddress));
 
-        var previousStock = GetTotalStockByProduct(productId);
-        if (previousStock < quantity)
+        return ExecuteInTransaction(() =>
         {
-            throw new InvalidOperationException(
-                $"Stock insuficiente para envío. Disponible: {previousStock}, solicitado: {quantity}.");
-        }
+            var product = GetRequiredProduct(productId);
 
-        var cleanReference = (referenceCode ?? string.Empty).Trim();
-        var cleanNotes = (notes ?? string.Empty).Trim();
+            var previousStock = GetTotalStockByProduct(productId);
+            if (previousStock < quantity)
+            {
+                throw new InvalidOperationException(
+                    $"Stock insuficiente para envío. Disponible: {previousStock}, solicitado: {quantity}.");
+            }
 
-        var summaryParts = new List<string>
-        {
-            $"Envío a {recipient} ({destination})"
-        };
-        if (!string.IsNullOrEmpty(cleanReference))
-            summaryParts.Add($"Ref: {cleanReference}");
-        if (!string.IsNullOrEmpty(cleanNotes))
-            summaryParts.Add(cleanNotes);
+            var cleanReference = (referenceCode ?? string.Empty).Trim();
+            var cleanNotes = (notes ?? string.Empty).Trim();
 
-        var (actorGuid, actor) = ResolveCurrentActorIdentity();
-        var combinedNote = string.Join(" · ", summaryParts);
-        var movement = new StockMovement(productId, quantity, MovementType.Exit, combinedNote, DateTime.Now, actorGuid, actor);
-        _movementRepository.Add(movement);
+            var summaryParts = new List<string>
+            {
+                $"Envío a {recipient} ({destination})"
+            };
+            if (!string.IsNullOrEmpty(cleanReference))
+                summaryParts.Add($"Ref: {cleanReference}");
+            if (!string.IsNullOrEmpty(cleanNotes))
+                summaryParts.Add(cleanNotes);
 
-        var newStock = previousStock - quantity;
-        var modification = new ProductModification(
-            product.Id,
-            product.SKU,
-            product.Name,
-            "Envío",
-            -quantity,
-            previousStock,
-            newStock,
-            actor,
-            combinedNote,
-            movement.Date,
-            actorGuid);
+            var (actorGuid, actor) = ResolveCurrentActorIdentity();
+            var combinedNote = string.Join(" · ", summaryParts);
+            var movement = new StockMovement(productId, quantity, MovementType.Exit, combinedNote, DateTime.Now, actorGuid, actor);
+            _movementRepository.Add(movement);
 
-        _modificationRepository?.Add(modification);
+            var newStock = previousStock - quantity;
+            var modification = new ProductModification(
+                product.Id,
+                product.SKU,
+                product.Name,
+                "Envío",
+                -quantity,
+                previousStock,
+                newStock,
+                actor,
+                combinedNote,
+                movement.Date,
+                actorGuid);
 
-        return new DispatchTicketDto(
-            movement.Id,
-            movement.Date,
-            product.Id,
-            product.SKU,
-            product.Name,
-            quantity,
-            product.SalePrice,
-            product.SalePrice * quantity,
-            recipient,
-            destination,
-            cleanReference,
-            cleanNotes,
-            actor);
+            _modificationRepository?.Add(modification);
+
+            return new DispatchTicketDto(
+                movement.Id,
+                movement.Date,
+                product.Id,
+                product.SKU,
+                product.Name,
+                quantity,
+                product.SalePrice,
+                product.SalePrice * quantity,
+                recipient,
+                destination,
+                cleanReference,
+                cleanNotes,
+                actor);
+        });
     }
+
+    private void ExecuteInTransaction(Action work)
+    {
+        if (_unitOfWork != null)
+            _unitOfWork.ExecuteInTransaction(work);
+        else
+            work();
+    }
+
+    private T ExecuteInTransaction<T>(Func<T> work) =>
+        _unitOfWork != null ? _unitOfWork.ExecuteInTransaction(work) : work();
 
     /// <summary>
     /// Retrieves audited product modifications matching optional filter criteria, ordered from newest to oldest.

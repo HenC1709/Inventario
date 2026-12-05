@@ -48,6 +48,7 @@ public partial class InventoryViewModel : ObservableObject
     private readonly IQrImageReader? _qrImageReader;
     private readonly IBarcodeService? _barcodeService;
     private readonly IPdfExportService? _pdfExportService;
+    private readonly IUnitOfWork? _unitOfWork;
     private readonly IBarcodeScannerService? _barcodeScannerService;
     private readonly IBarcodeImageReader? _barcodeImageReader;
 
@@ -263,7 +264,8 @@ public partial class InventoryViewModel : ObservableObject
         IBarcodeService? barcodeService = null,
         IPdfExportService? pdfExportService = null,
         IBarcodeScannerService? barcodeScannerService = null,
-        IBarcodeImageReader? barcodeImageReader = null)
+        IBarcodeImageReader? barcodeImageReader = null,
+        IUnitOfWork? unitOfWork = null)
     {
         _catalogService = catalogService;
         _inventoryService = inventoryService;
@@ -281,6 +283,7 @@ public partial class InventoryViewModel : ObservableObject
         _pdfExportService = pdfExportService;
         _barcodeScannerService = barcodeScannerService;
         _barcodeImageReader = barcodeImageReader;
+        _unitOfWork = unitOfWork;
         _selectedStatusFilter = StatusFilters[0];
 
         if (_settingsService != null)
@@ -527,7 +530,8 @@ public partial class InventoryViewModel : ObservableObject
             _inventoryService,
             defaultMinStock: defaultMinStock,
             currencySymbol: CurrencySymbol,
-            currencyCode: CurrencyCode);
+            currencyCode: CurrencyCode,
+            unitOfWork: _unitOfWork);
         if (_dialogService.ShowProductForm(formViewModel))
         {
             LoadData();
@@ -885,7 +889,8 @@ public partial class InventoryViewModel : ObservableObject
             _inventoryService,
             product,
             currencySymbol: CurrencySymbol,
-            currencyCode: CurrencyCode);
+            currencyCode: CurrencyCode,
+            unitOfWork: _unitOfWork);
         if (_dialogService.ShowProductForm(formViewModel))
         {
             LoadData();

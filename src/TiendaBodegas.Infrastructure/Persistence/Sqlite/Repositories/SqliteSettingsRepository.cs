@@ -23,8 +23,8 @@ public class SqliteSettingsRepository : ISettingsRepository
     /// <inheritdoc />
     public AppSettings Get()
     {
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             SELECT BusinessName, CurrencyCode, DefaultLowStockThreshold, ThemeMode,
                    ShippingBaseFee, ShippingRatePerKm, ShippingRatePerMinute,
@@ -56,8 +56,8 @@ public class SqliteSettingsRepository : ISettingsRepository
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             INSERT INTO Settings (
                 Id, BusinessName, CurrencyCode, DefaultLowStockThreshold, ThemeMode,

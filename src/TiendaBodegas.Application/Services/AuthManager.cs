@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -11,23 +10,27 @@ namespace TiendaBodegas.Application.Services;
 
 /// <summary>
 /// Authentication and user-management service enforcing credential rules, single-employer role checks,
-/// local recovery codes, and session state.
+/// high-entropy master recovery keys, and session state.
 /// </summary>
 public sealed partial class AuthManager : IAuthService, IUserService
 {
     private const int MinPasswordLength = 6;
     private const int MaxRecoveryAttempts = 5;
-    private static readonly TimeSpan RecoveryCodeLifetime = TimeSpan.FromMinutes(5);
+    private const int RecoveryKeyGroupCount = 7;
+    private const int RecoveryKeyGroupLength = 4;
+    private const string RecoveryKeyAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    private static readonly TimeSpan RecoveryLockoutDuration = TimeSpan.FromMinutes(15);
     private const string InvalidCredentialsMessage = "Usuario o contraseña incorrectos.";
+    private const string InvalidRecoveryMessage =
+        "No fue posible verificar los datos de recuperación. Verifique el usuario titular y la clave maestra.";
 
     private readonly IUserRepository _users;
     private readonly IPasswordHasher _hasher;
     private readonly string _dataDirectory;
     private readonly Func<DateTime> _utcNow;
+    private readonly Lazy<string> _dummyHash;
 
-    private string? _recoveryCodeHash;
-    private DateTime _recoveryExpiresAtUtc;
-    private int _recoveryAttempts;
+    private string? _pendingInitialRecoveryKey;
 
     /// <inheritdoc />
     public event Action<User?>? CurrentUserChanged;
@@ -50,6 +53,9 @@ public sealed partial class AuthManager : IAuthService, IUserService
             ? Path.Combine(Path.GetTempPath(), "StockFlow")
             : dataDirectory;
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
+        _dummyHash = new Lazy<string>(() => _hasher.Hash("stockflow-constant-work-sentinel"));
+
+        CleanupLegacyRecoveryFile();
     }
 
     /// <inheritdoc />
@@ -62,9 +68,20 @@ public sealed partial class AuthManager : IAuthService, IUserService
             throw new InvalidOperationException("Ya existe una cuenta registrada. Inicie sesión para continuar.");
 
         var user = BuildUser(username, displayName, password, UserRole.Administrator);
+        var recoveryKey = GenerateMasterRecoveryKey();
+        user.SetRecoveryKeyHash(_hasher.Hash(NormalizeRecoveryKey(recoveryKey)));
         _users.Add(user);
+        _pendingInitialRecoveryKey = recoveryKey;
         SetCurrent(user);
         return user;
+    }
+
+    /// <inheritdoc />
+    public string? ConsumePendingRecoveryKey()
+    {
+        var key = _pendingInitialRecoveryKey;
+        _pendingInitialRecoveryKey = null;
+        return key;
     }
 
     /// <inheritdoc />
@@ -72,8 +89,7 @@ public sealed partial class AuthManager : IAuthService, IUserService
     {
         var user = string.IsNullOrWhiteSpace(username) ? null : _users.GetByUsername(username.Trim());
 
-        // Always verify against a hash to keep timing similar for unknown users.
-        var hash = user?.PasswordHash ?? _hasher.Hash("dummy-password");
+        var hash = user?.PasswordHash ?? _dummyHash.Value;
         var valid = _hasher.Verify(password ?? string.Empty, hash);
 
         if (user is null || !valid)
@@ -87,7 +103,11 @@ public sealed partial class AuthManager : IAuthService, IUserService
     }
 
     /// <inheritdoc />
-    public void Logout() => SetCurrent(null);
+    public void Logout()
+    {
+        _pendingInitialRecoveryKey = null;
+        SetCurrent(null);
+    }
 
     /// <inheritdoc />
     public string? GetRememberedUsername()
@@ -116,62 +136,50 @@ public sealed partial class AuthManager : IAuthService, IUserService
     }
 
     /// <inheritdoc />
-    public string RequestAdminRecoveryCode(string username)
+    public string ResetAdminPasswordWithRecoveryKey(string username, string recoveryKey, string newPassword)
     {
-        var admin = FindSoleAdministrator();
-        ValidateAdminRecoveryTarget(admin, username);
+        CleanupLegacyRecoveryFile();
 
-        var code = RandomNumberGenerator.GetInt32(100_000, 1_000_000).ToString(CultureInfo.InvariantCulture);
-        _recoveryCodeHash = _hasher.Hash(code);
-        _recoveryExpiresAtUtc = _utcNow().Add(RecoveryCodeLifetime);
-        _recoveryAttempts = 0;
+        var now = _utcNow();
+        var soleAdmin = _users.GetAll().FirstOrDefault(u => u.Role == UserRole.Administrator);
 
-        Directory.CreateDirectory(_dataDirectory);
-        var path = GetRecoveryCodePath();
-        var expiresLocal = _recoveryExpiresAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss", CultureInfo.InvariantCulture);
-        var content = $"""
-            StockFlow — Código Temporal de Recuperación
-            ===========================================
-            Usuario empleador : {admin.Username}
-            Código temporal   : {code}
-            Válido hasta      : {expiresLocal} (5 minutos)
+        // Enforce lockout before checking username to avoid leaking whether a given username is the employer.
+        if (soleAdmin != null && soleAdmin.IsRecoveryLocked(now))
+            throw new InvalidOperationException("Demasiados intentos de recuperación fallidos. Espere 15 minutos antes de intentar de nuevo.");
 
-            Ingrese este código en la ventana de recuperación de StockFlow.
-            Este archivo se eliminará automáticamente al completar el restablecimiento.
-            """;
-
-        File.WriteAllText(path, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        return path;
-    }
-
-    /// <inheritdoc />
-    public void ResetAdminPasswordWithCode(string username, string recoveryCode, string newPassword)
-    {
-        var admin = FindSoleAdministrator();
-        ValidateAdminRecoveryTarget(admin, username);
-
-        if (string.IsNullOrWhiteSpace(_recoveryCodeHash) || _utcNow() > _recoveryExpiresAtUtc)
-        {
-            ClearRecoveryState();
-            throw new InvalidOperationException("El código temporal ha expirado o no fue generado. Solicite uno nuevo.");
-        }
-
-        _recoveryAttempts++;
-        if (_recoveryAttempts > MaxRecoveryAttempts)
-        {
-            ClearRecoveryState();
-            throw new InvalidOperationException("Se superó el número máximo de intentos. Genere un nuevo código temporal.");
-        }
-
-        if (string.IsNullOrWhiteSpace(recoveryCode) || !_hasher.Verify(recoveryCode.Trim(), _recoveryCodeHash))
-            throw new InvalidOperationException("El código temporal ingresado es incorrecto.");
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(recoveryKey))
+            throw new InvalidOperationException("Ingrese el usuario del empleador y la clave maestra de recuperación.");
 
         ValidatePassword(newPassword);
 
-        admin.SetPasswordHash(_hasher.Hash(newPassword));
-        admin.SetActive(true);
-        _users.Update(admin);
-        ClearRecoveryState();
+        var trimmedUsername = username.Trim();
+        var normalizedKey = NormalizeRecoveryKey(recoveryKey);
+        var isEligibleAdmin = soleAdmin != null
+            && soleAdmin.IsActive
+            && soleAdmin.HasRecoveryKey
+            && string.Equals(trimmedUsername, soleAdmin.Username, StringComparison.OrdinalIgnoreCase);
+
+        var candidateHash = isEligibleAdmin ? soleAdmin!.RecoveryKeyHash! : _dummyHash.Value;
+        var verified = _hasher.Verify(normalizedKey, candidateHash);
+
+        if (!isEligibleAdmin || !verified)
+        {
+            if (soleAdmin != null)
+            {
+                soleAdmin.RecordRecoveryFailure(now, MaxRecoveryAttempts, RecoveryLockoutDuration);
+                _users.Update(soleAdmin);
+            }
+
+            throw new InvalidOperationException(InvalidRecoveryMessage);
+        }
+
+        // Rotate the key on use so a previously viewed or entered recovery key cannot be replayed.
+        var rotatedKey = GenerateMasterRecoveryKey();
+        soleAdmin!.SetPasswordHash(_hasher.Hash(newPassword));
+        soleAdmin.SetRecoveryKeyHash(_hasher.Hash(NormalizeRecoveryKey(rotatedKey)));
+        _users.Update(soleAdmin);
+
+        return rotatedKey;
     }
 
     /// <inheritdoc />
@@ -227,40 +235,78 @@ public sealed partial class AuthManager : IAuthService, IUserService
         _users.Update(user);
     }
 
-    private User FindSoleAdministrator()
+    /// <inheritdoc />
+    public bool HasAdminRecoveryKey()
     {
-        return _users.GetAll().FirstOrDefault(u => u.Role == UserRole.Administrator)
-            ?? throw new InvalidOperationException("No existe una cuenta de empleador (administrador) registrada.");
+        RequireAdministrator();
+        var admin = _users.GetById(CurrentUser!.Id) ?? CurrentUser;
+        return admin.HasRecoveryKey;
     }
 
-    private void ValidateAdminRecoveryTarget(User admin, string username)
+    /// <inheritdoc />
+    public string RotateAdminRecoveryKey()
     {
-        if (string.IsNullOrWhiteSpace(username))
-            throw new InvalidOperationException("Ingrese el nombre de usuario del empleador (administrador) para generar el código temporal.");
+        RequireAdministrator();
+        var admin = _users.GetById(CurrentUser!.Id)
+            ?? throw new InvalidOperationException("No se encontró la cuenta del administrador.");
 
-        var trimmed = username.Trim();
-        var existing = _users.GetByUsername(trimmed);
-        if (existing != null && existing.Role != UserRole.Administrator)
-            throw new InvalidOperationException("La recuperación por código local es exclusiva del empleador (administrador). Solicite el restablecimiento de su clave al administrador.");
-
-        if (!string.Equals(trimmed, admin.Username, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Ingrese el nombre de usuario del empleador (administrador) para generar el código temporal.");
+        var recoveryKey = GenerateMasterRecoveryKey();
+        admin.SetRecoveryKeyHash(_hasher.Hash(NormalizeRecoveryKey(recoveryKey)));
+        _users.Update(admin);
+        CurrentUser = admin;
+        return recoveryKey;
     }
 
-    private void ClearRecoveryState()
+    /// <summary>
+    /// Formats a 140-bit master recovery key into 7 groups of 4 unambiguous Base32 characters.
+    /// </summary>
+    private static string GenerateMasterRecoveryKey()
     {
-        _recoveryCodeHash = null;
-        _recoveryExpiresAtUtc = default;
-        _recoveryAttempts = 0;
+        var totalLength = RecoveryKeyGroupCount * RecoveryKeyGroupLength;
+        var builder = new StringBuilder(totalLength + RecoveryKeyGroupCount - 1);
 
-        var path = GetRecoveryCodePath();
-        if (File.Exists(path))
-            File.Delete(path);
+        for (var i = 0; i < totalLength; i++)
+        {
+            if (i > 0 && i % RecoveryKeyGroupLength == 0)
+                builder.Append('-');
+
+            builder.Append(RecoveryKeyAlphabet[RandomNumberGenerator.GetInt32(RecoveryKeyAlphabet.Length)]);
+        }
+
+        return builder.ToString();
+    }
+
+    private static string NormalizeRecoveryKey(string recoveryKey)
+    {
+        var builder = new StringBuilder(recoveryKey.Length);
+        foreach (var ch in recoveryKey)
+        {
+            if (char.IsWhiteSpace(ch) || ch == '-')
+                continue;
+
+            builder.Append(char.ToUpperInvariant(ch));
+        }
+
+        return builder.ToString();
+    }
+
+    private void CleanupLegacyRecoveryFile()
+    {
+        var legacyPath = Path.Combine(_dataDirectory, "recovery-code.txt");
+        if (!File.Exists(legacyPath))
+            return;
+
+        try
+        {
+            File.Delete(legacyPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best-effort cleanup of legacy plaintext recovery files.
+        }
     }
 
     private string GetRememberedUserPath() => Path.Combine(_dataDirectory, "last-user.txt");
-
-    private string GetRecoveryCodePath() => Path.Combine(_dataDirectory, "recovery-code.txt");
 
     private User BuildUser(string username, string displayName, string password, UserRole role)
     {
@@ -280,7 +326,7 @@ public sealed partial class AuthManager : IAuthService, IUserService
 
     private static void ValidatePassword(string? password)
     {
-        if (string.IsNullOrEmpty(password) || password.Length < MinPasswordLength)
+        if (string.IsNullOrWhiteSpace(password) || password.Length < MinPasswordLength)
             throw new InvalidOperationException($"La contraseña debe tener al menos {MinPasswordLength} caracteres.");
     }
 

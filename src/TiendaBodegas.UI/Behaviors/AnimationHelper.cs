@@ -9,12 +9,14 @@ namespace TiendaBodegas.UI.Behaviors;
 /// </summary>
 public static class AnimationHelper
 {
-    private static readonly QuarticEase DecelerateEase = new() { EasingMode = EasingMode.EaseOut };
+    private static readonly QuinticEase DecelerateEase = new() { EasingMode = EasingMode.EaseOut };
+    private static readonly BackEase SpringEase = new() { EasingMode = EasingMode.EaseOut, Amplitude = 0.28 };
     private static readonly CubicEase AccelerateEase = new() { EasingMode = EasingMode.EaseIn };
 
     static AnimationHelper()
     {
         DecelerateEase.Freeze();
+        SpringEase.Freeze();
         AccelerateEase.Freeze();
     }
 
@@ -46,17 +48,72 @@ public static class AnimationHelper
     public static void SetAnimateEntrance(DependencyObject obj, bool value) => obj.SetValue(AnimateEntranceProperty, value);
 
     /// <summary>
-    /// Plays a lightweight fade-and-slide transition on <paramref name="element"/> (used for tab/form switches).
+    /// Plays a lively spring-glide transition on <paramref name="element"/> (used for tab/section switches)
+    /// and clears the render transform on completion so text remains pixel-snapped ClearType.
     /// </summary>
-    public static void PlayTransition(FrameworkElement element, double fromOpacity = 0.2, double offsetY = 8, int durationMs = 180)
+    public static void PlayTransition(FrameworkElement element, double fromOpacity = 0.0, double offsetY = 18, int durationMs = 280)
     {
-        PlayDirectionalTransition(element, offsetX: 0, offsetY: offsetY, fromOpacity: fromOpacity, durationMs: durationMs);
+        ArgumentNullException.ThrowIfNull(element);
+
+        if (ShouldReduceMotion)
+        {
+            element.BeginAnimation(UIElement.OpacityProperty, null);
+            element.Opacity = 1.0;
+            element.RenderTransform = Transform.Identity;
+            return;
+        }
+
+        var scale = new ScaleTransform(0.985, 0.985);
+        var translate = new TranslateTransform(0.0, offsetY);
+        element.RenderTransformOrigin = new Point(0.5, 0.15);
+        element.RenderTransform = new TransformGroup { Children = [scale, translate] };
+
+        var duration = TimeSpan.FromMilliseconds(durationMs);
+        var yAnim = new DoubleAnimation(offsetY, 0.0, duration) { EasingFunction = SpringEase };
+        yAnim.Completed += (_, _) => element.RenderTransform = Transform.Identity;
+
+        element.BeginAnimation(
+            UIElement.OpacityProperty,
+            new DoubleAnimation(fromOpacity, 1.0, TimeSpan.FromMilliseconds(Math.Max(140, durationMs - 60))) { EasingFunction = DecelerateEase });
+        scale.BeginAnimation(
+            ScaleTransform.ScaleXProperty,
+            new DoubleAnimation(0.985, 1.0, duration) { EasingFunction = DecelerateEase });
+        scale.BeginAnimation(
+            ScaleTransform.ScaleYProperty,
+            new DoubleAnimation(0.985, 1.0, duration) { EasingFunction = DecelerateEase });
+        translate.BeginAnimation(TranslateTransform.YProperty, yAnim);
     }
 
     /// <summary>
-    /// Plays a staggered fade-and-slide entrance after <paramref name="delayMs"/> milliseconds.
+    /// Plays a brief tactile spring pop on compact badges or indicators when their context changes.
     /// </summary>
-    public static void PlayStaggeredEntrance(FrameworkElement element, int delayMs, double offsetX = 0, double offsetY = 8, int durationMs = 220)
+    public static void PlayPulse(FrameworkElement element, double fromScale = 0.88, int durationMs = 260)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+
+        if (ShouldReduceMotion)
+        {
+            element.RenderTransform = Transform.Identity;
+            return;
+        }
+
+        var scale = new ScaleTransform(fromScale, fromScale);
+        element.RenderTransformOrigin = new Point(0.5, 0.5);
+        element.RenderTransform = scale;
+
+        var duration = TimeSpan.FromMilliseconds(durationMs);
+        var scaleXAnim = new DoubleAnimation(fromScale, 1.0, duration) { EasingFunction = SpringEase };
+        scaleXAnim.Completed += (_, _) => element.RenderTransform = Transform.Identity;
+
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleXAnim);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(fromScale, 1.0, duration) { EasingFunction = SpringEase });
+    }
+
+    /// <summary>
+    /// Plays a staggered fade-and-spring-slide entrance after <paramref name="delayMs"/> milliseconds,
+    /// resetting <see cref="UIElement.RenderTransform"/> cleanly on completion to preserve ClearType sharpness.
+    /// </summary>
+    public static void PlayStaggeredEntrance(FrameworkElement element, int delayMs, double offsetX = 0, double offsetY = 14, int durationMs = 280)
     {
         ArgumentNullException.ThrowIfNull(element);
 
@@ -77,22 +134,26 @@ public static class AnimationHelper
         translate.X = offsetX;
         translate.Y = offsetY;
 
-        element.BeginAnimation(
-            UIElement.OpacityProperty,
-            new DoubleAnimation(0.0, 1.0, duration) { BeginTime = beginTime, EasingFunction = DecelerateEase });
+        var opacityAnim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(Math.Max(160, durationMs - 40)))
+        {
+            BeginTime = beginTime,
+            EasingFunction = DecelerateEase
+        };
+        element.BeginAnimation(UIElement.OpacityProperty, opacityAnim);
 
         if (Math.Abs(offsetX) > 0.01)
         {
-            translate.BeginAnimation(
-                TranslateTransform.XProperty,
-                new DoubleAnimation(offsetX, 0.0, duration) { BeginTime = beginTime, EasingFunction = DecelerateEase });
+            var xAnim = new DoubleAnimation(offsetX, 0.0, duration) { BeginTime = beginTime, EasingFunction = SpringEase };
+            if (Math.Abs(offsetY) <= 0.01)
+                xAnim.Completed += (_, _) => element.RenderTransform = Transform.Identity;
+            translate.BeginAnimation(TranslateTransform.XProperty, xAnim);
         }
 
         if (Math.Abs(offsetY) > 0.01)
         {
-            translate.BeginAnimation(
-                TranslateTransform.YProperty,
-                new DoubleAnimation(offsetY, 0.0, duration) { BeginTime = beginTime, EasingFunction = DecelerateEase });
+            var yAnim = new DoubleAnimation(offsetY, 0.0, duration) { BeginTime = beginTime, EasingFunction = SpringEase };
+            yAnim.Completed += (_, _) => element.RenderTransform = Transform.Identity;
+            translate.BeginAnimation(TranslateTransform.YProperty, yAnim);
         }
     }
 
@@ -111,15 +172,15 @@ public static class AnimationHelper
         }
 
         var duration = TimeSpan.FromMilliseconds(durationMs);
+        var xAnim = new DoubleAnimation(offsetX, 0.0, duration) { EasingFunction = SpringEase };
+        var yAnim = new DoubleAnimation(offsetY, 0.0, duration) { EasingFunction = SpringEase };
+        yAnim.Completed += (_, _) => element.RenderTransform = Transform.Identity;
+
         element.BeginAnimation(
             UIElement.OpacityProperty,
-            new DoubleAnimation(fromOpacity, 1.0, duration) { EasingFunction = DecelerateEase });
-        translate.BeginAnimation(
-            TranslateTransform.XProperty,
-            new DoubleAnimation(offsetX, 0.0, duration) { EasingFunction = DecelerateEase });
-        translate.BeginAnimation(
-            TranslateTransform.YProperty,
-            new DoubleAnimation(offsetY, 0.0, duration) { EasingFunction = DecelerateEase });
+            new DoubleAnimation(fromOpacity, 1.0, TimeSpan.FromMilliseconds(Math.Max(140, durationMs - 40))) { EasingFunction = DecelerateEase });
+        translate.BeginAnimation(TranslateTransform.XProperty, xAnim);
+        translate.BeginAnimation(TranslateTransform.YProperty, yAnim);
     }
 
     /// <summary>
@@ -147,24 +208,25 @@ public static class AnimationHelper
             return;
         }
 
-        var scale = new ScaleTransform(0.955, 0.955);
-        var translate = new TranslateTransform(0.0, 12.0);
-        element.RenderTransformOrigin = new Point(0.5, 0.2);
+        var scale = new ScaleTransform(0.94, 0.94);
+        var translate = new TranslateTransform(0.0, 14.0);
+        element.RenderTransformOrigin = new Point(0.5, 0.25);
         element.RenderTransform = new TransformGroup { Children = [scale, translate] };
 
         var duration = TimeSpan.FromMilliseconds(durationMs);
+        var yAnim = new DoubleAnimation(14.0, 0.0, duration) { EasingFunction = SpringEase };
+        yAnim.Completed += (_, _) => element.RenderTransform = Transform.Identity;
+
         element.BeginAnimation(
             UIElement.OpacityProperty,
-            new DoubleAnimation(0.0, 1.0, duration) { EasingFunction = DecelerateEase });
+            new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(Math.Max(150, durationMs - 50))) { EasingFunction = DecelerateEase });
         scale.BeginAnimation(
             ScaleTransform.ScaleXProperty,
-            new DoubleAnimation(0.955, 1.0, duration) { EasingFunction = DecelerateEase });
+            new DoubleAnimation(0.94, 1.0, duration) { EasingFunction = SpringEase });
         scale.BeginAnimation(
             ScaleTransform.ScaleYProperty,
-            new DoubleAnimation(0.955, 1.0, duration) { EasingFunction = DecelerateEase });
-        translate.BeginAnimation(
-            TranslateTransform.YProperty,
-            new DoubleAnimation(12.0, 0.0, duration) { EasingFunction = DecelerateEase });
+            new DoubleAnimation(0.94, 1.0, duration) { EasingFunction = SpringEase });
+        translate.BeginAnimation(TranslateTransform.YProperty, yAnim);
     }
 
     /// <summary>
@@ -228,7 +290,7 @@ public static class AnimationHelper
         {
             rotate.BeginAnimation(
                 RotateTransform.AngleProperty,
-                new DoubleAnimation(fromAngle, 0.0, duration) { EasingFunction = DecelerateEase });
+                new DoubleAnimation(fromAngle, 0.0, duration) { EasingFunction = SpringEase });
         }
     }
 
@@ -347,15 +409,19 @@ public static class AnimationHelper
             return;
         }
 
-        var scale = new ScaleTransform(0.982, 0.982);
-        var translate = new TranslateTransform(0, 10);
+        var scale = new ScaleTransform(0.968, 0.968);
+        var translate = new TranslateTransform(0, 14);
         element.RenderTransformOrigin = new Point(0.5, 0.5);
         element.RenderTransform = new TransformGroup { Children = [scale, translate] };
 
-        var duration = TimeSpan.FromMilliseconds(220);
-        element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.0, 1.0, duration) { EasingFunction = DecelerateEase });
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.982, 1.0, duration) { EasingFunction = DecelerateEase });
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.982, 1.0, duration) { EasingFunction = DecelerateEase });
-        translate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(10.0, 0.0, duration) { EasingFunction = DecelerateEase });
+        var duration = TimeSpan.FromMilliseconds(280);
+        var yAnim = new DoubleAnimation(14.0, 0.0, duration) { EasingFunction = SpringEase };
+        // Clear transform once settled so WPF renders all child text with crisp ClearType subpixel alignment.
+        yAnim.Completed += (_, _) => element.RenderTransform = Transform.Identity;
+
+        element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(210)) { EasingFunction = DecelerateEase });
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.968, 1.0, duration) { EasingFunction = SpringEase });
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.968, 1.0, duration) { EasingFunction = SpringEase });
+        translate.BeginAnimation(TranslateTransform.YProperty, yAnim);
     }
 }

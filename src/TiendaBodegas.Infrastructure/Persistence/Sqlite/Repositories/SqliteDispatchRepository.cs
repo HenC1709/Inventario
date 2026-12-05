@@ -25,8 +25,8 @@ public class SqliteDispatchRepository : IDispatchRepository
     public IEnumerable<DispatchOrder> GetAll()
     {
         var items = new List<DispatchOrder>();
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             SELECT Id, CreatedAt, UpdatedAt, MovementId, ProductId, ProductSku, ProductName, Quantity,
                    UnitPrice, SubtotalAmount, DistanceKm, EstimatedMinutes, ShippingFee, TotalAmount,
@@ -50,8 +50,8 @@ public class SqliteDispatchRepository : IDispatchRepository
     /// <inheritdoc />
     public DispatchOrder? GetById(int id)
     {
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             SELECT Id, CreatedAt, UpdatedAt, MovementId, ProductId, ProductSku, ProductName, Quantity,
                    UnitPrice, SubtotalAmount, DistanceKm, EstimatedMinutes, ShippingFee, TotalAmount,
@@ -73,8 +73,8 @@ public class SqliteDispatchRepository : IDispatchRepository
     {
         ArgumentNullException.ThrowIfNull(order);
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             INSERT INTO Dispatches (
                 CreatedAt, UpdatedAt, MovementId, ProductId, ProductSku, ProductName, Quantity,
@@ -105,8 +105,8 @@ public class SqliteDispatchRepository : IDispatchRepository
     {
         ArgumentNullException.ThrowIfNull(order);
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             UPDATE Dispatches SET
                 UpdatedAt = @UpdatedAt,

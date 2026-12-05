@@ -1,14 +1,19 @@
+using System.Data;
 using System.IO;
 using Microsoft.Data.Sqlite;
 
 namespace TiendaBodegas.Infrastructure.Persistence.Sqlite;
 
 /// <summary>
-/// SQLite-backed data context managing the local database path, connection lifecycle, and schema initialization.
+/// SQLite-backed data context managing the local database path, connection lifecycle,
+/// ambient transactions, and schema initialization.
 /// </summary>
 public class SqliteDataContext : IDisposable
 {
+    private sealed record AmbientTransaction(SqliteConnection Connection, SqliteTransaction Transaction);
+
     private readonly object _schemaLock = new();
+    private readonly AsyncLocal<AmbientTransaction?> _ambientTransaction = new();
     private bool _schemaInitialized;
     private bool _disposed;
 
@@ -73,6 +78,76 @@ public class SqliteDataContext : IDisposable
     }
 
     /// <summary>
+    /// Executes <paramref name="work"/> inside a <c>BEGIN IMMEDIATE</c> transaction, joining an active outer transaction if present.
+    /// </summary>
+    public void ExecuteInTransaction(Action work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        ExecuteInTransaction(() =>
+        {
+            work();
+            return true;
+        });
+    }
+
+    /// <summary>
+    /// Executes <paramref name="work"/> inside a <c>BEGIN IMMEDIATE</c> transaction and returns its result,
+    /// joining an active outer transaction if present.
+    /// </summary>
+    public T ExecuteInTransaction<T>(Func<T> work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (_ambientTransaction.Value != null)
+            return work();
+
+        InitializeSchema();
+
+        using var connection = CreateRawOpenConnection();
+        using var transaction = connection.BeginTransaction(IsolationLevel.Serializable, deferred: false);
+        _ambientTransaction.Value = new AmbientTransaction(connection, transaction);
+
+        try
+        {
+            var result = work();
+            transaction.Commit();
+            return result;
+        }
+        catch
+        {
+            try
+            {
+                transaction.Rollback();
+            }
+            catch (InvalidOperationException)
+            {
+                // Transaction was already completed or rolled back by SQLite.
+            }
+
+            throw;
+        }
+        finally
+        {
+            _ambientTransaction.Value = null;
+        }
+    }
+
+    /// <summary>
+    /// Returns a lease over the active ambient transaction connection, or opens a dedicated connection when outside a transaction.
+    /// </summary>
+    internal SqliteConnectionLease AcquireConnection()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        var ambient = _ambientTransaction.Value;
+        if (ambient != null)
+            return new SqliteConnectionLease(ambient.Connection, ambient.Transaction, ownsConnection: false);
+
+        return new SqliteConnectionLease(CreateOpenConnection(), transaction: null, ownsConnection: true);
+    }
+
+    /// <summary>
     /// Opens a <see cref="SqliteConnection"/> with foreign keys and busy timeout configured without triggering recursive schema checks.
     /// </summary>
     internal SqliteConnection CreateRawOpenConnection()
@@ -100,5 +175,37 @@ public class SqliteDataContext : IDisposable
         _disposed = true;
         SqliteConnection.ClearAllPools();
         GC.SuppressFinalize(this);
+    }
+}
+
+/// <summary>
+/// Lightweight connection lease that automatically attaches commands to any active ambient <see cref="SqliteTransaction"/>
+/// and only disposes the underlying connection when owned by the caller.
+/// </summary>
+internal readonly struct SqliteConnectionLease : IDisposable
+{
+    private readonly bool _ownsConnection;
+
+    public SqliteConnection Connection { get; }
+    public SqliteTransaction? Transaction { get; }
+
+    public SqliteConnectionLease(SqliteConnection connection, SqliteTransaction? transaction, bool ownsConnection)
+    {
+        Connection = connection;
+        Transaction = transaction;
+        _ownsConnection = ownsConnection;
+    }
+
+    public SqliteCommand CreateCommand()
+    {
+        var command = Connection.CreateCommand();
+        command.Transaction = Transaction;
+        return command;
+    }
+
+    public void Dispose()
+    {
+        if (_ownsConnection)
+            Connection.Dispose();
     }
 }

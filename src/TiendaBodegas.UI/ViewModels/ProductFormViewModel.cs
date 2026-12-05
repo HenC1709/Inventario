@@ -14,6 +14,7 @@ public partial class ProductFormViewModel : ValidatableViewModel
 {
     private readonly ICatalogService _catalogService;
     private readonly IInventoryService? _inventoryService;
+    private readonly IUnitOfWork? _unitOfWork;
     private readonly int? _editingProductId;
     private readonly int _initialStock;
     private readonly string _currencySymbol;
@@ -108,10 +109,12 @@ public partial class ProductFormViewModel : ValidatableViewModel
         Product? productToEdit = null,
         int defaultMinStock = 10,
         string currencySymbol = "$",
-        string currencyCode = "USD")
+        string currencyCode = "USD",
+        IUnitOfWork? unitOfWork = null)
     {
         _catalogService = catalogService;
         _inventoryService = inventoryService;
+        _unitOfWork = unitOfWork;
         _currencyCode = string.IsNullOrWhiteSpace(currencyCode) ? "USD" : currencyCode.Trim().ToUpperInvariant();
         _currencySymbol = string.IsNullOrWhiteSpace(currencySymbol)
             ? (string.Equals(_currencyCode, "EUR", StringComparison.OrdinalIgnoreCase) ? "€" : "$")
@@ -174,41 +177,49 @@ public partial class ProductFormViewModel : ValidatableViewModel
 
         try
         {
-            if (_editingProductId.HasValue)
+            Action persistWork = () =>
             {
-                _catalogService.UpdateProduct(
-                    _editingProductId.Value,
-                    Name,
-                    Sku,
-                    Category,
-                    SelectedSupplier?.Id,
-                    purchasePrice,
-                    salePrice,
-                    minStock);
-
-                if (_inventoryService != null)
+                if (_editingProductId.HasValue)
                 {
-                    var delta = targetStock - _initialStock;
-                    if (delta > 0)
-                        _inventoryService.RegisterEntry(_editingProductId.Value, delta, "Ajuste manual desde inventario");
-                    else if (delta < 0)
-                        _inventoryService.RegisterExit(_editingProductId.Value, -delta, "Ajuste manual desde inventario");
-                }
-            }
-            else
-            {
-                var created = _catalogService.CreateProduct(
-                    Name,
-                    Sku,
-                    Category,
-                    SelectedSupplier?.Id,
-                    purchasePrice,
-                    salePrice,
-                    minStock);
+                    _catalogService.UpdateProduct(
+                        _editingProductId.Value,
+                        Name,
+                        Sku,
+                        Category,
+                        SelectedSupplier?.Id,
+                        purchasePrice,
+                        salePrice,
+                        minStock);
 
-                if (_inventoryService != null && targetStock > 0)
-                    _inventoryService.RegisterEntry(created.Id, targetStock, "Stock inicial");
-            }
+                    if (_inventoryService != null)
+                    {
+                        var delta = targetStock - _initialStock;
+                        if (delta > 0)
+                            _inventoryService.RegisterEntry(_editingProductId.Value, delta, "Ajuste manual desde inventario");
+                        else if (delta < 0)
+                            _inventoryService.RegisterExit(_editingProductId.Value, -delta, "Ajuste manual desde inventario");
+                    }
+                }
+                else
+                {
+                    var created = _catalogService.CreateProduct(
+                        Name,
+                        Sku,
+                        Category,
+                        SelectedSupplier?.Id,
+                        purchasePrice,
+                        salePrice,
+                        minStock);
+
+                    if (_inventoryService != null && targetStock > 0)
+                        _inventoryService.RegisterEntry(created.Id, targetStock, "Stock inicial");
+                }
+            };
+
+            if (_unitOfWork != null)
+                _unitOfWork.ExecuteInTransaction(persistWork);
+            else
+                persistWork();
 
             RequestClose?.Invoke(true);
         }

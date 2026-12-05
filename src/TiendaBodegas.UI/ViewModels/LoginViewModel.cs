@@ -1,3 +1,5 @@
+using System.IO;
+using System.Text;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -9,7 +11,7 @@ namespace TiendaBodegas.UI.ViewModels;
 
 /// <summary>
 /// ViewModel for the split-screen access window hosting first-run employer setup,
-/// employee/employer sign-in, and temporary-code password recovery for the employer.
+/// employee/employer sign-in, and master-recovery-key password reset for the employer.
 /// </summary>
 public partial class LoginViewModel : ObservableObject
 {
@@ -53,6 +55,8 @@ public partial class LoginViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLoginMode))]
+    [NotifyPropertyChangedFor(nameof(ShowSetupForm))]
+    [NotifyPropertyChangedFor(nameof(ShowRecoveryForm))]
     [NotifyPropertyChangedFor(nameof(WindowTitle))]
     [NotifyPropertyChangedFor(nameof(BadgeText))]
     [NotifyPropertyChangedFor(nameof(Title))]
@@ -60,6 +64,21 @@ public partial class LoginViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(WelcomeTitle))]
     [NotifyPropertyChangedFor(nameof(WelcomeMessage))]
     private bool _isRecoveryMode;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLoginMode))]
+    [NotifyPropertyChangedFor(nameof(ShowSetupForm))]
+    [NotifyPropertyChangedFor(nameof(ShowRecoveryForm))]
+    [NotifyPropertyChangedFor(nameof(WindowTitle))]
+    [NotifyPropertyChangedFor(nameof(BadgeText))]
+    [NotifyPropertyChangedFor(nameof(Title))]
+    [NotifyPropertyChangedFor(nameof(Subtitle))]
+    [NotifyPropertyChangedFor(nameof(WelcomeTitle))]
+    [NotifyPropertyChangedFor(nameof(WelcomeMessage))]
+    [NotifyPropertyChangedFor(nameof(RecoveryKeyContinueText))]
+    private bool _isRecoveryKeyRevealMode;
+
+    private bool _isRecoveryKeyFromReset;
 
     [ObservableProperty]
     private string _recoveryCode = string.Empty;
@@ -71,8 +90,11 @@ public partial class LoginViewModel : ObservableObject
     private string _recoveryConfirmPassword = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasRecoveryFile))]
-    private string _recoveryFilePath = string.Empty;
+    private string _generatedRecoveryKey = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCompleteRecoveryKeyReveal))]
+    private bool _recoveryKeyAcknowledged;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasError))]
@@ -107,63 +129,97 @@ public partial class LoginViewModel : ObservableObject
     public bool IsSetupMode { get; }
 
     /// <summary>
+    /// Gets a value indicating whether the first-run setup inputs are currently displayed.
+    /// </summary>
+    public bool ShowSetupForm => IsSetupMode && !IsRecoveryKeyRevealMode;
+
+    /// <summary>
     /// Gets a value indicating whether the standard sign-in form is active.
     /// </summary>
-    public bool IsLoginMode => !IsSetupMode && !IsRecoveryMode;
+    public bool IsLoginMode => !IsSetupMode && !IsRecoveryMode && !IsRecoveryKeyRevealMode;
+
+    /// <summary>
+    /// Gets a value indicating whether the employer recovery form is currently displayed.
+    /// </summary>
+    public bool ShowRecoveryForm => IsRecoveryMode && !IsRecoveryKeyRevealMode;
 
     /// <summary>
     /// Gets the window title bar caption.
     /// </summary>
-    public string WindowTitle => IsSetupMode
-        ? "StockFlow · Asistente de instalación"
-        : IsRecoveryMode
-            ? "StockFlow · Recuperación de acceso"
-            : "StockFlow · Control de acceso";
+    public string WindowTitle => IsRecoveryKeyRevealMode
+        ? "StockFlow · Clave maestra de recuperación"
+        : IsSetupMode
+            ? "StockFlow · Asistente de instalación"
+            : IsRecoveryMode
+                ? "StockFlow · Recuperación de acceso"
+                : "StockFlow · Control de acceso";
 
     /// <summary>
     /// Gets the context pill badge shown at the top of the form.
     /// </summary>
-    public string BadgeText => IsSetupMode
-        ? "Instalación · Cuenta Titular del Empleador"
-        : IsRecoveryMode
-            ? "Seguridad · Recuperación del Empleador"
-            : "Acceso · Empleador y Empleados";
+    public string BadgeText => IsRecoveryKeyRevealMode
+        ? "Respaldo único · Custodia del Empleador"
+        : IsSetupMode
+            ? "Instalación · Cuenta Titular del Empleador"
+            : IsRecoveryMode
+                ? "Seguridad · Recuperación del Empleador"
+                : "Acceso · Empleador y Empleados";
 
     /// <summary>
     /// Gets the heading shown above the active form.
     /// </summary>
-    public string Title => IsSetupMode
-        ? "Configuración inicial"
-        : IsRecoveryMode
-            ? "Recuperar acceso del empleador"
-            : "Iniciar sesión";
+    public string Title => IsRecoveryKeyRevealMode
+        ? "Guarda tu clave maestra"
+        : IsSetupMode
+            ? "Configuración inicial"
+            : IsRecoveryMode
+                ? "Recuperar acceso del empleador"
+                : "Iniciar sesión";
 
     /// <summary>
     /// Gets the explanatory subtitle shown below the heading.
     /// </summary>
-    public string Subtitle => IsSetupMode
-        ? "Registre la cuenta titular del empleador y defina la moneda principal de operación (podrá agregar empleados desde Ajustes)."
-        : IsRecoveryMode
-            ? "Genere un código temporal local (válido por 5 minutos) para restablecer la contraseña del empleador."
-            : "Ingrese sus credenciales para acceder al entorno operativo de StockFlow.";
+    public string Subtitle => IsRecoveryKeyRevealMode
+        ? "Esta clave se muestra una sola vez y no se guarda en texto plano en este equipo. Copiala o guardala en un medio externo seguro."
+        : IsSetupMode
+            ? "Registre la cuenta titular del empleador y defina la moneda principal de operación (podrá agregar empleados desde Ajustes)."
+            : IsRecoveryMode
+                ? "Ingrese el usuario del empleador y la clave maestra de recuperación que guardó fuera de este equipo."
+                : "Ingrese sus credenciales para acceder al entorno operativo de StockFlow.";
 
     /// <summary>
     /// Gets the executive greeting title displayed on the left branding card.
     /// </summary>
-    public string WelcomeTitle => IsSetupMode
-        ? "Inicialización del sistema"
-        : IsRecoveryMode
-            ? "Verificación de titularidad"
-            : "Bienvenido a StockFlow";
+    public string WelcomeTitle => IsRecoveryKeyRevealMode
+        ? "Clave maestra de custodia"
+        : IsSetupMode
+            ? "Inicialización del sistema"
+            : IsRecoveryMode
+                ? "Verificación de titularidad"
+                : "Bienvenido a StockFlow";
 
     /// <summary>
     /// Gets the professional greeting copy displayed on the left branding card.
     /// </summary>
-    public string WelcomeMessage => IsSetupMode
-        ? "Configure la cuenta maestra del empleador y seleccione la moneda base del negocio para centralizar inventario, ventas y reportes desde el primer día."
-        : IsRecoveryMode
-            ? "Por seguridad, la recuperación emite un código local de un solo uso exclusivo para la cuenta titular del empleador."
-            : "Acceda con las credenciales asignadas para gestionar inventario, registrar ventas y mantener la trazabilidad operativa en tiempo real.";
+    public string WelcomeMessage => IsRecoveryKeyRevealMode
+        ? "StockFlow guarda únicamente el hash criptográfico de esta clave. Solo quien la conserve podrá restablecer el acceso del empleador."
+        : IsSetupMode
+            ? "Configure la cuenta maestra del empleador y seleccione la moneda base del negocio para centralizar inventario, ventas y reportes desde el primer día."
+            : IsRecoveryMode
+                ? "La recuperación requiere la clave maestra del empleador. Por seguridad, tras cada restablecimiento se genera una nueva clave de un solo uso."
+                : "Acceda con las credenciales asignadas para gestionar inventario, registrar ventas y mantener la trazabilidad operativa en tiempo real.";
+
+    /// <summary>
+    /// Gets the caption for the button that finishes the one-time recovery key reveal step.
+    /// </summary>
+    public string RecoveryKeyContinueText => _isRecoveryKeyFromReset
+        ? "Volver a Iniciar sesión"
+        : "Continuar a StockFlow";
+
+    /// <summary>
+    /// Gets whether the employer has confirmed saving the master recovery key.
+    /// </summary>
+    public bool CanCompleteRecoveryKeyReveal => RecoveryKeyAcknowledged && IsNotBusy;
 
     /// <summary>
     /// Gets the primary MIT license copyright caption shown in the footer.
@@ -193,11 +249,6 @@ public partial class LoginViewModel : ObservableObject
     /// Gets a value indicating whether an informational/success banner is visible.
     /// </summary>
     public bool HasInfo => !string.IsNullOrWhiteSpace(InfoMessage);
-
-    /// <summary>
-    /// Gets a value indicating whether a temporary recovery file has been written.
-    /// </summary>
-    public bool HasRecoveryFile => !string.IsNullOrWhiteSpace(RecoveryFilePath);
 
     /// <summary>
     /// Gets a value indicating whether form controls are interactive.
@@ -382,6 +433,19 @@ public partial class LoginViewModel : ObservableObject
                         current.DefaultLowStockThreshold,
                         current.ThemeMode);
                 }
+
+                Password = string.Empty;
+                ConfirmPassword = string.Empty;
+
+                var initialRecoveryKey = _authService.ConsumePendingRecoveryKey();
+                if (!string.IsNullOrWhiteSpace(initialRecoveryKey))
+                {
+                    ShowGeneratedRecoveryKey(initialRecoveryKey, fromReset: false);
+                    return;
+                }
+
+                RequestClose?.Invoke(true);
+                return;
             }
             else
             {
@@ -407,16 +471,17 @@ public partial class LoginViewModel : ObservableObject
         finally
         {
             IsBusy = false;
+            OnPropertyChanged(nameof(CanCompleteRecoveryKeyReveal));
         }
     }
 
     /// <summary>
-    /// Switches from sign-in to the employer temporary-code recovery view.
+    /// Switches from sign-in to the employer master-recovery-key view.
     /// </summary>
     [RelayCommand]
     public void OpenRecovery()
     {
-        if (IsSetupMode)
+        if (IsSetupMode || IsRecoveryKeyRevealMode)
             return;
 
         ErrorMessage = string.Empty;
@@ -424,7 +489,6 @@ public partial class LoginViewModel : ObservableObject
         RecoveryCode = string.Empty;
         RecoveryNewPassword = string.Empty;
         RecoveryConfirmPassword = string.Empty;
-        RecoveryFilePath = string.Empty;
         IsRecoveryMode = true;
     }
 
@@ -443,38 +507,7 @@ public partial class LoginViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Generates a 5-minute temporary recovery code file for the employer administrator.
-    /// </summary>
-    [RelayCommand]
-    public void GenerateRecoveryCode()
-    {
-        ErrorMessage = string.Empty;
-        InfoMessage = string.Empty;
-
-        try
-        {
-            RecoveryFilePath = _authService.RequestAdminRecoveryCode(Username);
-            InfoMessage = "Código temporal generado (válido por 5 minutos). Ábralo en este equipo e ingréselo abajo.";
-        }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
-        {
-            ErrorMessage = ex.Message;
-            ValidationFailed?.Invoke();
-        }
-    }
-
-    /// <summary>
-    /// Opens the local recovery-code file in the OS viewer so the employer can inspect the code.
-    /// </summary>
-    [RelayCommand]
-    public void OpenRecoveryFile()
-    {
-        if (HasRecoveryFile)
-            _dialogService?.OpenLocalFile(RecoveryFilePath);
-    }
-
-    /// <summary>
-    /// Verifies the temporary code and resets the employer's password.
+    /// Verifies the employer's master recovery key, replaces the password, and displays the newly rotated key once.
     /// </summary>
     [RelayCommand]
     public void ConfirmRecovery()
@@ -491,13 +524,17 @@ public partial class LoginViewModel : ObservableObject
                 return;
             }
 
-            _authService.ResetAdminPasswordWithCode(Username, RecoveryCode, RecoveryNewPassword);
+            var rotatedKey = _authService.ResetAdminPasswordWithRecoveryKey(
+                Username,
+                RecoveryCode,
+                RecoveryNewPassword);
+
             RecoveryCode = string.Empty;
             RecoveryNewPassword = string.Empty;
             RecoveryConfirmPassword = string.Empty;
-            RecoveryFilePath = string.Empty;
             IsRecoveryMode = false;
-            InfoMessage = "Contraseña del empleador restablecida correctamente. Ya puede iniciar sesión.";
+
+            ShowGeneratedRecoveryKey(rotatedKey, fromReset: true);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -507,8 +544,114 @@ public partial class LoginViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Cancels access and closes the application.
+    /// Copies the one-time master recovery key to the system clipboard.
     /// </summary>
     [RelayCommand]
-    public void Cancel() => RequestClose?.Invoke(false);
+    public void CopyRecoveryKey()
+    {
+        if (string.IsNullOrWhiteSpace(GeneratedRecoveryKey))
+            return;
+
+        ErrorMessage = string.Empty;
+        _dialogService?.CopyTextToClipboard(GeneratedRecoveryKey);
+        InfoMessage = "Clave maestra copiada al portapapeles. Guárdala fuera de este equipo.";
+    }
+
+    /// <summary>
+    /// Exports the one-time master recovery key to an external file explicitly chosen by the employer.
+    /// </summary>
+    [RelayCommand]
+    public void SaveRecoveryKeyToFile()
+    {
+        if (string.IsNullOrWhiteSpace(GeneratedRecoveryKey))
+            return;
+
+        ErrorMessage = string.Empty;
+        var destination = _dialogService?.ShowSaveFileDialog(
+            "StockFlow-ClaveMaestra.txt",
+            "Archivo de texto (*.txt)|*.txt");
+        if (string.IsNullOrWhiteSpace(destination))
+            return;
+
+        try
+        {
+            var content = BuildRecoveryKeyExportContent(Username.Trim(), GeneratedRecoveryKey);
+            File.WriteAllText(destination, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            InfoMessage = "Copia de la clave maestra guardada en la ubicación seleccionada.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ErrorMessage = $"No se pudo guardar el archivo: {ex.Message}";
+            ValidationFailed?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// Clears the one-time master recovery key from memory after the employer confirms custody and continues.
+    /// </summary>
+    [RelayCommand]
+    public void CompleteRecoveryKeyReveal()
+    {
+        if (!RecoveryKeyAcknowledged)
+        {
+            ErrorMessage = "Confirme que guardó su clave maestra antes de continuar.";
+            ValidationFailed?.Invoke();
+            return;
+        }
+
+        var fromReset = _isRecoveryKeyFromReset;
+        GeneratedRecoveryKey = string.Empty;
+        RecoveryKeyAcknowledged = false;
+        IsRecoveryKeyRevealMode = false;
+        ErrorMessage = string.Empty;
+
+        if (fromReset)
+        {
+            InfoMessage = "Contraseña restablecida y nueva clave maestra activa. Ya puede iniciar sesión.";
+            return;
+        }
+
+        RequestClose?.Invoke(true);
+    }
+
+    /// <summary>
+    /// Cancels access, clears sensitive fields from memory, and closes the application.
+    /// </summary>
+    [RelayCommand]
+    public void Cancel()
+    {
+        Password = string.Empty;
+        ConfirmPassword = string.Empty;
+        RecoveryCode = string.Empty;
+        RecoveryNewPassword = string.Empty;
+        RecoveryConfirmPassword = string.Empty;
+        GeneratedRecoveryKey = string.Empty;
+        RecoveryKeyAcknowledged = false;
+        RequestClose?.Invoke(false);
+    }
+
+    private void ShowGeneratedRecoveryKey(string recoveryKey, bool fromReset)
+    {
+        _isRecoveryKeyFromReset = fromReset;
+        GeneratedRecoveryKey = recoveryKey;
+        RecoveryKeyAcknowledged = false;
+        ErrorMessage = string.Empty;
+        InfoMessage = fromReset
+            ? "Contraseña restablecida. La clave anterior fue invalidada; guarde esta nueva clave maestra."
+            : "Cuenta titular creada. Guarde esta clave maestra antes de entrar a StockFlow.";
+        IsRecoveryKeyRevealMode = true;
+        OnPropertyChanged(nameof(RecoveryKeyContinueText));
+        OnPropertyChanged(nameof(CanCompleteRecoveryKeyReveal));
+    }
+
+    internal static string BuildRecoveryKeyExportContent(string username, string recoveryKey) =>
+        $"""
+        StockFlow: Clave Maestra de Recuperación
+        ========================================
+        Usuario titular : {username}
+        Clave maestra   : {recoveryKey}
+
+        Guarde este archivo en un medio externo o lugar seguro fuera de este equipo compartido.
+        Esta clave permite restablecer la contraseña del empleador y se rota automáticamente tras cada uso.
+        """;
 }

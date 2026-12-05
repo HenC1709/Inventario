@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.IO;
+using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.Interfaces;
@@ -65,6 +67,15 @@ public partial class UserManagementViewModel : ObservableObject
     [ObservableProperty]
     private bool _isErrorMessage;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RecoveryKeyStatusLabel))]
+    [NotifyPropertyChangedFor(nameof(RotateRecoveryKeyButtonText))]
+    private bool _hasAdminRecoveryKey;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasGeneratedRecoveryKey))]
+    private string _generatedRecoveryKey = string.Empty;
+
     /// <summary>
     /// Gets the users displayed in the management list.
     /// </summary>
@@ -74,6 +85,23 @@ public partial class UserManagementViewModel : ObservableObject
     /// Gets the fixed role label assigned to new accounts created by the employer.
     /// </summary>
     public string AssignedRoleLabel => "Rol asignado: Empleado (GUID único · inventario compartido y auditoría propia)";
+
+    /// <summary>
+    /// Gets whether a freshly rotated master recovery key is visible for one-time custody.
+    /// </summary>
+    public bool HasGeneratedRecoveryKey => !string.IsNullOrWhiteSpace(GeneratedRecoveryKey);
+
+    /// <summary>
+    /// Gets the readable status badge text for the employer master recovery key.
+    /// </summary>
+    public string RecoveryKeyStatusLabel => HasAdminRecoveryKey ? "Configurada" : "Pendiente de generar";
+
+    /// <summary>
+    /// Gets the specific CTA text for generating or rotating the employer master recovery key.
+    /// </summary>
+    public string RotateRecoveryKeyButtonText => HasAdminRecoveryKey
+        ? "Rotar clave maestra"
+        : "Generar clave maestra";
 
     /// <summary>
     /// Initializes a new instance of <see cref="UserManagementViewModel"/>.
@@ -101,10 +129,13 @@ public partial class UserManagementViewModel : ObservableObject
             {
                 Users.Add(ToItem(user, currentId));
             }
+
+            HasAdminRecoveryKey = _userService.HasAdminRecoveryKey();
         }
         catch (InvalidOperationException)
         {
-            // No administrator session: nothing to show.
+            HasAdminRecoveryKey = false;
+            GeneratedRecoveryKey = string.Empty;
         }
     }
 
@@ -169,6 +200,83 @@ public partial class UserManagementViewModel : ObservableObject
         _dialogService?.CopyTextToClipboard(item.FullGuidText);
         IsErrorMessage = false;
         StatusMessage = $"GUID de «{item.DisplayName}» copiado ({item.ShortGuid}).";
+    }
+
+    /// <summary>
+    /// Generates or rotates the administrator's master recovery key after explicit confirmation when one already exists.
+    /// </summary>
+    [RelayCommand]
+    public void RotateRecoveryKey()
+    {
+        if (HasAdminRecoveryKey
+            && _dialogService != null
+            && !_dialogService.Confirm(
+                "Al generar una nueva clave maestra, la clave anterior dejará de funcionar de inmediato. ¿Desea continuar?",
+                "Rotar clave maestra de recuperación"))
+        {
+            return;
+        }
+
+        Execute(() =>
+        {
+            GeneratedRecoveryKey = _userService.RotateAdminRecoveryKey();
+            return "Nueva clave maestra generada. Cópiela o guárdela fuera de este equipo; solo se muestra una vez.";
+        });
+    }
+
+    /// <summary>
+    /// Copies the freshly generated master recovery key to the clipboard.
+    /// </summary>
+    [RelayCommand]
+    public void CopyGeneratedRecoveryKey()
+    {
+        if (string.IsNullOrWhiteSpace(GeneratedRecoveryKey))
+            return;
+
+        _dialogService?.CopyTextToClipboard(GeneratedRecoveryKey);
+        IsErrorMessage = false;
+        StatusMessage = "Clave maestra copiada al portapapeles.";
+    }
+
+    /// <summary>
+    /// Exports the freshly generated master recovery key to a file explicitly selected by the administrator.
+    /// </summary>
+    [RelayCommand]
+    public void SaveGeneratedRecoveryKey()
+    {
+        if (string.IsNullOrWhiteSpace(GeneratedRecoveryKey))
+            return;
+
+        var destination = _dialogService?.ShowSaveFileDialog(
+            "StockFlow-ClaveMaestra.txt",
+            "Archivo de texto (*.txt)|*.txt");
+        if (string.IsNullOrWhiteSpace(destination))
+            return;
+
+        try
+        {
+            var username = _authService.CurrentUser?.Username ?? "administrador";
+            var content = LoginViewModel.BuildRecoveryKeyExportContent(username, GeneratedRecoveryKey);
+            File.WriteAllText(destination, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            IsErrorMessage = false;
+            StatusMessage = "Copia de la clave maestra guardada en la ubicación seleccionada.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            IsErrorMessage = true;
+            StatusMessage = $"No se pudo guardar el archivo: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Hides and clears the freshly generated master recovery key from memory.
+    /// </summary>
+    [RelayCommand]
+    public void DismissGeneratedRecoveryKey()
+    {
+        GeneratedRecoveryKey = string.Empty;
+        IsErrorMessage = false;
+        StatusMessage = "Clave maestra ocultada de la pantalla.";
     }
 
     private void Execute(Func<string> action)

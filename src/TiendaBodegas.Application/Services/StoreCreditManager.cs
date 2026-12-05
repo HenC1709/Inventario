@@ -14,12 +14,17 @@ public class StoreCreditManager : IStoreCreditService
 {
     private readonly IStoreCreditRepository _creditRepository;
     private readonly IAuthService? _authService;
+    private readonly IUnitOfWork? _unitOfWork;
 
     /// <summary>Initializes a new instance of <see cref="StoreCreditManager"/>.</summary>
-    public StoreCreditManager(IStoreCreditRepository creditRepository, IAuthService? authService = null)
+    public StoreCreditManager(
+        IStoreCreditRepository creditRepository,
+        IAuthService? authService = null,
+        IUnitOfWork? unitOfWork = null)
     {
         _creditRepository = creditRepository ?? throw new ArgumentNullException(nameof(creditRepository));
         _authService = authService;
+        _unitOfWork = unitOfWork;
     }
 
     /// <inheritdoc />
@@ -54,27 +59,30 @@ public class StoreCreditManager : IStoreCreditService
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var account = GetRequiredAccount(request.StoreCreditAccountId);
         if (request.PaymentMethod == PaymentMethodType.StoreCredit)
             throw new ArgumentException("No se puede registrar un abono usando Crédito propio como medio de pago.", nameof(request));
 
-        var now = DateTime.Now;
-        var (actorGuid, actorName) = ResolveCurrentActorIdentity();
+        return ExecuteInTransaction(() =>
+        {
+            var account = GetRequiredAccount(request.StoreCreditAccountId);
+            var now = DateTime.Now;
+            var (actorGuid, actorName) = ResolveCurrentActorIdentity();
 
-        account.ApplyPayment(request.Amount, now);
-        var payment = new StoreCreditPayment(
-            account.Id,
-            request.Amount,
-            request.PaymentMethod,
-            request.ReferenceCode,
-            request.Notes,
-            actorGuid,
-            actorName,
-            now);
+            account.ApplyPayment(request.Amount, now);
+            var payment = new StoreCreditPayment(
+                account.Id,
+                request.Amount,
+                request.PaymentMethod,
+                request.ReferenceCode,
+                request.Notes,
+                actorGuid,
+                actorName,
+                now);
 
-        _creditRepository.AddPayment(payment);
-        _creditRepository.UpdateAccount(account);
-        return ToPaymentDto(payment);
+            _creditRepository.AddPayment(payment);
+            _creditRepository.UpdateAccount(account);
+            return ToPaymentDto(payment);
+        });
     }
 
     /// <inheritdoc />
@@ -84,10 +92,13 @@ public class StoreCreditManager : IStoreCreditService
         if (user != null && !RolePermissions.CanCancelStoreCredit(user.Role))
             throw new InvalidOperationException("Solo el empleador (administrador) tiene permiso para anular créditos propios.");
 
-        var account = GetRequiredAccount(accountId);
-        account.Cancel(reason);
-        _creditRepository.UpdateAccount(account);
-        return ToAccountDto(account);
+        return ExecuteInTransaction(() =>
+        {
+            var account = GetRequiredAccount(accountId);
+            account.Cancel(reason);
+            _creditRepository.UpdateAccount(account);
+            return ToAccountDto(account);
+        });
     }
 
     /// <inheritdoc />
@@ -166,6 +177,9 @@ public class StoreCreditManager : IStoreCreditService
     /// <inheritdoc />
     public int GetOpenCount() =>
         _creditRepository.GetAllAccounts().Count(a => a.Status == StoreCreditStatus.Open);
+
+    private T ExecuteInTransaction<T>(Func<T> work) =>
+        _unitOfWork != null ? _unitOfWork.ExecuteInTransaction(work) : work();
 
     private StoreCreditAccount GetRequiredAccount(int accountId)
     {

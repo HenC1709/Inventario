@@ -66,6 +66,10 @@
     <Color x:Key="Cool700Color">#163B5C</Color>
     <Color x:Key="Cool800Color">#0F2A42</Color>
 
+    <Color x:Key="PrimaryActionColor">#1E4E79</Color>
+    <Color x:Key="PrimaryActionHoverColor">#163B5C</Color>
+    <Color x:Key="PrimaryActionPressedColor">#0F2A42</Color>
+
     <SolidColorBrush x:Key="Cool50Brush" Color="{StaticResource Cool50Color}" />
     <SolidColorBrush x:Key="Cool100Brush" Color="{StaticResource Cool100Color}" />
     <SolidColorBrush x:Key="Cool200Brush" Color="{StaticResource Cool200Color}" />
@@ -73,6 +77,9 @@
     <SolidColorBrush x:Key="Cool600Brush" Color="{StaticResource Cool600Color}" />
     <SolidColorBrush x:Key="Cool700Brush" Color="{StaticResource Cool700Color}" />
     <SolidColorBrush x:Key="Cool800Brush" Color="{StaticResource Cool800Color}" />
+    <SolidColorBrush x:Key="PrimaryActionBrush" Color="{StaticResource PrimaryActionColor}" />
+    <SolidColorBrush x:Key="PrimaryActionHoverBrush" Color="{StaticResource PrimaryActionHoverColor}" />
+    <SolidColorBrush x:Key="PrimaryActionPressedBrush" Color="{StaticResource PrimaryActionPressedColor}" />
 
     <!-- ==================== SEMANTIC STATUS TOKENS ==================== -->
     <Color x:Key="SuccessBgColor">#D1FAE5</Color>
@@ -163,8 +170,8 @@
                       Opacity="0.16"
                       Color="#2D2620" />
 
-    <FontFamily x:Key="AppFontFamily">Segoe UI Variable Text, Segoe UI</FontFamily>
-    <FontFamily x:Key="DisplayFontFamily">Segoe UI Variable Display, Segoe UI</FontFamily>
-    <FontFamily x:Key="MonoFontFamily">Cascadia Mono, Consolas</FontFamily>
+    <FontFamily x:Key="AppFontFamily">Segoe UI Variable Text, Bahnschrift, Segoe UI</FontFamily>
+    <FontFamily x:Key="DisplayFontFamily">Bahnschrift SemiBold, Bahnschrift, Segoe UI Variable Display, Segoe UI</FontFamily>
+    <FontFamily x:Key="MonoFontFamily">Cascadia Code, Cascadia Mono, Consolas</FontFamily>
 
 </ResourceDictionary>

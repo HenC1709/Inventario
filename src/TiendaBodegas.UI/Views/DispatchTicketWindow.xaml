@@ -12,7 +12,11 @@
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
-        FontFamily="{StaticResource AppFontFamily}">
+        FontFamily="{StaticResource AppFontFamily}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
 
@@ -63,9 +67,9 @@
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
                             </Trigger>
                             <Trigger Property="Tag" Value="Selected">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Cool800Brush}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PrimaryActionBrush}" />
                                 <Setter TargetName="CheckIcon" Property="Visibility" Value="Visible" />
-                                <Setter Property="Foreground" Value="{DynamicResource Pearl50Brush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
@@ -202,9 +206,13 @@
     </Window.Resources>
 
     <Grid Margin="16">
+        <Border Background="{DynamicResource SurfaceWhiteBrush}"
+                CornerRadius="16"
+                Effect="{StaticResource ModalShadowEffect}"
+                IsHitTestVisible="False" />
         <Border x:Name="ModalCard"
                 Style="{StaticResource ModalSurfaceBorderStyle}"
-                Effect="{StaticResource ModalShadowEffect}">
+                RenderOptions.ClearTypeHint="Enabled">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />

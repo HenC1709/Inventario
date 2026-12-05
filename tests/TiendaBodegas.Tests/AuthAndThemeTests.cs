@@ -83,7 +83,7 @@ public class AuthAndThemeTests : IDisposable
         var context = provider.GetRequiredService<SqliteDataContext>();
         context.InitializeSchema();
 
-        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, SqliteSchemaMigrator.GetAppliedVersions(context));
+        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 }, SqliteSchemaMigrator.GetAppliedVersions(context));
     }
 
     /// <summary>
@@ -223,7 +223,18 @@ public class AuthAndThemeTests : IDisposable
         Assert.True(setupVm.PasswordsMatch);
         Assert.True(setupVm.HasMinPasswordLength);
         await setupVm.SubmitCommand.ExecuteAsync(null);
+        Assert.True(setupVm.IsRecoveryKeyRevealMode);
+        Assert.False(string.IsNullOrWhiteSpace(setupVm.GeneratedRecoveryKey));
+        Assert.Null(closeResult);
+
+        setupVm.CompleteRecoveryKeyRevealCommand.Execute(null);
+        Assert.True(setupVm.HasError);
+        Assert.Null(closeResult);
+
+        setupVm.RecoveryKeyAcknowledged = true;
+        setupVm.CompleteRecoveryKeyRevealCommand.Execute(null);
         Assert.True(closeResult);
+        Assert.Equal(string.Empty, setupVm.GeneratedRecoveryKey);
 
         var settings = provider.GetRequiredService<ISettingsService>().GetSettings();
         Assert.Equal("EUR", settings.CurrencyCode);
@@ -301,45 +312,101 @@ public class AuthAndThemeTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies temporary recovery codes expire after 5 minutes, reject employees,
-    /// and reset the employer password when valid while deleting <c>recovery-code.txt</c>.
+    /// Verifies high-entropy master recovery keys are stored only as PBKDF2 hashes, never write <c>recovery-code.txt</c>,
+    /// prevent account/role enumeration, enforce persistent lockout across restarts, rotate on use, and respect RBAC.
     /// </summary>
     [Fact]
-    public void PasswordRecovery_GeneratesCodeWithFiveMinuteExpiryAndResetsAdminPassword()
+    public void MasterRecoveryKey_EnforcesHashStorageAntiEnumerationLockoutAndSingleUseRotation()
     {
         using var provider = BuildProvider();
         var userRepo = provider.GetRequiredService<IUserRepository>();
         var hasher = provider.GetRequiredService<IPasswordHasher>();
         var now = new DateTime(2026, 11, 26, 15, 0, 0, DateTimeKind.Utc);
-        var auth = new AuthManager(userRepo, hasher, _tempDirectory, () => now);
 
-        auth.RegisterInitialAdministrator("admin", "Henry", "clave123");
+        var legacyRecoveryPath = Path.Combine(_tempDirectory, "recovery-code.txt");
+        Directory.CreateDirectory(_tempDirectory);
+        File.WriteAllText(legacyRecoveryPath, "legacy plaintext code");
+
+        var auth = new AuthManager(userRepo, hasher, _tempDirectory, () => now);
+        Assert.False(File.Exists(legacyRecoveryPath));
+
+        var admin = auth.RegisterInitialAdministrator("admin", "Henry", "clave123");
+        var initialKey = auth.ConsumePendingRecoveryKey();
+        Assert.NotNull(initialKey);
+        Assert.Matches(@"^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){6}$", initialKey);
+        Assert.Null(auth.ConsumePendingRecoveryKey());
+        Assert.False(File.Exists(legacyRecoveryPath));
+
+        var persistedAdmin = userRepo.GetByUsername("admin")!;
+        Assert.True(persistedAdmin.HasRecoveryKey);
+        Assert.NotEqual(initialKey, persistedAdmin.RecoveryKeyHash);
+        Assert.StartsWith("PBKDF2$", persistedAdmin.RecoveryKeyHash, StringComparison.Ordinal);
+
         auth.CreateUser("empleado1", "Empleado Uno", "emp123", UserRole.Seller);
         auth.Logout();
 
-        Assert.Throws<InvalidOperationException>(() => auth.RequestAdminRecoveryCode("empleado1"));
-        Assert.Throws<InvalidOperationException>(() => auth.RequestAdminRecoveryCode("noexiste"));
+        // Unauthenticated and seller callers cannot inspect or rotate the employer recovery key.
+        Assert.Throws<InvalidOperationException>(() => auth.HasAdminRecoveryKey());
+        Assert.Throws<InvalidOperationException>(() => auth.RotateAdminRecoveryKey());
+        auth.Login("empleado1", "emp123");
+        Assert.Throws<InvalidOperationException>(() => auth.HasAdminRecoveryKey());
+        Assert.Throws<InvalidOperationException>(() => auth.RotateAdminRecoveryKey());
+        auth.Logout();
 
-        var recoveryPath = auth.RequestAdminRecoveryCode("admin");
-        Assert.True(File.Exists(recoveryPath));
-        var firstCode = ExtractSixDigitCode(File.ReadAllText(recoveryPath));
+        // Identical generic failure message for seller, unknown user, and wrong key (no user/role enumeration).
+        var sellerErr = Assert.Throws<InvalidOperationException>(() =>
+            auth.ResetAdminPasswordWithRecoveryKey("empleado1", initialKey!, "nuevaClave123"));
+        var unknownErr = Assert.Throws<InvalidOperationException>(() =>
+            auth.ResetAdminPasswordWithRecoveryKey("noexiste", initialKey!, "nuevaClave123"));
+        var wrongKeyErr = Assert.Throws<InvalidOperationException>(() =>
+            auth.ResetAdminPasswordWithRecoveryKey("admin", "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG", "nuevaClave123"));
+        Assert.Equal(sellerErr.Message, unknownErr.Message);
+        Assert.Equal(unknownErr.Message, wrongKeyErr.Message);
 
-        now = now.AddMinutes(6);
+        // Two more failures trigger persistent 15-minute lockout across a fresh AuthManager instance.
         Assert.Throws<InvalidOperationException>(() =>
-            auth.ResetAdminPasswordWithCode("admin", firstCode, "nuevaClave123"));
-
-        var secondPath = auth.RequestAdminRecoveryCode("admin");
-        var secondCode = ExtractSixDigitCode(File.ReadAllText(secondPath));
-
+            auth.ResetAdminPasswordWithRecoveryKey("admin", "XXXX-YYYY-ZZZZ-2222-3333-4444-5555", "nuevaClave123"));
         Assert.Throws<InvalidOperationException>(() =>
-            auth.ResetAdminPasswordWithCode("admin", "000000", "nuevaClave123"));
+            auth.ResetAdminPasswordWithRecoveryKey("admin", "XXXX-YYYY-ZZZZ-2222-3333-4444-6666", "nuevaClave123"));
 
-        auth.ResetAdminPasswordWithCode("admin", secondCode, "nuevaClave123");
-        Assert.False(File.Exists(secondPath));
+        var restartedAuth = new AuthManager(userRepo, hasher, _tempDirectory, () => now);
+        var lockedAdminErr = Assert.Throws<InvalidOperationException>(() =>
+            restartedAuth.ResetAdminPasswordWithRecoveryKey("admin", initialKey!, "nuevaClave123"));
+        var lockedUnknownErr = Assert.Throws<InvalidOperationException>(() =>
+            restartedAuth.ResetAdminPasswordWithRecoveryKey("otro_usuario", initialKey!, "nuevaClave123"));
+        Assert.Contains("Demasiados intentos", lockedAdminErr.Message, StringComparison.Ordinal);
+        Assert.Equal(lockedAdminErr.Message, lockedUnknownErr.Message);
 
-        Assert.Throws<InvalidOperationException>(() => auth.Login("admin", "clave123"));
-        var logged = auth.Login("admin", "nuevaClave123");
+        // After cooldown expires, recovery succeeds with normalized key (lowercase, no dashes) and rotates the key.
+        now = now.AddMinutes(16);
+        var normalizedInput = initialKey!.Replace("-", string.Empty).ToLowerInvariant();
+        var rotatedKey = restartedAuth.ResetAdminPasswordWithRecoveryKey("admin", normalizedInput, "nuevaClave123");
+        Assert.Matches(@"^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){6}$", rotatedKey);
+        Assert.NotEqual(initialKey, rotatedKey);
+        Assert.False(File.Exists(legacyRecoveryPath));
+
+        // Old key cannot be replayed; new password works; administrator can rotate key from Settings.
+        Assert.Throws<InvalidOperationException>(() =>
+            restartedAuth.ResetAdminPasswordWithRecoveryKey("admin", initialKey!, "otraClave999"));
+        Assert.Throws<InvalidOperationException>(() => restartedAuth.Login("admin", "clave123"));
+        var logged = restartedAuth.Login("admin", "nuevaClave123");
         Assert.Equal("admin", logged.Username);
+        Assert.True(restartedAuth.HasAdminRecoveryKey());
+
+        var manuallyRotated = restartedAuth.RotateAdminRecoveryKey();
+        Assert.NotEqual(rotatedKey, manuallyRotated);
+        restartedAuth.Logout();
+        Assert.Throws<InvalidOperationException>(() =>
+            restartedAuth.ResetAdminPasswordWithRecoveryKey("admin", rotatedKey, "claveFinal123"));
+
+        // Deactivated administrator cannot be reactivated through recovery.
+        var deactivatedAdmin = userRepo.GetById(admin.Id)!;
+        deactivatedAdmin.SetActive(false);
+        userRepo.Update(deactivatedAdmin);
+        var inactiveErr = Assert.Throws<InvalidOperationException>(() =>
+            restartedAuth.ResetAdminPasswordWithRecoveryKey("admin", manuallyRotated, "claveFinal123"));
+        Assert.Equal(wrongKeyErr.Message, inactiveErr.Message);
+        Assert.False(userRepo.GetById(admin.Id)!.IsActive);
     }
 
     /// <summary>
@@ -561,28 +628,46 @@ public class AuthAndThemeTests : IDisposable
                 using var provider = BuildProvider();
                 var auth = provider.GetRequiredService<IAuthService>();
                 auth.RegisterInitialAdministrator("admin", "Henry", "clave123");
+                var initialKey = auth.ConsumePendingRecoveryKey();
+                Assert.False(string.IsNullOrWhiteSpace(initialKey));
                 auth.Logout();
 
-                var dialogSpy = new RecoveryDialogSpy();
+                var exportPath = Path.Combine(_tempDirectory, "clave-exportada.txt");
+                var dialogSpy = new RecoveryDialogSpy { SaveFilePath = exportPath };
                 var vm = new LoginViewModel(auth, provider.GetRequiredService<ISettingsService>(), dialogSpy);
                 vm.Username = "admin";
                 vm.OpenRecoveryCommand.Execute(null);
                 Assert.True(vm.IsRecoveryMode);
+                Assert.True(vm.ShowRecoveryForm);
 
-                vm.GenerateRecoveryCodeCommand.Execute(null);
-                Assert.True(vm.HasRecoveryFile);
-                vm.OpenRecoveryFileCommand.Execute(null);
-                Assert.Equal(vm.RecoveryFilePath, dialogSpy.OpenedFilePath);
-
-                var code = ExtractSixDigitCode(File.ReadAllText(vm.RecoveryFilePath));
-                vm.RecoveryCode = code;
+                vm.RecoveryCode = initialKey!;
                 vm.RecoveryNewPassword = "claveNueva99";
                 vm.RecoveryConfirmPassword = "claveNueva99";
                 vm.ConfirmRecoveryCommand.Execute(null);
 
                 Assert.False(vm.IsRecoveryMode);
+                Assert.True(vm.IsRecoveryKeyRevealMode);
+                Assert.False(string.IsNullOrWhiteSpace(vm.GeneratedRecoveryKey));
+                Assert.NotEqual(initialKey, vm.GeneratedRecoveryKey);
+                Assert.DoesNotContain("—", vm.WindowTitle);
+                Assert.DoesNotContain("—", vm.Subtitle);
+
+                vm.CopyRecoveryKeyCommand.Execute(null);
+                Assert.Equal(vm.GeneratedRecoveryKey, dialogSpy.CopiedText);
+
+                vm.SaveRecoveryKeyToFileCommand.Execute(null);
+                Assert.True(File.Exists(exportPath));
+                Assert.Contains(vm.GeneratedRecoveryKey, File.ReadAllText(exportPath));
+                Assert.DoesNotContain("—", File.ReadAllText(exportPath));
+
+                vm.RecoveryKeyAcknowledged = true;
+                vm.CompleteRecoveryKeyRevealCommand.Execute(null);
+
+                Assert.False(vm.IsRecoveryKeyRevealMode);
+                Assert.Equal(string.Empty, vm.GeneratedRecoveryKey);
                 Assert.False(vm.HasError);
                 Assert.True(vm.HasInfo);
+                Assert.Equal("admin", auth.Login("admin", "claveNueva99").Username);
             }
             catch (Exception ex)
             {
@@ -639,6 +724,12 @@ public class AuthAndThemeTests : IDisposable
 
         setupVm.ConfirmPassword = setupVm.Password;
         await setupVm.SubmitCommand.ExecuteAsync(null);
+        Assert.True(setupVm.IsRecoveryKeyRevealMode);
+        Assert.DoesNotContain("—", setupVm.WindowTitle);
+        Assert.DoesNotContain("—", setupVm.Subtitle);
+        Assert.DoesNotContain("—", setupVm.WelcomeMessage);
+        setupVm.RecoveryKeyAcknowledged = true;
+        setupVm.CompleteRecoveryKeyRevealCommand.Execute(null);
 
         var auth = provider.GetRequiredService<IAuthService>();
         auth.Logout();
@@ -650,6 +741,23 @@ public class AuthAndThemeTests : IDisposable
         loginVm.OpenRecoveryCommand.Execute(null);
         Assert.DoesNotContain("—", loginVm.WindowTitle);
         Assert.Equal("Verificación de titularidad", loginVm.WelcomeTitle);
+
+        // Verify administrator rotation and hide flow inside UserManagementViewModel.
+        auth.Login("admin", "Abcde1");
+        var dialogSpy = new RecoveryDialogSpy { ConfirmResult = true };
+        var usersVm = new UserManagementViewModel(
+            provider.GetRequiredService<IUserService>(),
+            auth,
+            dialogSpy);
+        usersVm.LoadData();
+        Assert.True(usersVm.HasAdminRecoveryKey);
+        Assert.Equal("Configurada", usersVm.RecoveryKeyStatusLabel);
+        usersVm.RotateRecoveryKeyCommand.Execute(null);
+        Assert.True(usersVm.HasGeneratedRecoveryKey);
+        usersVm.CopyGeneratedRecoveryKeyCommand.Execute(null);
+        Assert.Equal(usersVm.GeneratedRecoveryKey, dialogSpy.CopiedText);
+        usersVm.DismissGeneratedRecoveryKeyCommand.Execute(null);
+        Assert.False(usersVm.HasGeneratedRecoveryKey);
     }
 
     /// <summary>
@@ -825,12 +933,14 @@ public class AuthAndThemeTests : IDisposable
                 static Color Brush(ResourceDictionary r, string key) => Assert.IsType<SolidColorBrush>(r[key]).Color;
 
                 ThemeService.ApplyPalette(resources, isDark: true);
-                Assert.Equal(Color.FromRgb(0x23, 0x20, 0x1E), Brush(resources, "SurfaceWhiteBrush"));
-                Assert.Equal(Color.FromRgb(0x17, 0x15, 0x13), Brush(resources, "Pearl100Brush"));
+                Assert.Equal(Color.FromRgb(0x16, 0x20, 0x36), Brush(resources, "SurfaceWhiteBrush"));
+                Assert.Equal(Color.FromRgb(0x0E, 0x17, 0x2B), Brush(resources, "Pearl100Brush"));
+                Assert.Equal(Color.FromRgb(0x25, 0x63, 0xEB), Brush(resources, "PrimaryActionBrush"));
+                Assert.Equal(Color.FromRgb(0xF9, 0x73, 0x16), Brush(resources, "Warm500Brush"));
                 var darkGradient = Assert.IsType<LinearGradientBrush>(resources["AppBackgroundBrush"]);
-                Assert.Equal(Color.FromRgb(0x1B, 0x19, 0x17), darkGradient.GradientStops[0].Color);
+                Assert.Equal(Color.FromRgb(0x09, 0x0F, 0x1D), darkGradient.GradientStops[0].Color);
                 Assert.Equal(Color.FromRgb(0xFF, 0xFF, 0xFF), Brush(resources, "OnAccentBrush"));
-                Assert.Equal(Color.FromRgb(0x23, 0x20, 0x1E), (Color)resources["SurfaceWhiteColor"]);
+                Assert.Equal(Color.FromRgb(0x16, 0x20, 0x36), (Color)resources["SurfaceWhiteColor"]);
 
                 ThemeService.ApplyPalette(resources, isDark: false);
                 Assert.Equal(Color.FromRgb(0xFF, 0xFF, 0xFF), Brush(resources, "SurfaceWhiteBrush"));
@@ -844,7 +954,8 @@ public class AuthAndThemeTests : IDisposable
                 live.Resources.MergedDictionaries.Add(resources);
                 Assert.Equal(Color.FromRgb(0xFF, 0xFF, 0xFF), ((SolidColorBrush)live.Background).Color);
                 ThemeService.ApplyPalette(resources, isDark: true);
-                Assert.Equal(Color.FromRgb(0x23, 0x20, 0x1E), ((SolidColorBrush)live.Background).Color);            }
+                Assert.Equal(Color.FromRgb(0x16, 0x20, 0x36), ((SolidColorBrush)live.Background).Color);
+            }
             catch (Exception ex)
             {
                 threadException = ex;
@@ -876,22 +987,19 @@ public class AuthAndThemeTests : IDisposable
             Directory.Delete(_tempDirectory, recursive: true);
     }
 
-    private static string ExtractSixDigitCode(string content)
-    {
-        var match = Regex.Match(content, @"\b(\d{6})\b");
-        Assert.True(match.Success, "No se encontró el código temporal de 6 dígitos en recovery-code.txt.");
-        return match.Groups[1].Value;
-    }
-
     private sealed class RecoveryDialogSpy : IDialogService
     {
         public string? OpenedFilePath { get; private set; }
+        public string? CopiedText { get; private set; }
+        public string? SaveFilePath { get; set; }
+        public bool ConfirmResult { get; set; } = true;
         public bool ShowProductForm(ProductFormViewModel viewModel) => false;
         public bool ShowSupplierForm(SupplierFormViewModel viewModel) => false;
         public bool ShowMovementForm(MovementFormViewModel viewModel) => false;
-        public bool Confirm(string message, string title) => false;
-        public string? ShowSaveFileDialog(string defaultFileName, string filter) => null;
+        public bool Confirm(string message, string title) => ConfirmResult;
+        public string? ShowSaveFileDialog(string defaultFileName, string filter) => SaveFilePath;
         public void OpenLocalFile(string filePath) => OpenedFilePath = filePath;
+        public void CopyTextToClipboard(string text) => CopiedText = text;
     }
 
     private static void SqliteDataContextCleanup() => Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();

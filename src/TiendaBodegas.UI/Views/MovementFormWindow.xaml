@@ -11,14 +11,23 @@
         ResizeMode="NoResize"
         WindowStyle="None"
         AllowsTransparency="True"
-        Background="Transparent">
+        Background="Transparent"
+        FontFamily="{StaticResource AppFontFamily}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
     </Window.Resources>
 
     <Grid Margin="16">
+        <Border Background="{DynamicResource SurfaceWhiteBrush}"
+                CornerRadius="16"
+                Effect="{StaticResource ModalShadowEffect}"
+                IsHitTestVisible="False" />
         <Border Style="{StaticResource ModalSurfaceBorderStyle}"
-                Effect="{StaticResource ModalShadowEffect}">
+                RenderOptions.ClearTypeHint="Enabled">
             <StackPanel>
                 <Border Style="{StaticResource ModalHeaderBorderStyle}">
                     <Grid>

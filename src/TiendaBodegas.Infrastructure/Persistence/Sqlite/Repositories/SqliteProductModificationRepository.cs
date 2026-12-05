@@ -24,8 +24,8 @@ public class SqliteProductModificationRepository : IProductModificationRepositor
     public IEnumerable<ProductModification> GetAll()
     {
         var records = new List<ProductModification>();
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             SELECT Id, Date, ProductId, ProductSku, ProductName, ActionType, QuantityDelta, PreviousStock, NewStock, PerformedBy, Notes, PerformedByGuid
             FROM ProductModifications
@@ -45,8 +45,8 @@ public class SqliteProductModificationRepository : IProductModificationRepositor
     public IEnumerable<ProductModification> GetByProductId(int productId)
     {
         var records = new List<ProductModification>();
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             SELECT Id, Date, ProductId, ProductSku, ProductName, ActionType, QuantityDelta, PreviousStock, NewStock, PerformedBy, Notes, PerformedByGuid
             FROM ProductModifications
@@ -69,8 +69,8 @@ public class SqliteProductModificationRepository : IProductModificationRepositor
     {
         ArgumentNullException.ThrowIfNull(modification);
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             INSERT INTO ProductModifications (Date, ProductId, ProductSku, ProductName, ActionType, QuantityDelta, PreviousStock, NewStock, PerformedBy, Notes, PerformedByGuid)
             VALUES (@Date, @ProductId, @ProductSku, @ProductName, @ActionType, @QuantityDelta, @PreviousStock, @NewStock, @PerformedBy, @Notes, @PerformedByGuid);

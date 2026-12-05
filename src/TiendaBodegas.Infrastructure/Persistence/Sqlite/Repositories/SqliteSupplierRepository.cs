@@ -25,8 +25,8 @@ public class SqliteSupplierRepository : ISupplierRepository
     public IEnumerable<Supplier> GetAll()
     {
         var suppliers = new List<Supplier>();
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             SELECT Id, Code, Name, Contact, MainCategory, Status
             FROM Suppliers
@@ -45,8 +45,8 @@ public class SqliteSupplierRepository : ISupplierRepository
     /// <inheritdoc />
     public Supplier? GetById(int id)
     {
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             SELECT Id, Code, Name, Contact, MainCategory, Status
             FROM Suppliers
@@ -64,8 +64,8 @@ public class SqliteSupplierRepository : ISupplierRepository
         if (string.IsNullOrEmpty(code))
             return null;
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             SELECT Id, Code, Name, Contact, MainCategory, Status
             FROM Suppliers
@@ -83,8 +83,8 @@ public class SqliteSupplierRepository : ISupplierRepository
         if (string.IsNullOrEmpty(name))
             return null;
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             SELECT Id, Code, Name, Contact, MainCategory, Status
             FROM Suppliers
@@ -101,42 +101,40 @@ public class SqliteSupplierRepository : ISupplierRepository
     {
         ArgumentNullException.ThrowIfNull(supplier);
 
-        using var connection = _context.CreateOpenConnection();
-        using var transaction = connection.BeginTransaction();
-
-        var needsGeneratedCode = string.IsNullOrWhiteSpace(supplier.Code);
-        var initialCode = needsGeneratedCode ? $"__TMP_{Guid.NewGuid():N}" : supplier.Code;
-
-        int newId;
-        using (var insertCommand = connection.CreateCommand())
+        _context.ExecuteInTransaction(() =>
         {
-            insertCommand.Transaction = transaction;
-            insertCommand.CommandText = """
-                INSERT INTO Suppliers (Code, Name, Contact, MainCategory, Status)
-                VALUES (@Code, @Name, @Contact, @MainCategory, @Status);
-                SELECT last_insert_rowid();
-                """;
-            insertCommand.Parameters.AddWithValue("@Code", initialCode);
-            insertCommand.Parameters.AddWithValue("@Name", supplier.Name);
-            insertCommand.Parameters.AddWithValue("@Contact", supplier.Contact);
-            insertCommand.Parameters.AddWithValue("@MainCategory", supplier.MainCategory);
-            insertCommand.Parameters.AddWithValue("@Status", (int)supplier.Status);
-            newId = Convert.ToInt32(insertCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
-        }
+            using var lease = _context.AcquireConnection();
 
-        supplier.AssignId(newId);
+            var needsGeneratedCode = string.IsNullOrWhiteSpace(supplier.Code);
+            var initialCode = needsGeneratedCode ? $"__TMP_{Guid.NewGuid():N}" : supplier.Code;
 
-        if (needsGeneratedCode)
-        {
-            using var updateCodeCommand = connection.CreateCommand();
-            updateCodeCommand.Transaction = transaction;
-            updateCodeCommand.CommandText = "UPDATE Suppliers SET Code = @Code WHERE Id = @Id;";
-            updateCodeCommand.Parameters.AddWithValue("@Code", supplier.Code);
-            updateCodeCommand.Parameters.AddWithValue("@Id", newId);
-            updateCodeCommand.ExecuteNonQuery();
-        }
+            int newId;
+            using (var insertCommand = lease.CreateCommand())
+            {
+                insertCommand.CommandText = """
+                    INSERT INTO Suppliers (Code, Name, Contact, MainCategory, Status)
+                    VALUES (@Code, @Name, @Contact, @MainCategory, @Status);
+                    SELECT last_insert_rowid();
+                    """;
+                insertCommand.Parameters.AddWithValue("@Code", initialCode);
+                insertCommand.Parameters.AddWithValue("@Name", supplier.Name);
+                insertCommand.Parameters.AddWithValue("@Contact", supplier.Contact);
+                insertCommand.Parameters.AddWithValue("@MainCategory", supplier.MainCategory);
+                insertCommand.Parameters.AddWithValue("@Status", (int)supplier.Status);
+                newId = Convert.ToInt32(insertCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
+            }
 
-        transaction.Commit();
+            supplier.AssignId(newId);
+
+            if (needsGeneratedCode)
+            {
+                using var updateCodeCommand = lease.CreateCommand();
+                updateCodeCommand.CommandText = "UPDATE Suppliers SET Code = @Code WHERE Id = @Id;";
+                updateCodeCommand.Parameters.AddWithValue("@Code", supplier.Code);
+                updateCodeCommand.Parameters.AddWithValue("@Id", newId);
+                updateCodeCommand.ExecuteNonQuery();
+            }
+        });
     }
 
     /// <inheritdoc />
@@ -144,8 +142,8 @@ public class SqliteSupplierRepository : ISupplierRepository
     {
         ArgumentNullException.ThrowIfNull(supplier);
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             UPDATE Suppliers
             SET Code = @Code,
@@ -167,8 +165,8 @@ public class SqliteSupplierRepository : ISupplierRepository
     /// <inheritdoc />
     public void Delete(int id)
     {
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = "DELETE FROM Suppliers WHERE Id = @Id;";
         command.Parameters.AddWithValue("@Id", id);
         command.ExecuteNonQuery();

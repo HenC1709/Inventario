@@ -21,6 +21,7 @@ public class SettingsManager : ISettingsService
     private readonly ISettingsRepository _settingsRepository;
     private readonly IProductRepository? _productRepository;
     private readonly IExchangeRateService? _exchangeRateService;
+    private readonly IUnitOfWork? _unitOfWork;
 
     /// <summary>
     /// Raised whenever settings are persisted successfully.
@@ -33,11 +34,13 @@ public class SettingsManager : ISettingsService
     public SettingsManager(
         ISettingsRepository settingsRepository,
         IProductRepository? productRepository = null,
-        IExchangeRateService? exchangeRateService = null)
+        IExchangeRateService? exchangeRateService = null,
+        IUnitOfWork? unitOfWork = null)
     {
         _settingsRepository = settingsRepository;
         _productRepository = productRepository;
         _exchangeRateService = exchangeRateService;
+        _unitOfWork = unitOfWork;
     }
 
     /// <summary>
@@ -122,22 +125,33 @@ public class SettingsManager : ISettingsService
             addiCommissionPercent,
             sistecreditoCommissionPercent);
 
-        var settings = _settingsRepository.Get();
-        var previousCurrency = settings.CurrencyCode.Trim().ToUpperInvariant();
+        var initialSettings = _settingsRepository.Get();
+        var previousCurrency = initialSettings.CurrencyCode.Trim().ToUpperInvariant();
         var targetCurrency = currencyCode.Trim().ToUpperInvariant();
         var currencyChanged = !string.Equals(previousCurrency, targetCurrency, StringComparison.OrdinalIgnoreCase);
 
         ExchangeRateQuote? appliedQuote = null;
-        var convertedProductsCount = 0;
-
         if (currencyChanged && _exchangeRateService != null)
         {
             appliedQuote = await _exchangeRateService.GetExchangeRateAsync(
                 previousCurrency,
                 targetCurrency,
                 cancellationToken);
+        }
 
-            if (_productRepository != null)
+        // Persist catalog price conversions and settings together inside a single transaction after network I/O finishes.
+        var result = ExecuteInTransaction(() =>
+        {
+            var settings = _settingsRepository.Get();
+            var currentCurrency = settings.CurrencyCode.Trim().ToUpperInvariant();
+            if (currencyChanged && !string.Equals(currentCurrency, previousCurrency, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    "La moneda base cambió mientras se consultaba la tasa de cambio. Intente guardar nuevamente.");
+            }
+
+            var convertedProductsCount = 0;
+            if (currencyChanged && appliedQuote != null && _productRepository != null)
             {
                 var decimalPlaces = string.Equals(targetCurrency, "COP", StringComparison.OrdinalIgnoreCase) ? 0 : 2;
                 var products = _productRepository.GetAll().ToList();
@@ -149,29 +163,34 @@ public class SettingsManager : ISettingsService
                 _productRepository.UpdateRange(products);
                 convertedProductsCount = products.Count;
             }
-        }
 
-        settings.Update(
-            businessName,
-            targetCurrency,
-            defaultLowStockThreshold,
-            themeMode,
-            shippingBaseFee,
-            shippingRatePerKm,
-            shippingRatePerMinute,
-            enabledPaymentMethods,
-            addiCommissionPercent,
-            sistecreditoCommissionPercent,
-            creditFeeMode);
-        _settingsRepository.Save(settings);
+            settings.Update(
+                businessName,
+                targetCurrency,
+                defaultLowStockThreshold,
+                themeMode,
+                shippingBaseFee,
+                shippingRatePerKm,
+                shippingRatePerMinute,
+                enabledPaymentMethods,
+                addiCommissionPercent,
+                sistecreditoCommissionPercent,
+                creditFeeMode);
+            _settingsRepository.Save(settings);
 
-        SettingsChanged?.Invoke(settings);
-        return new SettingsUpdateResult(
-            settings,
-            CurrencyConverted: currencyChanged && appliedQuote != null,
-            AppliedQuote: appliedQuote,
-            ConvertedProductsCount: convertedProductsCount);
+            return new SettingsUpdateResult(
+                settings,
+                CurrencyConverted: currencyChanged && appliedQuote != null,
+                AppliedQuote: appliedQuote,
+                ConvertedProductsCount: convertedProductsCount);
+        });
+
+        SettingsChanged?.Invoke(result.Settings);
+        return result;
     }
+
+    private T ExecuteInTransaction<T>(Func<T> work) =>
+        _unitOfWork != null ? _unitOfWork.ExecuteInTransaction(work) : work();
 
     private static void ValidateInputs(
         string businessName,

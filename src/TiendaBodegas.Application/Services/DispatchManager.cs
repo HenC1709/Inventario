@@ -19,6 +19,7 @@ public class DispatchManager : IDispatchService
     private readonly IProductModificationRepository? _modificationRepository;
     private readonly IAuthService? _authService;
     private readonly IStoreCreditRepository? _storeCreditRepository;
+    private readonly IUnitOfWork? _unitOfWork;
 
     /// <summary>
     /// Initializes a new instance of <see cref="DispatchManager"/>.
@@ -30,7 +31,8 @@ public class DispatchManager : IDispatchService
         ISettingsService settingsService,
         IProductModificationRepository? modificationRepository = null,
         IAuthService? authService = null,
-        IStoreCreditRepository? storeCreditRepository = null)
+        IStoreCreditRepository? storeCreditRepository = null,
+        IUnitOfWork? unitOfWork = null)
     {
         _dispatchRepository = dispatchRepository ?? throw new ArgumentNullException(nameof(dispatchRepository));
         _productRepository = productRepository ?? throw new ArgumentNullException(nameof(productRepository));
@@ -39,6 +41,7 @@ public class DispatchManager : IDispatchService
         _modificationRepository = modificationRepository;
         _authService = authService;
         _storeCreditRepository = storeCreditRepository;
+        _unitOfWork = unitOfWork;
     }
 
     /// <inheritdoc />
@@ -75,9 +78,6 @@ public class DispatchManager : IDispatchService
         if (request.CustomShippingFee.HasValue && request.CustomShippingFee.Value < 0m)
             throw new ArgumentOutOfRangeException(nameof(request), "El costo de envío no puede ser negativo.");
 
-        var product = _productRepository.GetById(request.ProductId)
-            ?? throw new ArgumentException("El producto especificado no existe.", nameof(request));
-
         var recipient = (request.RecipientName ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(recipient))
             throw new ArgumentException("El destinatario del envío es obligatorio.", nameof(request));
@@ -86,307 +86,325 @@ public class DispatchManager : IDispatchService
         if (string.IsNullOrWhiteSpace(destination))
             throw new ArgumentException("La dirección o destino de envío es obligatorio.", nameof(request));
 
-        var settings = _settingsService.GetSettings();
-        var isPrepaid = request.PaymentMethod == DispatchPaymentMethod.Prepaid;
-        var salePaymentMethod = isPrepaid
-            ? (request.SalePaymentMethod is null or PaymentMethodType.Cash ? PaymentMethodType.Transfer : request.SalePaymentMethod.Value)
-            : PaymentMethodType.Cash;
-
-        if (!settings.IsPaymentMethodEnabled(salePaymentMethod))
+        return ExecuteInTransaction(() =>
         {
-            throw new InvalidOperationException(
-                $"El medio de pago {PaymentMethodCatalog.GetLabel(salePaymentMethod)} está desactivado en Ajustes.");
-        }
+            var product = _productRepository.GetById(request.ProductId)
+                ?? throw new ArgumentException("El producto especificado no existe.", nameof(request));
 
-        var referenceCode = isPrepaid ? (request.ReferenceCode ?? string.Empty).Trim() : string.Empty;
-        if (isPrepaid && salePaymentMethod != PaymentMethodType.StoreCredit && string.IsNullOrWhiteSpace(referenceCode))
-        {
-            var refMessage = PaymentMethodCatalog.RequiresApprovalReference(salePaymentMethod)
-                ? $"En envíos por {PaymentMethodCatalog.GetLabel(salePaymentMethod)}, el código de aprobación o referencia es obligatorio."
-                : "En pago previo, el número de referencia o comprobante es obligatorio.";
-            throw new ArgumentException(refMessage, nameof(request));
-        }
+            var settings = _settingsService.GetSettings();
+            var isPrepaid = request.PaymentMethod == DispatchPaymentMethod.Prepaid;
+            var salePaymentMethod = isPrepaid
+                ? (request.SalePaymentMethod is null or PaymentMethodType.Cash ? PaymentMethodType.Transfer : request.SalePaymentMethod.Value)
+                : PaymentMethodType.Cash;
 
-        var originChannel = (request.OriginChannel ?? string.Empty).Trim();
-        var rawPlatform = isPrepaid ? (request.PaymentPlatform ?? string.Empty).Trim() : string.Empty;
-        var paymentPlatform = isPrepaid
-            ? (string.IsNullOrWhiteSpace(rawPlatform) && salePaymentMethod != PaymentMethodType.Transfer
-                ? PaymentMethodCatalog.GetLabel(salePaymentMethod)
-                : rawPlatform)
-            : string.Empty;
-        var proofFilePath = isPrepaid ? (request.ProofFilePath ?? string.Empty).Trim() : string.Empty;
-        var courierName = isPrepaid ? string.Empty : (request.CourierName ?? string.Empty).Trim();
-        var shippingPaidByCustomer = !isPrepaid && request.ShippingPaidByCustomerOnDelivery;
+            if (!settings.IsPaymentMethodEnabled(salePaymentMethod))
+            {
+                throw new InvalidOperationException(
+                    $"El medio de pago {PaymentMethodCatalog.GetLabel(salePaymentMethod)} está desactivado en Ajustes.");
+            }
 
-        var previousStock = CalculateProductStock(product.Id);
-        if (previousStock < request.Quantity)
-        {
-            throw new InvalidOperationException(
-                $"Stock insuficiente para reservar el envío. Disponible: {previousStock}, solicitado: {request.Quantity}.");
-        }
+            var referenceCode = isPrepaid ? (request.ReferenceCode ?? string.Empty).Trim() : string.Empty;
+            if (isPrepaid && salePaymentMethod != PaymentMethodType.StoreCredit && string.IsNullOrWhiteSpace(referenceCode))
+            {
+                var refMessage = PaymentMethodCatalog.RequiresApprovalReference(salePaymentMethod)
+                    ? $"En envíos por {PaymentMethodCatalog.GetLabel(salePaymentMethod)}, el código de aprobación o referencia es obligatorio."
+                    : "En pago previo, el número de referencia o comprobante es obligatorio.";
+                throw new ArgumentException(refMessage, nameof(request));
+            }
 
-        var shippingFee = request.CustomShippingFee ?? CalculateShippingFee(request.DistanceKm, request.EstimatedMinutes);
-        var subtotalAmount = product.SalePrice * request.Quantity;
-        var baseTotalAmount = subtotalAmount + shippingFee;
-        var commissionPercent = settings.GetCommissionPercent(salePaymentMethod);
-        var breakdown = PaymentMethodCatalog.CalculateFeeBreakdown(
-            baseTotalAmount,
-            commissionPercent,
-            settings.CreditFeeMode,
-            settings.CurrencyCode);
+            var originChannel = (request.OriginChannel ?? string.Empty).Trim();
+            var rawPlatform = isPrepaid ? (request.PaymentPlatform ?? string.Empty).Trim() : string.Empty;
+            var paymentPlatform = isPrepaid
+                ? (string.IsNullOrWhiteSpace(rawPlatform) && salePaymentMethod != PaymentMethodType.Transfer
+                    ? PaymentMethodCatalog.GetLabel(salePaymentMethod)
+                    : rawPlatform)
+                : string.Empty;
+            var proofFilePath = isPrepaid ? (request.ProofFilePath ?? string.Empty).Trim() : string.Empty;
+            var courierName = isPrepaid ? string.Empty : (request.CourierName ?? string.Empty).Trim();
+            var shippingPaidByCustomer = !isPrepaid && request.ShippingPaidByCustomerOnDelivery;
 
-        var paymentLabel = isPrepaid
-            ? (salePaymentMethod == PaymentMethodType.Transfer ? "Pago previo" : PaymentMethodCatalog.GetLabel(salePaymentMethod))
-            : "Contra entrega";
+            var previousStock = CalculateProductStock(product.Id);
+            if (previousStock < request.Quantity)
+            {
+                throw new InvalidOperationException(
+                    $"Stock insuficiente para reservar el envío. Disponible: {previousStock}, solicitado: {request.Quantity}.");
+            }
 
-        var noteParts = new List<string>
-        {
-            $"Reserva envío ({paymentLabel}) a {recipient} ({destination})"
-        };
-        if (!string.IsNullOrWhiteSpace(originChannel))
-            noteParts.Add($"Canal: {originChannel}");
-        if (!string.IsNullOrWhiteSpace(paymentPlatform) && !string.Equals(paymentPlatform, paymentLabel, StringComparison.OrdinalIgnoreCase))
-            noteParts.Add($"Medio: {paymentPlatform}");
-        if (!string.IsNullOrWhiteSpace(referenceCode))
-            noteParts.Add($"Ref: {referenceCode}");
-        if (!string.IsNullOrWhiteSpace(courierName))
-            noteParts.Add($"Repartidor: {courierName}");
-        if (shippingPaidByCustomer)
-            noteParts.Add("Domicilio lo paga el cliente al recibir");
-        if (!string.IsNullOrWhiteSpace(request.Notes))
-            noteParts.Add(request.Notes.Trim());
+            var shippingFee = request.CustomShippingFee ?? CalculateShippingFee(request.DistanceKm, request.EstimatedMinutes);
+            var subtotalAmount = product.SalePrice * request.Quantity;
+            var baseTotalAmount = subtotalAmount + shippingFee;
+            var commissionPercent = settings.GetCommissionPercent(salePaymentMethod);
+            var breakdown = PaymentMethodCatalog.CalculateFeeBreakdown(
+                baseTotalAmount,
+                commissionPercent,
+                settings.CreditFeeMode,
+                settings.CurrencyCode);
 
-        var (actorGuid, actor) = ResolveCurrentActorIdentity();
-        var movementNote = string.Join(" · ", noteParts);
-        var movement = new StockMovement(
-            product.Id,
-            request.Quantity,
-            MovementType.Exit,
-            movementNote,
-            DateTime.Now,
-            actorGuid,
-            actor,
-            salePaymentMethod,
-            referenceCode,
-            salePaymentMethod == PaymentMethodType.StoreCredit ? recipient : string.Empty,
-            commissionPercent,
-            breakdown.FeeAmount,
-            breakdown.StoreNetAmount,
-            breakdown.AddedToCustomer);
-        _movementRepository.Add(movement);
+            var paymentLabel = isPrepaid
+                ? (salePaymentMethod == PaymentMethodType.Transfer ? "Pago previo" : PaymentMethodCatalog.GetLabel(salePaymentMethod))
+                : "Contra entrega";
 
-        var order = new DispatchOrder(
-            movement.Id,
-            product.Id,
-            product.SKU,
-            product.Name,
-            request.Quantity,
-            product.SalePrice,
-            request.DistanceKm,
-            request.EstimatedMinutes,
-            shippingFee,
-            request.PaymentMethod,
-            recipient,
-            destination,
-            referenceCode,
-            request.Notes,
-            actor,
-            movement.Date,
-            originChannel,
-            paymentPlatform,
-            proofFilePath,
-            courierName,
-            shippingPaidByCustomer,
-            actorGuid,
-            salePaymentMethod,
-            commissionPercent,
-            breakdown.FeeAmount,
-            breakdown.AddedToCustomer);
+            var noteParts = new List<string>
+            {
+                $"Reserva envío ({paymentLabel}) a {recipient} ({destination})"
+            };
+            if (!string.IsNullOrWhiteSpace(originChannel))
+                noteParts.Add($"Canal: {originChannel}");
+            if (!string.IsNullOrWhiteSpace(paymentPlatform) && !string.Equals(paymentPlatform, paymentLabel, StringComparison.OrdinalIgnoreCase))
+                noteParts.Add($"Medio: {paymentPlatform}");
+            if (!string.IsNullOrWhiteSpace(referenceCode))
+                noteParts.Add($"Ref: {referenceCode}");
+            if (!string.IsNullOrWhiteSpace(courierName))
+                noteParts.Add($"Repartidor: {courierName}");
+            if (shippingPaidByCustomer)
+                noteParts.Add("Domicilio lo paga el cliente al recibir");
+            if (!string.IsNullOrWhiteSpace(request.Notes))
+                noteParts.Add(request.Notes.Trim());
 
-        _dispatchRepository.Add(order);
+            var (actorGuid, actor) = ResolveCurrentActorIdentity();
+            var movementNote = string.Join(" · ", noteParts);
+            var movement = new StockMovement(
+                product.Id,
+                request.Quantity,
+                MovementType.Exit,
+                movementNote,
+                DateTime.Now,
+                actorGuid,
+                actor,
+                salePaymentMethod,
+                referenceCode,
+                salePaymentMethod == PaymentMethodType.StoreCredit ? recipient : string.Empty,
+                commissionPercent,
+                breakdown.FeeAmount,
+                breakdown.StoreNetAmount,
+                breakdown.AddedToCustomer);
+            _movementRepository.Add(movement);
 
-        if (salePaymentMethod == PaymentMethodType.StoreCredit && _storeCreditRepository != null)
-        {
-            var creditAccount = new StoreCreditAccount(
-                customerName: recipient,
-                originalAmount: order.TotalAmount,
-                productSummary: $"{order.Quantity} x {order.ProductName} (Envío #ENV-{order.Id:0000})",
-                movementId: movement.Id,
-                dispatchId: order.Id,
-                customerDocument: request.CustomerDocument,
-                customerPhone: request.CustomerPhone,
-                dueDate: request.CreditDueDate,
-                notes: request.Notes,
-                createdByGuid: actorGuid,
-                createdByName: actor,
-                createdAt: order.CreatedAt);
-            _storeCreditRepository.AddAccount(creditAccount);
-        }
+            var order = new DispatchOrder(
+                movement.Id,
+                product.Id,
+                product.SKU,
+                product.Name,
+                request.Quantity,
+                product.SalePrice,
+                request.DistanceKm,
+                request.EstimatedMinutes,
+                shippingFee,
+                request.PaymentMethod,
+                recipient,
+                destination,
+                referenceCode,
+                request.Notes,
+                actor,
+                movement.Date,
+                originChannel,
+                paymentPlatform,
+                proofFilePath,
+                courierName,
+                shippingPaidByCustomer,
+                actorGuid,
+                salePaymentMethod,
+                commissionPercent,
+                breakdown.FeeAmount,
+                breakdown.AddedToCustomer);
 
-        var newStock = previousStock - request.Quantity;
-        var auditParts = new List<string>
-        {
-            $"#ENV-{order.Id:0000}",
-            paymentLabel
-        };
-        if (!string.IsNullOrWhiteSpace(paymentPlatform))
-            auditParts.Add(paymentPlatform);
-        if (!string.IsNullOrWhiteSpace(originChannel))
-            auditParts.Add(originChannel);
-        auditParts.Add($"{recipient} ({request.DistanceKm:0.##} km, {request.EstimatedMinutes} min)");
+            _dispatchRepository.Add(order);
 
-        RecordModification(
-            product.Id,
-            product.SKU,
-            product.Name,
-            "Envío pendiente",
-            -request.Quantity,
-            previousStock,
-            newStock,
-            actor,
-            string.Join(" · ", auditParts),
-            order.CreatedAt,
-            actorGuid);
+            if (salePaymentMethod == PaymentMethodType.StoreCredit && _storeCreditRepository != null)
+            {
+                var creditAccount = new StoreCreditAccount(
+                    customerName: recipient,
+                    originalAmount: order.TotalAmount,
+                    productSummary: $"{order.Quantity} x {order.ProductName} (Envío #ENV-{order.Id:0000})",
+                    movementId: movement.Id,
+                    dispatchId: order.Id,
+                    customerDocument: request.CustomerDocument,
+                    customerPhone: request.CustomerPhone,
+                    dueDate: request.CreditDueDate,
+                    notes: request.Notes,
+                    createdByGuid: actorGuid,
+                    createdByName: actor,
+                    createdAt: order.CreatedAt);
+                _storeCreditRepository.AddAccount(creditAccount);
+            }
 
-        return ToDto(order);
+            var newStock = previousStock - request.Quantity;
+            var auditParts = new List<string>
+            {
+                $"#ENV-{order.Id:0000}",
+                paymentLabel
+            };
+            if (!string.IsNullOrWhiteSpace(paymentPlatform))
+                auditParts.Add(paymentPlatform);
+            if (!string.IsNullOrWhiteSpace(originChannel))
+                auditParts.Add(originChannel);
+            auditParts.Add($"{recipient} ({request.DistanceKm:0.##} km, {request.EstimatedMinutes} min)");
+
+            RecordModification(
+                product.Id,
+                product.SKU,
+                product.Name,
+                "Envío pendiente",
+                -request.Quantity,
+                previousStock,
+                newStock,
+                actor,
+                string.Join(" · ", auditParts),
+                order.CreatedAt,
+                actorGuid);
+
+            return ToDto(order);
+        });
     }
 
     /// <inheritdoc />
     public DispatchOrderDto ApproveDispatch(int dispatchId, string reviewNotes = "")
     {
         EnsureAdministrator("aprobar envíos");
-        var order = GetRequiredOrder(dispatchId);
-        var (actorGuid, actor) = ResolveCurrentActorIdentity();
+        return ExecuteInTransaction(() =>
+        {
+            var order = GetRequiredOrder(dispatchId);
+            var (actorGuid, actor) = ResolveCurrentActorIdentity();
 
-        order.Approve(actor, reviewNotes, reviewedByGuid: actorGuid);
-        _dispatchRepository.Update(order);
+            order.Approve(actor, reviewNotes, reviewedByGuid: actorGuid);
+            _dispatchRepository.Update(order);
 
-        var currentStock = CalculateProductStock(order.ProductId);
-        var detail = string.IsNullOrWhiteSpace(reviewNotes)
-            ? $"#ENV-{order.Id:0000} aceptado para impresión de ticket"
-            : $"#ENV-{order.Id:0000} aceptado · {reviewNotes.Trim()}";
+            var currentStock = CalculateProductStock(order.ProductId);
+            var detail = string.IsNullOrWhiteSpace(reviewNotes)
+                ? $"#ENV-{order.Id:0000} aceptado para impresión de ticket"
+                : $"#ENV-{order.Id:0000} aceptado · {reviewNotes.Trim()}";
 
-        RecordModification(
-            order.ProductId,
-            order.ProductSku,
-            order.ProductName,
-            "Envío aceptado",
-            0,
-            currentStock,
-            currentStock,
-            actor,
-            detail,
-            order.UpdatedAt,
-            actorGuid);
+            RecordModification(
+                order.ProductId,
+                order.ProductSku,
+                order.ProductName,
+                "Envío aceptado",
+                0,
+                currentStock,
+                currentStock,
+                actor,
+                detail,
+                order.UpdatedAt,
+                actorGuid);
 
-        return ToDto(order);
+            return ToDto(order);
+        });
     }
 
     /// <inheritdoc />
     public DispatchOrderDto MarkDispatched(int dispatchId, string reviewNotes = "")
     {
         EnsureAdministrator("marcar envíos como despachados");
-        var order = GetRequiredOrder(dispatchId);
-        var (actorGuid, actor) = ResolveCurrentActorIdentity();
+        return ExecuteInTransaction(() =>
+        {
+            var order = GetRequiredOrder(dispatchId);
+            var (actorGuid, actor) = ResolveCurrentActorIdentity();
 
-        order.MarkDispatched(actor, reviewNotes, reviewedByGuid: actorGuid);
-        _dispatchRepository.Update(order);
+            order.MarkDispatched(actor, reviewNotes, reviewedByGuid: actorGuid);
+            _dispatchRepository.Update(order);
 
-        var currentStock = CalculateProductStock(order.ProductId);
-        var detail = string.IsNullOrWhiteSpace(reviewNotes)
-            ? $"#ENV-{order.Id:0000} entregado a transporte"
-            : $"#ENV-{order.Id:0000} despachado · {reviewNotes.Trim()}";
+            var currentStock = CalculateProductStock(order.ProductId);
+            var detail = string.IsNullOrWhiteSpace(reviewNotes)
+                ? $"#ENV-{order.Id:0000} entregado a transporte"
+                : $"#ENV-{order.Id:0000} despachado · {reviewNotes.Trim()}";
 
-        RecordModification(
-            order.ProductId,
-            order.ProductSku,
-            order.ProductName,
-            "Envío despachado",
-            0,
-            currentStock,
-            currentStock,
-            actor,
-            detail,
-            order.UpdatedAt,
-            actorGuid);
+            RecordModification(
+                order.ProductId,
+                order.ProductSku,
+                order.ProductName,
+                "Envío despachado",
+                0,
+                currentStock,
+                currentStock,
+                actor,
+                detail,
+                order.UpdatedAt,
+                actorGuid);
 
-        return ToDto(order);
+            return ToDto(order);
+        });
     }
 
     /// <inheritdoc />
     public DispatchOrderDto StopDispatch(int dispatchId, string reason)
     {
         EnsureAdministrator("detener envíos");
-        var order = GetRequiredOrder(dispatchId);
-        var (actorGuid, actor) = ResolveCurrentActorIdentity();
-        var shouldRestore = !order.StockRestored;
-
-        order.Stop(actor, reason, reviewedByGuid: actorGuid);
-        _dispatchRepository.Update(order);
-        CancelLinkedStoreCredit(order, $"Envío #ENV-{order.Id:0000} detenido: {order.ReviewNotes}");
-
-        var previousStock = CalculateProductStock(order.ProductId);
-        var restoredDelta = 0;
-
-        if (shouldRestore)
+        return ExecuteInTransaction(() =>
         {
-            var restoreNote = $"Reintegro por envío detenido #ENV-{order.Id:0000}: {order.ReviewNotes}";
-            _movementRepository.Add(new StockMovement(order.ProductId, order.Quantity, MovementType.Entry, restoreNote, order.UpdatedAt, actorGuid, actor));
-            restoredDelta = order.Quantity;
-        }
+            var order = GetRequiredOrder(dispatchId);
+            var (actorGuid, actor) = ResolveCurrentActorIdentity();
+            var shouldRestore = !order.StockRestored;
 
-        RecordModification(
-            order.ProductId,
-            order.ProductSku,
-            order.ProductName,
-            "Envío detenido",
-            restoredDelta,
-            previousStock,
-            previousStock + restoredDelta,
-            actor,
-            $"#ENV-{order.Id:0000} detenido · {order.ReviewNotes}",
-            order.UpdatedAt,
-            actorGuid);
+            order.Stop(actor, reason, reviewedByGuid: actorGuid);
+            _dispatchRepository.Update(order);
+            CancelLinkedStoreCredit(order, $"Envío #ENV-{order.Id:0000} detenido: {order.ReviewNotes}");
 
-        return ToDto(order);
+            var previousStock = CalculateProductStock(order.ProductId);
+            var restoredDelta = 0;
+
+            if (shouldRestore)
+            {
+                var restoreNote = $"Reintegro por envío detenido #ENV-{order.Id:0000}: {order.ReviewNotes}";
+                _movementRepository.Add(new StockMovement(order.ProductId, order.Quantity, MovementType.Entry, restoreNote, order.UpdatedAt, actorGuid, actor));
+                restoredDelta = order.Quantity;
+            }
+
+            RecordModification(
+                order.ProductId,
+                order.ProductSku,
+                order.ProductName,
+                "Envío detenido",
+                restoredDelta,
+                previousStock,
+                previousStock + restoredDelta,
+                actor,
+                $"#ENV-{order.Id:0000} detenido · {order.ReviewNotes}",
+                order.UpdatedAt,
+                actorGuid);
+
+            return ToDto(order);
+        });
     }
 
     /// <inheritdoc />
     public DispatchOrderDto ReturnDispatch(int dispatchId, string reason)
     {
         EnsureAdministrator("registrar devoluciones de envíos");
-        var order = GetRequiredOrder(dispatchId);
-        var (actorGuid, actor) = ResolveCurrentActorIdentity();
-        var shouldRestore = !order.StockRestored;
-
-        order.MarkReturned(actor, reason, reviewedByGuid: actorGuid);
-        _dispatchRepository.Update(order);
-        CancelLinkedStoreCredit(order, $"Devolución envío #ENV-{order.Id:0000}: {order.ReviewNotes}");
-
-        var previousStock = CalculateProductStock(order.ProductId);
-        var restoredDelta = 0;
-
-        if (shouldRestore)
+        return ExecuteInTransaction(() =>
         {
-            var restoreNote = $"Devolución de envío #ENV-{order.Id:0000}: {order.ReviewNotes}";
-            _movementRepository.Add(new StockMovement(order.ProductId, order.Quantity, MovementType.Entry, restoreNote, order.UpdatedAt, actorGuid, actor));
-            restoredDelta = order.Quantity;
-        }
+            var order = GetRequiredOrder(dispatchId);
+            var (actorGuid, actor) = ResolveCurrentActorIdentity();
+            var shouldRestore = !order.StockRestored;
 
-        RecordModification(
-            order.ProductId,
-            order.ProductSku,
-            order.ProductName,
-            "Devolución de envío",
-            restoredDelta,
-            previousStock,
-            previousStock + restoredDelta,
-            actor,
-            $"#ENV-{order.Id:0000} devuelto · {order.ReviewNotes}",
-            order.UpdatedAt,
-            actorGuid);
+            order.MarkReturned(actor, reason, reviewedByGuid: actorGuid);
+            _dispatchRepository.Update(order);
+            CancelLinkedStoreCredit(order, $"Devolución envío #ENV-{order.Id:0000}: {order.ReviewNotes}");
 
-        return ToDto(order);
+            var previousStock = CalculateProductStock(order.ProductId);
+            var restoredDelta = 0;
+
+            if (shouldRestore)
+            {
+                var restoreNote = $"Devolución de envío #ENV-{order.Id:0000}: {order.ReviewNotes}";
+                _movementRepository.Add(new StockMovement(order.ProductId, order.Quantity, MovementType.Entry, restoreNote, order.UpdatedAt, actorGuid, actor));
+                restoredDelta = order.Quantity;
+            }
+
+            RecordModification(
+                order.ProductId,
+                order.ProductSku,
+                order.ProductName,
+                "Devolución de envío",
+                restoredDelta,
+                previousStock,
+                previousStock + restoredDelta,
+                actor,
+                $"#ENV-{order.Id:0000} devuelto · {order.ReviewNotes}",
+                order.UpdatedAt,
+                actorGuid);
+
+            return ToDto(order);
+        });
     }
 
     /// <inheritdoc />
@@ -477,6 +495,9 @@ public class DispatchManager : IDispatchService
             CommissionPercent: order.CommissionPercent,
             FeeAddedToCustomer: order.FeeAddedToCustomer);
     }
+
+    private T ExecuteInTransaction<T>(Func<T> work) =>
+        _unitOfWork != null ? _unitOfWork.ExecuteInTransaction(work) : work();
 
     private void CancelLinkedStoreCredit(DispatchOrder order, string reason)
     {

@@ -27,4 +27,15 @@ public interface IUserService
     /// Replaces a user's password after validating strength.
     /// </summary>
     void ResetPassword(int userId, string newPassword);
+
+    /// <summary>
+    /// Returns whether the employer administrator currently has a master recovery key configured.
+    /// </summary>
+    bool HasAdminRecoveryKey();
+
+    /// <summary>
+    /// Generates and persists a fresh high-entropy master recovery key for the authenticated administrator,
+    /// invalidating any prior key, and returns the plain-text key once.
+    /// </summary>
+    string RotateAdminRecoveryKey();
 }
