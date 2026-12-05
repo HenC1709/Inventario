@@ -13,7 +13,8 @@ public class SqliteStockMovementRepository : IStockMovementRepository
 {
     private const string SelectColumns =
         "Id, Date, ProductId, Quantity, MovementType, Notes, PerformedByGuid, PerformedByName, "
-        + "PaymentMethod, PaymentReference, CustomerName, CommissionPercent, CommissionAmount, NetAmount, FeeAddedToCustomer";
+        + "PaymentMethod, PaymentReference, CustomerName, CommissionPercent, CommissionAmount, NetAmount, FeeAddedToCustomer, "
+        + "UnitPrice, CurrencyCode";
 
     private readonly SqliteDataContext _context;
 
@@ -118,11 +119,13 @@ public class SqliteStockMovementRepository : IStockMovementRepository
         command.CommandText = """
             INSERT INTO StockMovements (
                 Date, ProductId, Quantity, MovementType, Notes, PerformedByGuid, PerformedByName,
-                PaymentMethod, PaymentReference, CustomerName, CommissionPercent, CommissionAmount, NetAmount, FeeAddedToCustomer
+                PaymentMethod, PaymentReference, CustomerName, CommissionPercent, CommissionAmount, NetAmount, FeeAddedToCustomer,
+                UnitPrice, CurrencyCode
             )
             VALUES (
                 @Date, @ProductId, @Quantity, @MovementType, @Notes, @PerformedByGuid, @PerformedByName,
-                @PaymentMethod, @PaymentReference, @CustomerName, @CommissionPercent, @CommissionAmount, @NetAmount, @FeeAddedToCustomer
+                @PaymentMethod, @PaymentReference, @CustomerName, @CommissionPercent, @CommissionAmount, @NetAmount, @FeeAddedToCustomer,
+                @UnitPrice, @CurrencyCode
             );
             SELECT last_insert_rowid();
             """;
@@ -140,9 +143,48 @@ public class SqliteStockMovementRepository : IStockMovementRepository
         command.Parameters.AddWithValue("@CommissionAmount", movement.CommissionAmount.ToString(CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("@NetAmount", movement.NetAmount.ToString(CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("@FeeAddedToCustomer", movement.FeeAddedToCustomer ? 1 : 0);
+        command.Parameters.AddWithValue(
+            "@UnitPrice",
+            movement.UnitPrice.HasValue ? movement.UnitPrice.Value.ToString(CultureInfo.InvariantCulture) : DBNull.Value);
+        command.Parameters.AddWithValue("@CurrencyCode", movement.CurrencyCode ?? string.Empty);
 
         var newId = Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
         movement.AssignId(newId);
+    }
+
+    /// <inheritdoc />
+    public void UpdateCurrencyAmountsRange(IEnumerable<StockMovement> movements)
+    {
+        ArgumentNullException.ThrowIfNull(movements);
+
+        var list = movements.ToList();
+        if (list.Count == 0)
+            return;
+
+        _context.ExecuteInTransaction(() =>
+        {
+            using var lease = _context.AcquireConnection();
+            foreach (var movement in list)
+            {
+                using var command = lease.CreateCommand();
+                command.CommandText = """
+                    UPDATE StockMovements
+                    SET UnitPrice = @UnitPrice,
+                        CommissionAmount = @CommissionAmount,
+                        NetAmount = @NetAmount,
+                        CurrencyCode = @CurrencyCode
+                    WHERE Id = @Id;
+                    """;
+                command.Parameters.AddWithValue("@Id", movement.Id);
+                command.Parameters.AddWithValue(
+                    "@UnitPrice",
+                    movement.UnitPrice.HasValue ? movement.UnitPrice.Value.ToString(CultureInfo.InvariantCulture) : DBNull.Value);
+                command.Parameters.AddWithValue("@CommissionAmount", movement.CommissionAmount.ToString(CultureInfo.InvariantCulture));
+                command.Parameters.AddWithValue("@NetAmount", movement.NetAmount.ToString(CultureInfo.InvariantCulture));
+                command.Parameters.AddWithValue("@CurrencyCode", movement.CurrencyCode ?? string.Empty);
+                command.ExecuteNonQuery();
+            }
+        });
     }
 
     private static StockMovement MapMovement(SqliteDataReader reader)
@@ -163,6 +205,10 @@ public class SqliteStockMovementRepository : IStockMovementRepository
         var commissionAmount = decimal.Parse(reader.GetString(12), CultureInfo.InvariantCulture);
         var netAmount = decimal.Parse(reader.GetString(13), CultureInfo.InvariantCulture);
         var feeAddedToCustomer = reader.GetInt32(14) != 0;
+        decimal? unitPrice = reader.IsDBNull(15)
+            ? null
+            : decimal.Parse(reader.GetString(15), CultureInfo.InvariantCulture);
+        var currencyCode = reader.IsDBNull(16) ? string.Empty : reader.GetString(16);
 
         var movement = new StockMovement(
             productId,
@@ -178,7 +224,9 @@ public class SqliteStockMovementRepository : IStockMovementRepository
             commissionPercent,
             commissionAmount,
             netAmount,
-            feeAddedToCustomer);
+            feeAddedToCustomer,
+            unitPrice,
+            currencyCode);
         movement.AssignId(id);
         return movement;
     }

@@ -13,10 +13,10 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
 {
     private const string AccountColumns =
         "Id, CustomerName, CustomerDocument, CustomerPhone, MovementId, DispatchId, ProductSummary, "
-        + "OriginalAmount, PaidAmount, Status, CreatedAt, DueDate, UpdatedAt, Notes, CreatedByGuid, CreatedByName";
+        + "OriginalAmount, PaidAmount, Status, CreatedAt, DueDate, UpdatedAt, Notes, CreatedByGuid, CreatedByName, CurrencyCode";
 
     private const string PaymentColumns =
-        "Id, StoreCreditAccountId, Date, Amount, PaymentMethod, ReferenceCode, Notes, ReceivedByGuid, ReceivedByName";
+        "Id, StoreCreditAccountId, Date, Amount, PaymentMethod, ReferenceCode, Notes, ReceivedByGuid, ReceivedByName, CurrencyCode";
 
     private readonly SqliteDataContext _context;
 
@@ -89,11 +89,11 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
         command.CommandText = """
             INSERT INTO StoreCreditAccounts (
                 CustomerName, CustomerDocument, CustomerPhone, MovementId, DispatchId, ProductSummary,
-                OriginalAmount, PaidAmount, Status, CreatedAt, DueDate, UpdatedAt, Notes, CreatedByGuid, CreatedByName
+                OriginalAmount, PaidAmount, Status, CreatedAt, DueDate, UpdatedAt, Notes, CreatedByGuid, CreatedByName, CurrencyCode
             )
             VALUES (
                 @CustomerName, @CustomerDocument, @CustomerPhone, @MovementId, @DispatchId, @ProductSummary,
-                @OriginalAmount, @PaidAmount, @Status, @CreatedAt, @DueDate, @UpdatedAt, @Notes, @CreatedByGuid, @CreatedByName
+                @OriginalAmount, @PaidAmount, @Status, @CreatedAt, @DueDate, @UpdatedAt, @Notes, @CreatedByGuid, @CreatedByName, @CurrencyCode
             );
             SELECT last_insert_rowid();
             """;
@@ -112,6 +112,7 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
         command.Parameters.AddWithValue("@Notes", account.Notes);
         command.Parameters.AddWithValue("@CreatedByGuid", account.CreatedByGuid.HasValue ? account.CreatedByGuid.Value.ToString("D") : string.Empty);
         command.Parameters.AddWithValue("@CreatedByName", account.CreatedByName);
+        command.Parameters.AddWithValue("@CurrencyCode", account.CurrencyCode ?? string.Empty);
 
         var newId = Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
         account.AssignId(newId);
@@ -189,10 +190,10 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
         using var command = lease.CreateCommand();
         command.CommandText = """
             INSERT INTO StoreCreditPayments (
-                StoreCreditAccountId, Date, Amount, PaymentMethod, ReferenceCode, Notes, ReceivedByGuid, ReceivedByName
+                StoreCreditAccountId, Date, Amount, PaymentMethod, ReferenceCode, Notes, ReceivedByGuid, ReceivedByName, CurrencyCode
             )
             VALUES (
-                @StoreCreditAccountId, @Date, @Amount, @PaymentMethod, @ReferenceCode, @Notes, @ReceivedByGuid, @ReceivedByName
+                @StoreCreditAccountId, @Date, @Amount, @PaymentMethod, @ReferenceCode, @Notes, @ReceivedByGuid, @ReceivedByName, @CurrencyCode
             );
             SELECT last_insert_rowid();
             """;
@@ -204,9 +205,61 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
         command.Parameters.AddWithValue("@Notes", payment.Notes);
         command.Parameters.AddWithValue("@ReceivedByGuid", payment.ReceivedByGuid.HasValue ? payment.ReceivedByGuid.Value.ToString("D") : string.Empty);
         command.Parameters.AddWithValue("@ReceivedByName", payment.ReceivedByName);
+        command.Parameters.AddWithValue("@CurrencyCode", payment.CurrencyCode ?? string.Empty);
 
         var newId = Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
         payment.AssignId(newId);
+    }
+
+    /// <inheritdoc />
+    public void UpdateCurrencyAmountsRange(
+        IEnumerable<StoreCreditAccount> accounts,
+        IEnumerable<StoreCreditPayment> payments)
+    {
+        ArgumentNullException.ThrowIfNull(accounts);
+        ArgumentNullException.ThrowIfNull(payments);
+
+        var accountList = accounts.ToList();
+        var paymentList = payments.ToList();
+        if (accountList.Count == 0 && paymentList.Count == 0)
+            return;
+
+        _context.ExecuteInTransaction(() =>
+        {
+            using var lease = _context.AcquireConnection();
+
+            foreach (var account in accountList)
+            {
+                using var command = lease.CreateCommand();
+                command.CommandText = """
+                    UPDATE StoreCreditAccounts SET
+                        OriginalAmount = @OriginalAmount,
+                        PaidAmount = @PaidAmount,
+                        CurrencyCode = @CurrencyCode
+                    WHERE Id = @Id;
+                    """;
+                command.Parameters.AddWithValue("@Id", account.Id);
+                command.Parameters.AddWithValue("@OriginalAmount", account.OriginalAmount.ToString(CultureInfo.InvariantCulture));
+                command.Parameters.AddWithValue("@PaidAmount", account.PaidAmount.ToString(CultureInfo.InvariantCulture));
+                command.Parameters.AddWithValue("@CurrencyCode", account.CurrencyCode ?? string.Empty);
+                command.ExecuteNonQuery();
+            }
+
+            foreach (var payment in paymentList)
+            {
+                using var command = lease.CreateCommand();
+                command.CommandText = """
+                    UPDATE StoreCreditPayments SET
+                        Amount = @Amount,
+                        CurrencyCode = @CurrencyCode
+                    WHERE Id = @Id;
+                    """;
+                command.Parameters.AddWithValue("@Id", payment.Id);
+                command.Parameters.AddWithValue("@Amount", payment.Amount.ToString(CultureInfo.InvariantCulture));
+                command.Parameters.AddWithValue("@CurrencyCode", payment.CurrencyCode ?? string.Empty);
+                command.ExecuteNonQuery();
+            }
+        });
     }
 
     private static StoreCreditAccount MapAccount(SqliteDataReader reader)
@@ -236,7 +289,8 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
             updatedAt: DateTime.Parse(reader.GetString(12), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
             notes: reader.GetString(13),
             createdByGuid: createdByGuid,
-            createdByName: reader.GetString(15));
+            createdByName: reader.GetString(15),
+            currencyCode: reader.IsDBNull(16) ? string.Empty : reader.GetString(16));
     }
 
     private static StoreCreditPayment MapPayment(SqliteDataReader reader)
@@ -253,6 +307,7 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
             referenceCode: reader.GetString(5),
             notes: reader.GetString(6),
             receivedByGuid: receivedByGuid,
-            receivedByName: reader.GetString(8));
+            receivedByName: reader.GetString(8),
+            currencyCode: reader.IsDBNull(9) ? string.Empty : reader.GetString(9));
     }
 }

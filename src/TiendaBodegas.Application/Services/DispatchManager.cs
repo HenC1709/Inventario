@@ -177,7 +177,9 @@ public class DispatchManager : IDispatchService
                 commissionPercent,
                 breakdown.FeeAmount,
                 breakdown.StoreNetAmount,
-                breakdown.AddedToCustomer);
+                breakdown.AddedToCustomer,
+                unitPrice: product.SalePrice,
+                currencyCode: settings.CurrencyCode);
             _movementRepository.Add(movement);
 
             var order = new DispatchOrder(
@@ -206,7 +208,8 @@ public class DispatchManager : IDispatchService
                 salePaymentMethod,
                 commissionPercent,
                 breakdown.FeeAmount,
-                breakdown.AddedToCustomer);
+                breakdown.AddedToCustomer,
+                settings.CurrencyCode);
 
             _dispatchRepository.Add(order);
 
@@ -224,7 +227,8 @@ public class DispatchManager : IDispatchService
                     notes: request.Notes,
                     createdByGuid: actorGuid,
                     createdByName: actor,
-                    createdAt: order.CreatedAt);
+                    createdAt: order.CreatedAt,
+                    currencyCode: settings.CurrencyCode);
                 _storeCreditRepository.AddAccount(creditAccount);
             }
 
@@ -345,7 +349,19 @@ public class DispatchManager : IDispatchService
             if (shouldRestore)
             {
                 var restoreNote = $"Reintegro por envío detenido #ENV-{order.Id:0000}: {order.ReviewNotes}";
-                _movementRepository.Add(new StockMovement(order.ProductId, order.Quantity, MovementType.Entry, restoreNote, order.UpdatedAt, actorGuid, actor));
+                var restoreCurrency = string.IsNullOrWhiteSpace(order.CurrencyCode)
+                    ? _settingsService.GetSettings().CurrencyCode
+                    : order.CurrencyCode;
+                _movementRepository.Add(new StockMovement(
+                    order.ProductId,
+                    order.Quantity,
+                    MovementType.Entry,
+                    restoreNote,
+                    order.UpdatedAt,
+                    actorGuid,
+                    actor,
+                    unitPrice: order.UnitPrice,
+                    currencyCode: restoreCurrency));
                 restoredDelta = order.Quantity;
             }
 
@@ -386,7 +402,19 @@ public class DispatchManager : IDispatchService
             if (shouldRestore)
             {
                 var restoreNote = $"Devolución de envío #ENV-{order.Id:0000}: {order.ReviewNotes}";
-                _movementRepository.Add(new StockMovement(order.ProductId, order.Quantity, MovementType.Entry, restoreNote, order.UpdatedAt, actorGuid, actor));
+                var restoreCurrency = string.IsNullOrWhiteSpace(order.CurrencyCode)
+                    ? _settingsService.GetSettings().CurrencyCode
+                    : order.CurrencyCode;
+                _movementRepository.Add(new StockMovement(
+                    order.ProductId,
+                    order.Quantity,
+                    MovementType.Entry,
+                    restoreNote,
+                    order.UpdatedAt,
+                    actorGuid,
+                    actor,
+                    unitPrice: order.UnitPrice,
+                    currencyCode: restoreCurrency));
                 restoredDelta = order.Quantity;
             }
 

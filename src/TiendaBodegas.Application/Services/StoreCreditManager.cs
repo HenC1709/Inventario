@@ -15,16 +15,19 @@ public class StoreCreditManager : IStoreCreditService
     private readonly IStoreCreditRepository _creditRepository;
     private readonly IAuthService? _authService;
     private readonly IUnitOfWork? _unitOfWork;
+    private readonly ISettingsService? _settingsService;
 
     /// <summary>Initializes a new instance of <see cref="StoreCreditManager"/>.</summary>
     public StoreCreditManager(
         IStoreCreditRepository creditRepository,
         IAuthService? authService = null,
-        IUnitOfWork? unitOfWork = null)
+        IUnitOfWork? unitOfWork = null,
+        ISettingsService? settingsService = null)
     {
         _creditRepository = creditRepository ?? throw new ArgumentNullException(nameof(creditRepository));
         _authService = authService;
         _unitOfWork = unitOfWork;
+        _settingsService = settingsService;
     }
 
     /// <inheritdoc />
@@ -48,7 +51,8 @@ public class StoreCreditManager : IStoreCreditService
             dueDate: request.DueDate,
             notes: request.Notes,
             createdByGuid: actorGuid,
-            createdByName: actorName);
+            createdByName: actorName,
+            currencyCode: ResolveActiveCurrency());
 
         _creditRepository.AddAccount(account);
         return ToAccountDto(account);
@@ -69,6 +73,9 @@ public class StoreCreditManager : IStoreCreditService
             var (actorGuid, actorName) = ResolveCurrentActorIdentity();
 
             account.ApplyPayment(request.Amount, now);
+            var paymentCurrency = string.IsNullOrWhiteSpace(account.CurrencyCode)
+                ? ResolveActiveCurrency()
+                : account.CurrencyCode;
             var payment = new StoreCreditPayment(
                 account.Id,
                 request.Amount,
@@ -77,7 +84,8 @@ public class StoreCreditManager : IStoreCreditService
                 request.Notes,
                 actorGuid,
                 actorName,
-                now);
+                now,
+                paymentCurrency);
 
             _creditRepository.AddPayment(payment);
             _creditRepository.UpdateAccount(account);
@@ -177,6 +185,9 @@ public class StoreCreditManager : IStoreCreditService
     /// <inheritdoc />
     public int GetOpenCount() =>
         _creditRepository.GetAllAccounts().Count(a => a.Status == StoreCreditStatus.Open);
+
+    private string ResolveActiveCurrency() =>
+        _settingsService?.GetSettings().CurrencyCode ?? "USD";
 
     private T ExecuteInTransaction<T>(Func<T> work) =>
         _unitOfWork != null ? _unitOfWork.ExecuteInTransaction(work) : work();

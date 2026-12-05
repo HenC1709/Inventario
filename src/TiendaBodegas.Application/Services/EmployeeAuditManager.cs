@@ -80,10 +80,10 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
 
             var salesTotal = userSales.Sum(m =>
             {
-                if (!productsById.TryGetValue(m.ProductId, out var product))
-                    return 0m;
+                var unitPrice = m.UnitPrice
+                    ?? (productsById.TryGetValue(m.ProductId, out var product) ? product.SalePrice : 0m);
 
-                var baseSale = product.SalePrice * m.Quantity;
+                var baseSale = unitPrice * m.Quantity;
                 return m.FeeAddedToCustomer ? baseSale + m.CommissionAmount : baseSale;
             });
 
@@ -147,7 +147,7 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
             var sku = hasProduct ? product!.SKU : $"#{movement.ProductId}";
             var name = hasProduct ? product!.Name : $"Producto #{movement.ProductId}";
             var isExit = movement.MovementType == MovementType.Exit;
-            var unitPrice = hasProduct ? (isExit ? product!.SalePrice : product!.PurchasePrice) : 0m;
+            var unitPrice = movement.UnitPrice ?? (hasProduct ? (isExit ? product!.SalePrice : product!.PurchasePrice) : 0m);
 
             var paymentLabel = PaymentMethodCatalog.GetLabel(movement.PaymentMethod);
             var noteParts = new List<string>();

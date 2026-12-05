@@ -58,6 +58,14 @@ public class StockMovement
     [JsonInclude]
     public bool FeeAddedToCustomer { get; private set; }
 
+    /// <summary>Gets the immutable unit price snapshot captured when this movement was recorded (SalePrice for exits, PurchasePrice for entries).</summary>
+    [JsonInclude]
+    public decimal? UnitPrice { get; private set; }
+
+    /// <summary>Gets the ISO currency code in which this movement's monetary amounts are denominated.</summary>
+    [JsonInclude]
+    public string CurrencyCode { get; private set; } = string.Empty;
+
     /// <summary>
     /// Parameterless constructor required for JSON deserialization.
     /// </summary>
@@ -89,7 +97,9 @@ public class StockMovement
         decimal commissionPercent = 0m,
         decimal commissionAmount = 0m,
         decimal netAmount = 0m,
-        bool feeAddedToCustomer = false)
+        bool feeAddedToCustomer = false,
+        decimal? unitPrice = null,
+        string currencyCode = "")
     {
         Date = date;
         ProductId = productId;
@@ -105,6 +115,43 @@ public class StockMovement
         CommissionAmount = Math.Max(0m, commissionAmount);
         NetAmount = Math.Max(0m, netAmount);
         FeeAddedToCustomer = feeAddedToCustomer && CommissionAmount > 0m;
+        UnitPrice = unitPrice.HasValue ? Math.Max(0m, unitPrice.Value) : null;
+        CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant();
+    }
+
+    /// <summary>
+    /// Re-denominates this movement's monetary fields when the store changes its operating currency.
+    /// </summary>
+    public void ConvertCurrency(decimal exchangeRate, string targetCurrencyCode, int decimalPlaces = 2, decimal? fallbackUnitPrice = null)
+    {
+        if (exchangeRate <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(exchangeRate), "La tasa de cambio debe ser mayor a cero.");
+
+        if (decimalPlaces is < 0 or > 4)
+            throw new ArgumentOutOfRangeException(nameof(decimalPlaces), "Los decimales deben estar entre 0 y 4.");
+
+        var minPositive = decimalPlaces == 0 ? 1m : (decimal)Math.Pow(10, -decimalPlaces);
+        var sourceUnitPrice = UnitPrice ?? fallbackUnitPrice;
+        if (sourceUnitPrice.HasValue)
+        {
+            var convertedUnit = Math.Round(sourceUnitPrice.Value * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+            UnitPrice = sourceUnitPrice.Value > 0m && convertedUnit == 0m ? minPositive : convertedUnit;
+        }
+
+        if (CommissionAmount > 0m)
+        {
+            var convertedCommission = Math.Round(CommissionAmount * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+            CommissionAmount = convertedCommission == 0m ? minPositive : convertedCommission;
+        }
+
+        if (NetAmount > 0m)
+        {
+            var convertedNet = Math.Round(NetAmount * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+            NetAmount = convertedNet == 0m ? minPositive : convertedNet;
+        }
+
+        if (!string.IsNullOrWhiteSpace(targetCurrencyCode))
+            CurrencyCode = targetCurrencyCode.Trim().ToUpperInvariant();
     }
 
     /// <summary>

@@ -30,4 +30,7 @@ public interface IStoreCreditRepository
 
     /// <summary>Persists a new installment payment and assigns its generated identifier.</summary>
     void AddPayment(StoreCreditPayment payment);
+
+    /// <summary>Batch-updates credit accounts and installment payments during currency re-denomination.</summary>
+    void UpdateCurrencyAmountsRange(IEnumerable<StoreCreditAccount> accounts, IEnumerable<StoreCreditPayment> payments) { }
 }

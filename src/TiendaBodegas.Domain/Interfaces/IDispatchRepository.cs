@@ -18,4 +18,7 @@ public interface IDispatchRepository
 
     /// <summary>Updates an existing dispatch order's status and review metadata.</summary>
     void Update(DispatchOrder order);
+
+    /// <summary>Batch-updates dispatch monetary amounts and currency codes during currency re-denomination.</summary>
+    void UpdateCurrencyAmountsRange(IEnumerable<DispatchOrder> orders) { }
 }

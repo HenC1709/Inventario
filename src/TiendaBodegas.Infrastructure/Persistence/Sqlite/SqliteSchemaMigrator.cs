@@ -302,6 +302,36 @@ public static class SqliteSchemaMigrator
                 ALTER TABLE Users ADD COLUMN RecoveryKeyHash TEXT NULL;
                 ALTER TABLE Users ADD COLUMN RecoveryFailedAttempts INTEGER NOT NULL DEFAULT 0 CHECK (RecoveryFailedAttempts >= 0);
                 ALTER TABLE Users ADD COLUMN RecoveryLockedUntilUtc TEXT NULL;
+                """),
+        new SchemaMigration(
+            Version: 12,
+            Description: "Add UnitPrice snapshot on StockMovements and CurrencyCode across financial tables",
+            Sql: """
+                ALTER TABLE StockMovements ADD COLUMN UnitPrice TEXT NULL;
+                ALTER TABLE StockMovements ADD COLUMN CurrencyCode TEXT NOT NULL DEFAULT '';
+                UPDATE StockMovements
+                SET UnitPrice = (
+                        SELECT CASE WHEN StockMovements.MovementType = 1 THEN Products.SalePrice ELSE Products.PurchasePrice END
+                        FROM Products
+                        WHERE Products.Id = StockMovements.ProductId
+                    ),
+                    CurrencyCode = COALESCE((SELECT CurrencyCode FROM Settings WHERE Id = 1), 'USD')
+                WHERE UnitPrice IS NULL;
+
+                ALTER TABLE Dispatches ADD COLUMN CurrencyCode TEXT NOT NULL DEFAULT '';
+                UPDATE Dispatches
+                SET CurrencyCode = COALESCE((SELECT CurrencyCode FROM Settings WHERE Id = 1), 'USD')
+                WHERE CurrencyCode = '';
+
+                ALTER TABLE StoreCreditAccounts ADD COLUMN CurrencyCode TEXT NOT NULL DEFAULT '';
+                UPDATE StoreCreditAccounts
+                SET CurrencyCode = COALESCE((SELECT CurrencyCode FROM Settings WHERE Id = 1), 'USD')
+                WHERE CurrencyCode = '';
+
+                ALTER TABLE StoreCreditPayments ADD COLUMN CurrencyCode TEXT NOT NULL DEFAULT '';
+                UPDATE StoreCreditPayments
+                SET CurrencyCode = COALESCE((SELECT CurrencyCode FROM Settings WHERE Id = 1), 'USD')
+                WHERE CurrencyCode = '';
                 """)
     ];
 

@@ -22,6 +22,9 @@ public class SettingsManager : ISettingsService
     private readonly IProductRepository? _productRepository;
     private readonly IExchangeRateService? _exchangeRateService;
     private readonly IUnitOfWork? _unitOfWork;
+    private readonly IStockMovementRepository? _movementRepository;
+    private readonly IDispatchRepository? _dispatchRepository;
+    private readonly IStoreCreditRepository? _storeCreditRepository;
 
     /// <summary>
     /// Raised whenever settings are persisted successfully.
@@ -35,12 +38,18 @@ public class SettingsManager : ISettingsService
         ISettingsRepository settingsRepository,
         IProductRepository? productRepository = null,
         IExchangeRateService? exchangeRateService = null,
-        IUnitOfWork? unitOfWork = null)
+        IUnitOfWork? unitOfWork = null,
+        IStockMovementRepository? movementRepository = null,
+        IDispatchRepository? dispatchRepository = null,
+        IStoreCreditRepository? storeCreditRepository = null)
     {
         _settingsRepository = settingsRepository;
         _productRepository = productRepository;
         _exchangeRateService = exchangeRateService;
         _unitOfWork = unitOfWork;
+        _movementRepository = movementRepository;
+        _dispatchRepository = dispatchRepository;
+        _storeCreditRepository = storeCreditRepository;
     }
 
     /// <summary>
@@ -77,9 +86,18 @@ public class SettingsManager : ISettingsService
             sistecreditoCommissionPercent);
 
         var settings = _settingsRepository.Get();
+        var previousCurrency = settings.CurrencyCode.Trim().ToUpperInvariant();
+        var targetCurrency = currencyCode.Trim().ToUpperInvariant();
+        if (!string.Equals(previousCurrency, targetCurrency, StringComparison.OrdinalIgnoreCase)
+            && _exchangeRateService != null)
+        {
+            throw new InvalidOperationException(
+                "Para cambiar la moneda principal y convertir el catálogo y los registros financieros utilice UpdateSettingsAsync.");
+        }
+
         settings.Update(
             businessName,
-            currencyCode,
+            targetCurrency,
             defaultLowStockThreshold,
             themeMode,
             shippingBaseFee,
@@ -139,7 +157,7 @@ public class SettingsManager : ISettingsService
                 cancellationToken);
         }
 
-        // Persist catalog price conversions and settings together inside a single transaction after network I/O finishes.
+        // Persist catalog, historical financial records, shipping fees, and settings inside a single transaction.
         var result = ExecuteInTransaction(() =>
         {
             var settings = _settingsRepository.Get();
@@ -151,17 +169,77 @@ public class SettingsManager : ISettingsService
             }
 
             var convertedProductsCount = 0;
-            if (currencyChanged && appliedQuote != null && _productRepository != null)
+            var resolvedBaseFee = shippingBaseFee;
+            var resolvedRatePerKm = shippingRatePerKm;
+            var resolvedRatePerMinute = shippingRatePerMinute;
+
+            if (currencyChanged && appliedQuote != null)
             {
                 var decimalPlaces = string.Equals(targetCurrency, "COP", StringComparison.OrdinalIgnoreCase) ? 0 : 2;
-                var products = _productRepository.GetAll().ToList();
-                foreach (var product in products)
+                var products = _productRepository?.GetAll().ToList() ?? new List<Product>();
+                var preConversionPricesByProductId = products.ToDictionary(
+                    p => p.Id,
+                    p => (p.PurchasePrice, p.SalePrice));
+
+                if (_productRepository != null && products.Count > 0)
                 {
-                    product.ConvertPrices(appliedQuote.Rate, decimalPlaces);
+                    foreach (var product in products)
+                    {
+                        product.ConvertPrices(appliedQuote.Rate, decimalPlaces);
+                    }
+
+                    _productRepository.UpdateRange(products);
+                    convertedProductsCount = products.Count;
                 }
 
-                _productRepository.UpdateRange(products);
-                convertedProductsCount = products.Count;
+                if (_movementRepository != null)
+                {
+                    var movements = _movementRepository.GetAll().ToList();
+                    foreach (var movement in movements)
+                    {
+                        decimal? fallbackUnit = null;
+                        if (!movement.UnitPrice.HasValue && preConversionPricesByProductId.TryGetValue(movement.ProductId, out var prePrices))
+                        {
+                            fallbackUnit = movement.MovementType == MovementType.Exit ? prePrices.SalePrice : prePrices.PurchasePrice;
+                        }
+
+                        movement.ConvertCurrency(appliedQuote.Rate, targetCurrency, decimalPlaces, fallbackUnit);
+                    }
+
+                    _movementRepository.UpdateCurrencyAmountsRange(movements);
+                }
+
+                if (_dispatchRepository != null)
+                {
+                    var dispatches = _dispatchRepository.GetAll().ToList();
+                    foreach (var dispatch in dispatches)
+                    {
+                        dispatch.ConvertCurrency(appliedQuote.Rate, targetCurrency, decimalPlaces);
+                    }
+
+                    _dispatchRepository.UpdateCurrencyAmountsRange(dispatches);
+                }
+
+                if (_storeCreditRepository != null)
+                {
+                    var accounts = _storeCreditRepository.GetAllAccounts().ToList();
+                    var payments = _storeCreditRepository.GetAllPayments().ToList();
+                    foreach (var account in accounts)
+                    {
+                        account.ConvertCurrency(appliedQuote.Rate, targetCurrency, decimalPlaces);
+                    }
+
+                    foreach (var payment in payments)
+                    {
+                        payment.ConvertCurrency(appliedQuote.Rate, targetCurrency, decimalPlaces);
+                    }
+
+                    _storeCreditRepository.UpdateCurrencyAmountsRange(accounts, payments);
+                }
+
+                resolvedBaseFee = ConvertUneditedShippingFee(shippingBaseFee, settings.ShippingBaseFee, appliedQuote.Rate, decimalPlaces);
+                resolvedRatePerKm = ConvertUneditedShippingFee(shippingRatePerKm, settings.ShippingRatePerKm, appliedQuote.Rate, decimalPlaces);
+                resolvedRatePerMinute = ConvertUneditedShippingFee(shippingRatePerMinute, settings.ShippingRatePerMinute, appliedQuote.Rate, decimalPlaces);
             }
 
             settings.Update(
@@ -169,9 +247,9 @@ public class SettingsManager : ISettingsService
                 targetCurrency,
                 defaultLowStockThreshold,
                 themeMode,
-                shippingBaseFee,
-                shippingRatePerKm,
-                shippingRatePerMinute,
+                resolvedBaseFee,
+                resolvedRatePerKm,
+                resolvedRatePerMinute,
                 enabledPaymentMethods,
                 addiCommissionPercent,
                 sistecreditoCommissionPercent,
@@ -187,6 +265,22 @@ public class SettingsManager : ISettingsService
 
         SettingsChanged?.Invoke(result.Settings);
         return result;
+    }
+
+    private static decimal? ConvertUneditedShippingFee(
+        decimal? requestedValue,
+        decimal existingValue,
+        decimal exchangeRate,
+        int decimalPlaces)
+    {
+        var shouldConvert = !requestedValue.HasValue || requestedValue.Value == existingValue;
+        if (!shouldConvert)
+            return requestedValue;
+
+        if (existingValue <= 0m)
+            return requestedValue ?? existingValue;
+
+        return Math.Round(existingValue * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
     }
 
     private T ExecuteInTransaction<T>(Func<T> work) =>

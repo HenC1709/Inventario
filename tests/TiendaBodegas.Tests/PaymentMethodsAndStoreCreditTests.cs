@@ -91,6 +91,7 @@ public class PaymentMethodsAndStoreCreditTests : IDisposable
         var catalogService = provider.GetRequiredService<ICatalogService>();
 
         // 1. Default mode (AddToCustomer): Addi 6% ADDS a visible surcharge so customer total is HIGHER than base price.
+        provider.GetRequiredService<ISettingsRepository>().Save(new AppSettings("Tienda Moda", "COP", 5));
         settingsService.UpdateSettings(
             "Tienda Moda",
             "COP",

@@ -214,7 +214,13 @@ public partial class StoreCreditsViewModel : ObservableObject
         if (_settingsService != null)
         {
             CurrencyCode = _settingsService.GetSettings().CurrencyCode;
-            _settingsService.SettingsChanged += s => CurrencyCode = s.CurrencyCode;
+            _settingsService.SettingsChanged += s =>
+            {
+                var changed = !string.Equals(CurrencyCode, s.CurrencyCode, StringComparison.OrdinalIgnoreCase);
+                CurrencyCode = s.CurrencyCode;
+                if (changed)
+                    LoadData();
+            };
         }
 
         LoadData();

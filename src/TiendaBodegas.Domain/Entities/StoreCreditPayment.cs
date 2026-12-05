@@ -16,6 +16,7 @@ public class StoreCreditPayment
     public string Notes { get; private set; } = string.Empty;
     public Guid? ReceivedByGuid { get; private set; }
     public string ReceivedByName { get; private set; } = "Sistema";
+    public string CurrencyCode { get; private set; } = string.Empty;
 
     /// <summary>Parameterless constructor for serialization and hydration.</summary>
     public StoreCreditPayment() { }
@@ -29,7 +30,8 @@ public class StoreCreditPayment
         string notes = "",
         Guid? receivedByGuid = null,
         string receivedByName = "Sistema",
-        DateTime? date = null)
+        DateTime? date = null,
+        string currencyCode = "")
     {
         if (storeCreditAccountId <= 0)
             throw new ArgumentOutOfRangeException(nameof(storeCreditAccountId), "La cuenta de crédito no es válida.");
@@ -48,6 +50,7 @@ public class StoreCreditPayment
         Notes = (notes ?? string.Empty).Trim();
         ReceivedByGuid = receivedByGuid.HasValue && receivedByGuid.Value != Guid.Empty ? receivedByGuid : null;
         ReceivedByName = string.IsNullOrWhiteSpace(receivedByName) ? "Sistema" : receivedByName.Trim();
+        CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant();
     }
 
     /// <summary>Hydrates a persisted installment record.</summary>
@@ -60,7 +63,8 @@ public class StoreCreditPayment
         string referenceCode,
         string notes,
         Guid? receivedByGuid,
-        string receivedByName)
+        string receivedByName,
+        string currencyCode = "")
     {
         return new StoreCreditPayment
         {
@@ -72,8 +76,26 @@ public class StoreCreditPayment
             ReferenceCode = referenceCode,
             Notes = notes,
             ReceivedByGuid = receivedByGuid.HasValue && receivedByGuid.Value != Guid.Empty ? receivedByGuid : null,
-            ReceivedByName = string.IsNullOrWhiteSpace(receivedByName) ? "Sistema" : receivedByName.Trim()
+            ReceivedByName = string.IsNullOrWhiteSpace(receivedByName) ? "Sistema" : receivedByName.Trim(),
+            CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant()
         };
+    }
+
+    /// <summary>Re-denominates the payment amount when the store changes its operating currency.</summary>
+    public void ConvertCurrency(decimal exchangeRate, string targetCurrencyCode, int decimalPlaces = 2)
+    {
+        if (exchangeRate <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(exchangeRate), "La tasa de cambio debe ser mayor a cero.");
+
+        if (decimalPlaces is < 0 or > 4)
+            throw new ArgumentOutOfRangeException(nameof(decimalPlaces), "Los decimales deben estar entre 0 y 4.");
+
+        var minPositive = decimalPlaces == 0 ? 1m : (decimal)Math.Pow(10, -decimalPlaces);
+        var converted = Math.Round(Amount * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+        Amount = Amount > 0m && converted == 0m ? minPositive : converted;
+
+        if (!string.IsNullOrWhiteSpace(targetCurrencyCode))
+            CurrencyCode = targetCurrencyCode.Trim().ToUpperInvariant();
     }
 
     /// <summary>Assigns the persisted identifier after insertion.</summary>

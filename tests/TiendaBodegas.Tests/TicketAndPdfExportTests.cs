@@ -5,7 +5,9 @@ using Microsoft.Extensions.DependencyInjection;
 using QuestPDF.Infrastructure;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Domain.Entities;
 using TiendaBodegas.Domain.Enums;
+using TiendaBodegas.Domain.Interfaces;
 using TiendaBodegas.UI;
 using TiendaBodegas.UI.Services;
 using TiendaBodegas.UI.ViewModels;
@@ -107,8 +109,9 @@ public class TicketAndPdfExportTests : IDisposable
     public void WpfPrinterService_PrintMovementTicket_UsesSettingsAndDispatchesWithoutDialog()
     {
         using var provider = BuildSeededProvider();
+        var settingsRepo = provider.GetRequiredService<ISettingsRepository>();
+        settingsRepo.Save(new AppSettings("Almacén Andino", "COP", 10));
         var settingsService = provider.GetRequiredService<ISettingsService>();
-        settingsService.UpdateSettings("Almacén Andino", "COP", 10);
 
         RunOnStaThread(() =>
         {

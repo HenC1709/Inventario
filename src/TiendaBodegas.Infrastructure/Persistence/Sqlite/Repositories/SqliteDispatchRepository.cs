@@ -33,7 +33,7 @@ public class SqliteDispatchRepository : IDispatchRepository
                    PaymentMethod, Status, RecipientName, DestinationAddress, ReferenceCode, Notes,
                    CreatedBy, ReviewedBy, ReviewNotes, StockRestored,
                    OriginChannel, PaymentPlatform, ProofFilePath, CourierName, ShippingPaidByCustomerOnDelivery,
-                   CreatedByGuid, ReviewedByGuid, SalePaymentMethod, CommissionPercent, CommissionAmount, FeeAddedToCustomer
+                   CreatedByGuid, ReviewedByGuid, SalePaymentMethod, CommissionPercent, CommissionAmount, FeeAddedToCustomer, CurrencyCode
             FROM Dispatches
             ORDER BY CreatedAt DESC, Id DESC;
             """;
@@ -58,7 +58,7 @@ public class SqliteDispatchRepository : IDispatchRepository
                    PaymentMethod, Status, RecipientName, DestinationAddress, ReferenceCode, Notes,
                    CreatedBy, ReviewedBy, ReviewNotes, StockRestored,
                    OriginChannel, PaymentPlatform, ProofFilePath, CourierName, ShippingPaidByCustomerOnDelivery,
-                   CreatedByGuid, ReviewedByGuid, SalePaymentMethod, CommissionPercent, CommissionAmount, FeeAddedToCustomer
+                   CreatedByGuid, ReviewedByGuid, SalePaymentMethod, CommissionPercent, CommissionAmount, FeeAddedToCustomer, CurrencyCode
             FROM Dispatches
             WHERE Id = @Id;
             """;
@@ -82,7 +82,7 @@ public class SqliteDispatchRepository : IDispatchRepository
                 PaymentMethod, Status, RecipientName, DestinationAddress, ReferenceCode, Notes,
                 CreatedBy, ReviewedBy, ReviewNotes, StockRestored,
                 OriginChannel, PaymentPlatform, ProofFilePath, CourierName, ShippingPaidByCustomerOnDelivery,
-                CreatedByGuid, ReviewedByGuid, SalePaymentMethod, CommissionPercent, CommissionAmount, FeeAddedToCustomer
+                CreatedByGuid, ReviewedByGuid, SalePaymentMethod, CommissionPercent, CommissionAmount, FeeAddedToCustomer, CurrencyCode
             )
             VALUES (
                 @CreatedAt, @UpdatedAt, @MovementId, @ProductId, @ProductSku, @ProductName, @Quantity,
@@ -90,7 +90,7 @@ public class SqliteDispatchRepository : IDispatchRepository
                 @PaymentMethod, @Status, @RecipientName, @DestinationAddress, @ReferenceCode, @Notes,
                 @CreatedBy, @ReviewedBy, @ReviewNotes, @StockRestored,
                 @OriginChannel, @PaymentPlatform, @ProofFilePath, @CourierName, @ShippingPaidByCustomerOnDelivery,
-                @CreatedByGuid, @ReviewedByGuid, @SalePaymentMethod, @CommissionPercent, @CommissionAmount, @FeeAddedToCustomer
+                @CreatedByGuid, @ReviewedByGuid, @SalePaymentMethod, @CommissionPercent, @CommissionAmount, @FeeAddedToCustomer, @CurrencyCode
             );
             SELECT last_insert_rowid();
             """;
@@ -125,6 +125,43 @@ public class SqliteDispatchRepository : IDispatchRepository
         command.Parameters.AddWithValue("@ReviewNotes", order.ReviewNotes);
         command.Parameters.AddWithValue("@StockRestored", order.StockRestored ? 1 : 0);
         command.ExecuteNonQuery();
+    }
+
+    /// <inheritdoc />
+    public void UpdateCurrencyAmountsRange(IEnumerable<DispatchOrder> orders)
+    {
+        ArgumentNullException.ThrowIfNull(orders);
+
+        var list = orders.ToList();
+        if (list.Count == 0)
+            return;
+
+        _context.ExecuteInTransaction(() =>
+        {
+            using var lease = _context.AcquireConnection();
+            foreach (var order in list)
+            {
+                using var command = lease.CreateCommand();
+                command.CommandText = """
+                    UPDATE Dispatches SET
+                        UnitPrice = @UnitPrice,
+                        SubtotalAmount = @SubtotalAmount,
+                        ShippingFee = @ShippingFee,
+                        TotalAmount = @TotalAmount,
+                        CommissionAmount = @CommissionAmount,
+                        CurrencyCode = @CurrencyCode
+                    WHERE Id = @Id;
+                    """;
+                command.Parameters.AddWithValue("@Id", order.Id);
+                command.Parameters.AddWithValue("@UnitPrice", order.UnitPrice.ToString(CultureInfo.InvariantCulture));
+                command.Parameters.AddWithValue("@SubtotalAmount", order.SubtotalAmount.ToString(CultureInfo.InvariantCulture));
+                command.Parameters.AddWithValue("@ShippingFee", order.ShippingFee.ToString(CultureInfo.InvariantCulture));
+                command.Parameters.AddWithValue("@TotalAmount", order.TotalAmount.ToString(CultureInfo.InvariantCulture));
+                command.Parameters.AddWithValue("@CommissionAmount", order.CommissionAmount.ToString(CultureInfo.InvariantCulture));
+                command.Parameters.AddWithValue("@CurrencyCode", order.CurrencyCode ?? string.Empty);
+                command.ExecuteNonQuery();
+            }
+        });
     }
 
     private static void BindParameters(SqliteCommand command, DispatchOrder order)
@@ -163,6 +200,7 @@ public class SqliteDispatchRepository : IDispatchRepository
         command.Parameters.AddWithValue("@CommissionPercent", order.CommissionPercent.ToString(CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("@CommissionAmount", order.CommissionAmount.ToString(CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("@FeeAddedToCustomer", order.FeeAddedToCustomer ? 1 : 0);
+        command.Parameters.AddWithValue("@CurrencyCode", order.CurrencyCode ?? string.Empty);
     }
 
     private static DispatchOrder MapOrder(SqliteDataReader reader)
@@ -207,6 +245,7 @@ public class SqliteDispatchRepository : IDispatchRepository
             salePaymentMethod: (PaymentMethodType)reader.GetInt32(31),
             commissionPercent: decimal.Parse(reader.GetString(32), CultureInfo.InvariantCulture),
             commissionAmount: decimal.Parse(reader.GetString(33), CultureInfo.InvariantCulture),
-            feeAddedToCustomer: reader.GetInt32(34) != 0);
+            feeAddedToCustomer: reader.GetInt32(34) != 0,
+            currencyCode: reader.IsDBNull(35) ? string.Empty : reader.GetString(35));
     }
 }

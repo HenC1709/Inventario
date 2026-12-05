@@ -356,6 +356,9 @@ public partial class SettingsViewModel : ValidatableViewModel
                 sistecreditoCommissionPercent: sistecreditoCommission,
                 creditFeeMode: SelectedCreditFeeMode);
             _savedCurrencyCode = result.Settings.CurrencyCode;
+            ShippingBaseFeeText = result.Settings.ShippingBaseFee.ToString("0.##", CultureInfo.InvariantCulture);
+            ShippingRatePerKmText = result.Settings.ShippingRatePerKm.ToString("0.##", CultureInfo.InvariantCulture);
+            ShippingRatePerMinuteText = result.Settings.ShippingRatePerMinute.ToString("0.##", CultureInfo.InvariantCulture);
             ExchangeRatePreviewText = string.Empty;
 
             if (result.CurrencyConverted && result.AppliedQuote != null)

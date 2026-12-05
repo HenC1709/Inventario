@@ -26,6 +26,7 @@ public class StoreCreditAccount
     public string Notes { get; private set; } = string.Empty;
     public Guid? CreatedByGuid { get; private set; }
     public string CreatedByName { get; private set; } = "Sistema";
+    public string CurrencyCode { get; private set; } = string.Empty;
 
     /// <summary>Parameterless constructor for serialization and hydration.</summary>
     public StoreCreditAccount() { }
@@ -43,7 +44,8 @@ public class StoreCreditAccount
         string notes = "",
         Guid? createdByGuid = null,
         string createdByName = "Sistema",
-        DateTime? createdAt = null)
+        DateTime? createdAt = null,
+        string currencyCode = "")
     {
         if (string.IsNullOrWhiteSpace(customerName))
             throw new ArgumentException("El nombre del cliente es obligatorio para crédito propio.", nameof(customerName));
@@ -67,6 +69,7 @@ public class StoreCreditAccount
         Notes = (notes ?? string.Empty).Trim();
         CreatedByGuid = createdByGuid.HasValue && createdByGuid.Value != Guid.Empty ? createdByGuid : null;
         CreatedByName = string.IsNullOrWhiteSpace(createdByName) ? "Sistema" : createdByName.Trim();
+        CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant();
     }
 
     /// <summary>Hydrates a persisted store credit account record.</summary>
@@ -86,7 +89,8 @@ public class StoreCreditAccount
         DateTime updatedAt,
         string notes,
         Guid? createdByGuid,
-        string createdByName)
+        string createdByName,
+        string currencyCode = "")
     {
         return new StoreCreditAccount
         {
@@ -105,8 +109,36 @@ public class StoreCreditAccount
             UpdatedAt = updatedAt,
             Notes = notes,
             CreatedByGuid = createdByGuid.HasValue && createdByGuid.Value != Guid.Empty ? createdByGuid : null,
-            CreatedByName = string.IsNullOrWhiteSpace(createdByName) ? "Sistema" : createdByName.Trim()
+            CreatedByName = string.IsNullOrWhiteSpace(createdByName) ? "Sistema" : createdByName.Trim(),
+            CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant()
         };
+    }
+
+    /// <summary>Re-denominates the receivable balances when the store changes its operating currency.</summary>
+    public void ConvertCurrency(decimal exchangeRate, string targetCurrencyCode, int decimalPlaces = 2)
+    {
+        if (exchangeRate <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(exchangeRate), "La tasa de cambio debe ser mayor a cero.");
+
+        if (decimalPlaces is < 0 or > 4)
+            throw new ArgumentOutOfRangeException(nameof(decimalPlaces), "Los decimales deben estar entre 0 y 4.");
+
+        var minPositive = decimalPlaces == 0 ? 1m : (decimal)Math.Pow(10, -decimalPlaces);
+        var convertedOriginal = Math.Round(OriginalAmount * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+        OriginalAmount = OriginalAmount > 0m && convertedOriginal == 0m ? minPositive : convertedOriginal;
+
+        if (Status == StoreCreditStatus.Paid)
+        {
+            PaidAmount = OriginalAmount;
+        }
+        else if (PaidAmount > 0m)
+        {
+            var convertedPaid = Math.Round(PaidAmount * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+            PaidAmount = Math.Min(OriginalAmount, convertedPaid == 0m ? minPositive : convertedPaid);
+        }
+
+        if (!string.IsNullOrWhiteSpace(targetCurrencyCode))
+            CurrencyCode = targetCurrencyCode.Trim().ToUpperInvariant();
     }
 
     /// <summary>Assigns the persisted identifier after insertion.</summary>

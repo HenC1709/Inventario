@@ -43,6 +43,7 @@ public class DispatchOrder
     public decimal CommissionPercent { get; private set; }
     public decimal CommissionAmount { get; private set; }
     public bool FeeAddedToCustomer { get; private set; }
+    public string CurrencyCode { get; private set; } = string.Empty;
     public decimal NetAmount => FeeAddedToCustomer
         ? SubtotalAmount + ShippingFee
         : Math.Max(0m, TotalAmount - CommissionAmount);
@@ -81,7 +82,8 @@ public class DispatchOrder
         PaymentMethodType? salePaymentMethod = null,
         decimal commissionPercent = 0m,
         decimal commissionAmount = 0m,
-        bool feeAddedToCustomer = false)
+        bool feeAddedToCustomer = false,
+        string currencyCode = "")
     {
         var now = createdAt ?? DateTime.Now;
         CreatedAt = now;
@@ -99,6 +101,7 @@ public class DispatchOrder
         CommissionPercent = Math.Clamp(commissionPercent, 0m, 100m);
         CommissionAmount = Math.Max(0m, commissionAmount);
         FeeAddedToCustomer = feeAddedToCustomer && CommissionAmount > 0m;
+        CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant();
         TotalAmount = SubtotalAmount + ShippingFee + (FeeAddedToCustomer ? CommissionAmount : 0m);
         PaymentMethod = paymentMethod;
         Status = DispatchStatus.PendingReview;
@@ -155,7 +158,8 @@ public class DispatchOrder
         PaymentMethodType? salePaymentMethod = null,
         decimal commissionPercent = 0m,
         decimal commissionAmount = 0m,
-        bool feeAddedToCustomer = false)
+        bool feeAddedToCustomer = false,
+        string currencyCode = "")
     {
         var order = new DispatchOrder
         {
@@ -194,9 +198,44 @@ public class DispatchOrder
                 ?? (paymentMethod == DispatchPaymentMethod.CashOnDelivery ? PaymentMethodType.Cash : PaymentMethodType.Transfer),
             CommissionPercent = Math.Clamp(commissionPercent, 0m, 100m),
             CommissionAmount = Math.Max(0m, commissionAmount),
-            FeeAddedToCustomer = feeAddedToCustomer && commissionAmount > 0m
+            FeeAddedToCustomer = feeAddedToCustomer && commissionAmount > 0m,
+            CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant()
         };
         return order;
+    }
+
+    /// <summary>
+    /// Re-denominates this dispatch order's monetary amounts while preserving subtotal/total invariants.
+    /// </summary>
+    public void ConvertCurrency(decimal exchangeRate, string targetCurrencyCode, int decimalPlaces = 2)
+    {
+        if (exchangeRate <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(exchangeRate), "La tasa de cambio debe ser mayor a cero.");
+
+        if (decimalPlaces is < 0 or > 4)
+            throw new ArgumentOutOfRangeException(nameof(decimalPlaces), "Los decimales deben estar entre 0 y 4.");
+
+        var minPositive = decimalPlaces == 0 ? 1m : (decimal)Math.Pow(10, -decimalPlaces);
+
+        var convertedUnit = Math.Round(UnitPrice * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+        UnitPrice = UnitPrice > 0m && convertedUnit == 0m ? minPositive : convertedUnit;
+        SubtotalAmount = UnitPrice * Quantity;
+
+        if (ShippingFee > 0m)
+        {
+            var convertedShip = Math.Round(ShippingFee * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+            ShippingFee = convertedShip == 0m ? minPositive : convertedShip;
+        }
+
+        if (CommissionAmount > 0m)
+        {
+            var convertedCommission = Math.Round(CommissionAmount * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+            CommissionAmount = convertedCommission == 0m ? minPositive : convertedCommission;
+        }
+
+        TotalAmount = SubtotalAmount + ShippingFee + (FeeAddedToCustomer ? CommissionAmount : 0m);
+        if (!string.IsNullOrWhiteSpace(targetCurrencyCode))
+            CurrencyCode = targetCurrencyCode.Trim().ToUpperInvariant();
     }
 
     /// <summary>

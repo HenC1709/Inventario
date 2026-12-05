@@ -106,7 +106,7 @@ public class BackupObservabilityAndAppDataTests : IDisposable
         // Mutate live database after backup
         var extraSupplier = catalog.CreateSupplier("Proveedor Temporal", "temp@stockflow.co", "Otros", SupplierStatus.Active);
         catalog.CreateProduct("Producto Temporal", "TMP-999", "Otros", extraSupplier.Id, 10m, 20m, 5);
-        settingsService.UpdateSettings("Tienda Mutada", "COP", 20);
+        settingsService.UpdateSettings("Tienda Mutada", "USD", 20);
         mainVm.ShowInventoryCommand.Execute(null);
         Assert.Equal(13, mainVm.InventoryCount);
 
