@@ -64,12 +64,13 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Grid>
+                        <Grid SnapsToDevicePixels="True" UseLayoutRounding="True">
                             <Border x:Name="Bd"
                                     Background="{TemplateBinding Background}"
                                     BorderBrush="{TemplateBinding BorderBrush}"
                                     BorderThickness="{TemplateBinding BorderThickness}"
                                     CornerRadius="8"
+                                    SnapsToDevicePixels="True"
                                     RenderTransformOrigin="0.5,0.5">
                                 <Border.RenderTransform>
                                     <ScaleTransform ScaleX="1" ScaleY="1" />
@@ -77,10 +78,11 @@
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <Border x:Name="FocusRing"
-                                    Margin="-2"
-                                    CornerRadius="10"
+                                    Margin="0"
+                                    CornerRadius="8"
                                     BorderThickness="2"
                                     BorderBrush="{DynamicResource Cool600Brush}"
+                                    SnapsToDevicePixels="True"
                                     Visibility="Collapsed"
                                     IsHitTestVisible="False" />
                         </Grid>
@@ -126,13 +128,14 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Grid>
+                        <Grid SnapsToDevicePixels="True" UseLayoutRounding="True">
                             <Border x:Name="ChipBorder"
                                     Background="{TemplateBinding Background}"
                                     BorderBrush="{TemplateBinding BorderBrush}"
                                     BorderThickness="{TemplateBinding BorderThickness}"
                                     CornerRadius="9"
                                     Padding="{TemplateBinding Padding}"
+                                    SnapsToDevicePixels="True"
                                     RenderTransformOrigin="0.5,0.5">
                                 <Border.RenderTransform>
                                     <ScaleTransform ScaleX="1" ScaleY="1" />
@@ -140,10 +143,11 @@
                                 <ContentPresenter VerticalAlignment="Center" />
                             </Border>
                             <Border x:Name="FocusRing"
-                                    Margin="-2"
-                                    CornerRadius="11"
+                                    Margin="0"
+                                    CornerRadius="9"
                                     BorderThickness="2"
                                     BorderBrush="{DynamicResource Cool600Brush}"
+                                    SnapsToDevicePixels="True"
                                     Visibility="Collapsed"
                                     IsHitTestVisible="False" />
                         </Grid>
@@ -195,13 +199,14 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Grid>
+                        <Grid SnapsToDevicePixels="True" UseLayoutRounding="True">
                             <Border x:Name="BtnBorder"
                                     Background="{TemplateBinding Background}"
                                     BorderBrush="{TemplateBinding BorderBrush}"
                                     BorderThickness="{TemplateBinding BorderThickness}"
                                     CornerRadius="10"
                                     Padding="{TemplateBinding Padding}"
+                                    SnapsToDevicePixels="True"
                                     RenderTransformOrigin="0.5,0.5">
                                 <Border.RenderTransform>
                                     <ScaleTransform ScaleX="1" ScaleY="1" />
@@ -209,10 +214,11 @@
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <Border x:Name="FocusRing"
-                                    Margin="-2"
-                                    CornerRadius="12"
+                                    Margin="0"
+                                    CornerRadius="10"
                                     BorderThickness="2"
                                     BorderBrush="{DynamicResource Cool600Brush}"
+                                    SnapsToDevicePixels="True"
                                     Visibility="Collapsed"
                                     IsHitTestVisible="False" />
                         </Grid>

@@ -296,6 +296,7 @@ public class DispatchManager : IDispatchService
         return ExecuteInTransaction(() =>
         {
             var order = GetRequiredOrder(dispatchId);
+            EnsureLinkedStoreCreditNotCancelled(order, "aprobar");
             var (actorGuid, actor) = ResolveCurrentActorIdentity();
 
             order.Approve(actor, reviewNotes, reviewedByGuid: actorGuid);
@@ -330,6 +331,7 @@ public class DispatchManager : IDispatchService
         return ExecuteInTransaction(() =>
         {
             var order = GetRequiredOrder(dispatchId);
+            EnsureLinkedStoreCreditNotCancelled(order, "marcar como despachado");
             var (actorGuid, actor) = ResolveCurrentActorIdentity();
 
             order.MarkDispatched(actor, reviewNotes, reviewedByGuid: actorGuid);
@@ -369,7 +371,7 @@ public class DispatchManager : IDispatchService
 
             order.Stop(actor, reason, reviewedByGuid: actorGuid);
             _dispatchRepository.Update(order);
-            CancelLinkedStoreCredit(order, $"Envío #ENV-{order.Id:0000} detenido: {order.ReviewNotes}");
+            CancelLinkedStoreCredit(order, $"Envío #ENV-{order.Id:0000} detenido: {order.ReviewNotes}", actorGuid, actor);
 
             var previousStock = CalculateProductStock(order.ProductId);
             var restoredDelta = 0;
@@ -422,7 +424,7 @@ public class DispatchManager : IDispatchService
 
             order.MarkReturned(actor, reason, reviewedByGuid: actorGuid);
             _dispatchRepository.Update(order);
-            CancelLinkedStoreCredit(order, $"Devolución envío #ENV-{order.Id:0000}: {order.ReviewNotes}");
+            CancelLinkedStoreCredit(order, $"Devolución envío #ENV-{order.Id:0000}: {order.ReviewNotes}", actorGuid, actor);
 
             var previousStock = CalculateProductStock(order.ProductId);
             var restoredDelta = 0;
@@ -557,17 +559,49 @@ public class DispatchManager : IDispatchService
     private T ExecuteInTransaction<T>(Func<T> work) =>
         _unitOfWork != null ? _unitOfWork.ExecuteInTransaction(work) : work();
 
-    private void CancelLinkedStoreCredit(DispatchOrder order, string reason)
+    private void EnsureLinkedStoreCreditNotCancelled(DispatchOrder order, string actionVerb)
     {
         if (_storeCreditRepository == null || order.SalePaymentMethod != PaymentMethodType.StoreCredit)
             return;
 
         var account = _storeCreditRepository.GetAccountByDispatchId(order.Id);
-        if (account != null && account.Status == StoreCreditStatus.Open)
+        if (account != null && account.Status == StoreCreditStatus.Cancelled)
         {
-            account.Cancel(reason, order.UpdatedAt);
-            _storeCreditRepository.UpdateAccount(account);
+            throw new InvalidOperationException(
+                $"No se puede {actionVerb} el envío #ENV-{order.Id:0000} porque su crédito propio vinculado (#CR-{account.Id:0000}) ya fue anulado.");
         }
+    }
+
+    private void CancelLinkedStoreCredit(DispatchOrder order, string reason, Guid? actorGuid, string actorName)
+    {
+        if (_storeCreditRepository == null || order.SalePaymentMethod != PaymentMethodType.StoreCredit)
+            return;
+
+        var account = _storeCreditRepository.GetAccountByDispatchId(order.Id);
+        if (account == null || account.Status == StoreCreditStatus.Cancelled)
+            return;
+
+        var refundedAmount = account.RefundAndCancel(reason, order.UpdatedAt);
+        if (refundedAmount > 0m)
+        {
+            var refundCurrency = string.IsNullOrWhiteSpace(account.CurrencyCode)
+                ? (string.IsNullOrWhiteSpace(order.CurrencyCode) ? _settingsService.GetSettings().CurrencyCode : order.CurrencyCode)
+                : account.CurrencyCode;
+
+            var refundEntry = StoreCreditPayment.CreateRefund(
+                storeCreditAccountId: account.Id,
+                refundAmount: refundedAmount,
+                paymentMethod: PaymentMethodType.Cash,
+                referenceCode: $"REF-ENV-{order.Id:0000}",
+                notes: $"Reembolso/nota crédito automático: {reason}",
+                receivedByGuid: actorGuid,
+                receivedByName: actorName,
+                date: order.UpdatedAt,
+                currencyCode: refundCurrency);
+            _storeCreditRepository.AddPayment(refundEntry);
+        }
+
+        _storeCreditRepository.UpdateAccount(account);
     }
 
     private DispatchOrder GetRequiredOrder(int dispatchId)

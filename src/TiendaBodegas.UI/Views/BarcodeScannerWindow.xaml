@@ -43,10 +43,11 @@
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <Border x:Name="FocusRing"
-                                    Margin="-2"
-                                    CornerRadius="10"
+                                    Margin="0"
+                                    CornerRadius="8"
                                     BorderThickness="2"
                                     BorderBrush="{DynamicResource Cool600Brush}"
+                                    SnapsToDevicePixels="True"
                                     Visibility="Collapsed"
                                     IsHitTestVisible="False" />
                         </Grid>
@@ -90,10 +91,11 @@
                                 <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
                             </Border>
                             <Border x:Name="FocusRing"
-                                    Margin="-2"
-                                    CornerRadius="11"
+                                    Margin="0"
+                                    CornerRadius="10"
                                     BorderThickness="2"
                                     BorderBrush="{DynamicResource Cool600Brush}"
+                                    SnapsToDevicePixels="True"
                                     Visibility="Collapsed"
                                     IsHitTestVisible="False" />
                         </Grid>

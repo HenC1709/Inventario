@@ -311,6 +311,96 @@ public class InventoryViewModelTests : IDisposable
         Assert.Equal(3, inventory.GetMovements().Count());
     }
 
+    /// <summary>
+    /// Verifies toolbar filter indicator properties and STA instantiation of the refactored InventoryView
+    /// with grouped Export, Codes, and Filters menus.
+    /// </summary>
+    [Fact]
+    public void InventoryToolbar_TracksActiveFilterIndicatorsAndLoadsGroupedMenusOnStaThread()
+    {
+        using var provider = BuildSeededProvider();
+        var vm = provider.GetRequiredService<InventoryViewModel>();
+
+        Assert.Equal(0, vm.ActiveFilterCount);
+        Assert.False(vm.HasActiveFilters);
+        Assert.True(vm.IsShowingAllProducts);
+        Assert.True(vm.HasAnyCodeAction);
+        Assert.True(vm.ShowCodesMenuSeparator);
+        Assert.True(vm.HasLowOrOutOfStockAlerts);
+
+        vm.SelectedCategoryFilter = vm.CategoryFilters.First(c => c.Value == "Alimentos");
+        vm.SelectedStatusFilter = vm.StatusFilters.First(s => s.Value == InventoryViewModel.StatusAlerts);
+        Assert.Equal(2, vm.ActiveFilterCount);
+        Assert.True(vm.HasActiveFilters);
+        Assert.True(vm.IsLowStockFilterActive);
+        Assert.False(vm.IsShowingAllProducts);
+        Assert.Contains("Alimentos", vm.ActiveFiltersSummaryText);
+
+        vm.SearchText = "Café";
+        Assert.True(vm.HasSearchText);
+
+        vm.ResetFiltersCommand.Execute(null);
+        Assert.Equal(0, vm.ActiveFilterCount);
+        Assert.False(vm.HasActiveFilters);
+        Assert.False(vm.HasSearchText);
+        Assert.True(vm.IsShowingAllProducts);
+
+        Exception? staException = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                if (!UriParser.IsKnownScheme("pack"))
+                    _ = System.IO.Packaging.PackUriHelper.UriSchemePack;
+
+                System.Windows.Application.ResourceAssembly ??= typeof(TiendaBodegas.UI.App).Assembly;
+
+                var resources = new System.Windows.ResourceDictionary();
+                resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/StockFlow;component/Themes/Colors.xaml", UriKind.Absolute)
+                });
+                resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/StockFlow;component/Themes/Controls.xaml", UriKind.Absolute)
+                });
+
+                var view = new TiendaBodegas.UI.Views.InventoryView(resources)
+                {
+                    DataContext = vm
+                };
+
+                var exportButton = Assert.IsType<System.Windows.Controls.Button>(view.FindName("ExportMenuButton"));
+                Assert.True(exportButton.ApplyTemplate());
+                Assert.NotNull(exportButton.ContextMenu);
+                Assert.Equal(2, exportButton.ContextMenu!.Items.OfType<System.Windows.Controls.MenuItem>().Count());
+
+                var codesButton = Assert.IsType<System.Windows.Controls.Button>(view.FindName("CodesMenuButton"));
+                Assert.True(codesButton.ApplyTemplate());
+                Assert.NotNull(codesButton.ContextMenu);
+                Assert.Equal(4, codesButton.ContextMenu!.Items.OfType<System.Windows.Controls.MenuItem>().Count());
+
+                var filtersButton = Assert.IsType<System.Windows.Controls.Primitives.ToggleButton>(view.FindName("FiltersToggleButton"));
+                Assert.True(filtersButton.ApplyTemplate());
+                Assert.IsType<System.Windows.Controls.Primitives.Popup>(view.FindName("FiltersPopup"));
+
+                // Verify theme switching works cleanly on the loaded view resources (Light and Dark).
+                TiendaBodegas.UI.Services.ThemeService.ApplyPalette(resources, isDark: true);
+                TiendaBodegas.UI.Services.ThemeService.ApplyPalette(resources, isDark: false);
+            }
+            catch (Exception ex)
+            {
+                staException = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        if (staException != null)
+            throw new InvalidOperationException("InventoryView STA load failed.", staException);
+    }
+
     private ServiceProvider BuildSeededProvider()
     {
         var services = new ServiceCollection();

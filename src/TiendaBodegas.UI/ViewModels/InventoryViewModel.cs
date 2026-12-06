@@ -91,6 +91,7 @@ public partial class InventoryViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LowStockAlertBadgeText))]
+    [NotifyPropertyChangedFor(nameof(HasLowOrOutOfStockAlerts))]
     private int _lowAndOutOfStockCount;
 
     [ObservableProperty]
@@ -195,6 +196,64 @@ public partial class InventoryViewModel : ObservableObject
     /// Gets the attention badge caption shown inside the low-stock KPI card.
     /// </summary>
     public string LowStockAlertBadgeText => LowAndOutOfStockCount > 0 ? "¡Atención!" : "Óptimo";
+
+    /// <summary>
+    /// Gets whether at least one product currently has low or zero stock and warrants warning emphasis.
+    /// </summary>
+    public bool HasLowOrOutOfStockAlerts => LowAndOutOfStockCount > 0;
+
+    /// <summary>
+    /// Gets the number of currently active dropdown filters (category, status, and supplier).
+    /// </summary>
+    public int ActiveFilterCount
+    {
+        get
+        {
+            var count = 0;
+            if (!string.IsNullOrWhiteSpace(SelectedCategoryFilter?.Value))
+                count++;
+            if (!string.IsNullOrWhiteSpace(SelectedStatusFilter?.Value))
+                count++;
+            if (SelectedSupplierFilter?.SupplierId.HasValue == true)
+                count++;
+            return count;
+        }
+    }
+
+    /// <summary>Gets whether at least one dropdown filter (category, status, or supplier) is active.</summary>
+    public bool HasActiveFilters => ActiveFilterCount > 0;
+
+    /// <summary>Gets whether the search box currently contains non-whitespace text.</summary>
+    public bool HasSearchText => !string.IsNullOrWhiteSpace(SearchText);
+
+    /// <summary>Gets whether either search text or any dropdown filter is active.</summary>
+    public bool HasAnyActiveCriteria => HasActiveFilters || HasSearchText;
+
+    /// <summary>Gets whether the Low / Out of Stock alert filter is currently selected.</summary>
+    public bool IsLowStockFilterActive =>
+        string.Equals(SelectedStatusFilter?.Value, StatusAlerts, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Gets whether the full unfiltered catalog is currently displayed.</summary>
+    public bool IsShowingAllProducts => !HasAnyActiveCriteria;
+
+    /// <summary>Gets a concise tooltip summary of active dropdown filters.</summary>
+    public string ActiveFiltersSummaryText
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(SelectedCategoryFilter?.Value))
+                parts.Add($"Categoría: {SelectedCategoryFilter.Value}");
+            if (!string.IsNullOrWhiteSpace(SelectedStatusFilter?.Value))
+                parts.Add($"Estado: {SelectedStatusFilter.Label}");
+            if (SelectedSupplierFilter?.SupplierId.HasValue == true)
+                parts.Add($"Proveedor: {SelectedSupplierFilter.Label}");
+
+            return parts.Count > 0
+                ? string.Join(" · ", parts)
+                : "Sin filtros activos";
+        }
+    }
 
     /// <summary>
     /// Gets the pagination summary text describing the visible item range.
@@ -674,6 +733,12 @@ public partial class InventoryViewModel : ObservableObject
     /// <summary>Gets whether E6.4 barcode reading and quick stock/sales capture is configured.</summary>
     public bool HasBarcodeScannerService => _barcodeScannerService != null;
 
+    /// <summary>Gets whether at least one QR or barcode action is configured for the Codes dropdown menu.</summary>
+    public bool HasAnyCodeAction => HasQrService || HasQrScannerService || HasBarcodeService || HasBarcodeScannerService;
+
+    /// <summary>Gets whether at least one QR separator should be shown between QR and Barcode menu items.</summary>
+    public bool ShowCodesMenuSeparator => (HasQrService || HasQrScannerService) && (HasBarcodeService || HasBarcodeScannerService);
+
     /// <summary>
     /// Opens the E6.4 barcode scanner modal to look up products, register quick sales, adjust stock on the fly,
     /// or jump directly to a scanned SKU inside the inventory table.
@@ -1090,6 +1155,7 @@ public partial class InventoryViewModel : ObservableObject
             CurrentPage = TotalPages;
 
         UpdateCurrentPageSlice();
+        NotifyFilterIndicators();
     }
 
     /// <summary>
@@ -1162,6 +1228,17 @@ public partial class InventoryViewModel : ObservableObject
         OnPropertyChanged(nameof(PurchasePriceSortIndicator));
         OnPropertyChanged(nameof(SalePriceSortIndicator));
         OnPropertyChanged(nameof(StockSortIndicator));
+    }
+
+    private void NotifyFilterIndicators()
+    {
+        OnPropertyChanged(nameof(ActiveFilterCount));
+        OnPropertyChanged(nameof(HasActiveFilters));
+        OnPropertyChanged(nameof(HasSearchText));
+        OnPropertyChanged(nameof(HasAnyActiveCriteria));
+        OnPropertyChanged(nameof(IsLowStockFilterActive));
+        OnPropertyChanged(nameof(IsShowingAllProducts));
+        OnPropertyChanged(nameof(ActiveFiltersSummaryText));
     }
 
     private void ClearStatus()

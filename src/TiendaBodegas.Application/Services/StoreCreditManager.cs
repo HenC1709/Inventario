@@ -16,18 +16,21 @@ public class StoreCreditManager : IStoreCreditService
     private readonly IAuthService? _authService;
     private readonly IUnitOfWork? _unitOfWork;
     private readonly ISettingsService? _settingsService;
+    private readonly IDispatchRepository? _dispatchRepository;
 
     /// <summary>Initializes a new instance of <see cref="StoreCreditManager"/>.</summary>
     public StoreCreditManager(
         IStoreCreditRepository creditRepository,
         IAuthService? authService = null,
         IUnitOfWork? unitOfWork = null,
-        ISettingsService? settingsService = null)
+        ISettingsService? settingsService = null,
+        IDispatchRepository? dispatchRepository = null)
     {
         _creditRepository = creditRepository ?? throw new ArgumentNullException(nameof(creditRepository));
         _authService = authService;
         _unitOfWork = unitOfWork;
         _settingsService = settingsService;
+        _dispatchRepository = dispatchRepository;
     }
 
     /// <inheritdoc />
@@ -105,6 +108,17 @@ public class StoreCreditManager : IStoreCreditService
         return ExecuteInTransaction(() =>
         {
             var account = GetRequiredAccount(accountId);
+
+            if (account.DispatchId.HasValue)
+            {
+                var linkedDispatch = _dispatchRepository?.GetById(account.DispatchId.Value);
+                if (linkedDispatch == null || linkedDispatch.Status is not (DispatchStatus.Stopped or DispatchStatus.Returned))
+                {
+                    throw new InvalidOperationException(
+                        $"Este crédito está vinculado al envío #ENV-{account.DispatchId.Value:0000}. Detenga o registre la devolución desde el módulo Envíos para mantener sincronizados stock y cartera.");
+                }
+            }
+
             account.Cancel(reason);
             _creditRepository.UpdateAccount(account);
             return ToAccountDto(account);

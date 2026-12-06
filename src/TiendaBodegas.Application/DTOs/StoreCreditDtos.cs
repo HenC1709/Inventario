@@ -109,8 +109,13 @@ public sealed record StoreCreditPaymentDto(
     Guid? ReceivedByGuid,
     string ReceivedByName)
 {
-    /// <summary>Gets the Spanish label for the payment method used for this installment.</summary>
-    public string PaymentMethodLabel => PaymentMethodCatalog.GetLabel(PaymentMethod);
+    /// <summary>Gets whether this ledger entry represents a refund/credit note reversing collected installments.</summary>
+    public bool IsRefund => Amount < 0m;
+
+    /// <summary>Gets the Spanish label for the payment method used for this installment or refund.</summary>
+    public string PaymentMethodLabel => IsRefund
+        ? $"Reembolso ({PaymentMethodCatalog.GetLabel(PaymentMethod)})"
+        : PaymentMethodCatalog.GetLabel(PaymentMethod);
 
     /// <summary>Gets a compact timestamp label.</summary>
     public string DateShort => Date.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);

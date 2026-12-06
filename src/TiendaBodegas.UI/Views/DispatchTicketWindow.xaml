@@ -37,7 +37,8 @@
                             <Border x:Name="Bd"
                                     Background="{TemplateBinding Background}"
                                     CornerRadius="7"
-                                    Padding="{TemplateBinding Padding}">
+                                    Padding="{TemplateBinding Padding}"
+                                    SnapsToDevicePixels="True">
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <Path x:Name="CheckIcon"
                                           Data="M 1,4.5 L 3.8,7.2 L 9,1.5"
@@ -55,10 +56,11 @@
                                 </StackPanel>
                             </Border>
                             <Border x:Name="FocusRing"
-                                    Margin="-1"
-                                    CornerRadius="8"
+                                    Margin="0"
+                                    CornerRadius="7"
                                     BorderThickness="2"
                                     BorderBrush="{DynamicResource Cool600Brush}"
+                                    SnapsToDevicePixels="True"
                                     Visibility="Collapsed"
                                     IsHitTestVisible="False" />
                         </Grid>
@@ -118,10 +120,11 @@
                                 </StackPanel>
                             </Border>
                             <Border x:Name="FocusRing"
-                                    Margin="-1"
-                                    CornerRadius="7"
+                                    Margin="0"
+                                    CornerRadius="6"
                                     BorderThickness="2"
                                     BorderBrush="{DynamicResource Cool600Brush}"
+                                    SnapsToDevicePixels="True"
                                     Visibility="Collapsed"
                                     IsHitTestVisible="False" />
                         </Grid>
@@ -165,10 +168,11 @@
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <Border x:Name="FocusRing"
-                                    Margin="-2"
-                                    CornerRadius="9"
+                                    Margin="0"
+                                    CornerRadius="7"
                                     BorderThickness="2"
                                     BorderBrush="{DynamicResource Cool600Brush}"
+                                    SnapsToDevicePixels="True"
                                     Visibility="Collapsed"
                                     IsHitTestVisible="False" />
                         </Grid>

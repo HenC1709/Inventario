@@ -53,6 +53,41 @@ public class StoreCreditPayment
         CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant();
     }
 
+    /// <summary>Creates a signed negative refund/credit-note ledger entry offsetting prior installments.</summary>
+    public static StoreCreditPayment CreateRefund(
+        int storeCreditAccountId,
+        decimal refundAmount,
+        PaymentMethodType paymentMethod = PaymentMethodType.Cash,
+        string referenceCode = "",
+        string notes = "",
+        Guid? receivedByGuid = null,
+        string receivedByName = "Sistema",
+        DateTime? date = null,
+        string currencyCode = "")
+    {
+        if (storeCreditAccountId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(storeCreditAccountId), "La cuenta de crédito no es válida.");
+
+        if (refundAmount <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(refundAmount), "El monto del reembolso debe ser mayor a cero.");
+
+        if (paymentMethod == PaymentMethodType.StoreCredit)
+            throw new ArgumentException("El medio del reembolso no puede ser Crédito propio.", nameof(paymentMethod));
+
+        return new StoreCreditPayment
+        {
+            StoreCreditAccountId = storeCreditAccountId,
+            Date = date ?? DateTime.Now,
+            Amount = -refundAmount,
+            PaymentMethod = paymentMethod,
+            ReferenceCode = (referenceCode ?? string.Empty).Trim(),
+            Notes = (notes ?? string.Empty).Trim(),
+            ReceivedByGuid = receivedByGuid.HasValue && receivedByGuid.Value != Guid.Empty ? receivedByGuid : null,
+            ReceivedByName = string.IsNullOrWhiteSpace(receivedByName) ? "Sistema" : receivedByName.Trim(),
+            CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant()
+        };
+    }
+
     /// <summary>Hydrates a persisted installment record.</summary>
     public static StoreCreditPayment Hydrate(
         int id,
@@ -91,8 +126,10 @@ public class StoreCreditPayment
             throw new ArgumentOutOfRangeException(nameof(decimalPlaces), "Los decimales deben estar entre 0 y 4.");
 
         var minPositive = decimalPlaces == 0 ? 1m : (decimal)Math.Pow(10, -decimalPlaces);
-        var converted = Math.Round(Amount * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
-        Amount = Amount > 0m && converted == 0m ? minPositive : converted;
+        var sign = Math.Sign(Amount);
+        var absAmount = Math.Abs(Amount);
+        var converted = Math.Round(absAmount * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+        Amount = absAmount > 0m && converted == 0m ? sign * minPositive : sign * converted;
 
         if (!string.IsNullOrWhiteSpace(targetCurrencyCode))
             CurrencyCode = targetCurrencyCode.Trim().ToUpperInvariant();

@@ -197,17 +197,18 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
                 if (!string.IsNullOrWhiteSpace(payment.Notes))
                     noteParts.Add(payment.Notes);
 
+                var isRefund = payment.Amount < 0m;
                 events.Add(new EmployeeAuditEventDto(
                     Date: payment.Date,
                     ActorGuid: payment.ReceivedByGuid,
                     ActorName: payment.ReceivedByName,
                     Category: "Cartera",
-                    ActionLabel: $"Abono crédito · {methodLabel}",
+                    ActionLabel: isRefund ? $"Reembolso crédito · {methodLabel}" : $"Abono crédito · {methodLabel}",
                     ProductSku: $"#CR-{payment.StoreCreditAccountId:0000}",
                     ProductName: customerLabel,
                     QuantityDelta: 0,
                     MonetaryAmount: payment.Amount,
-                    Reference: $"#ABN-{payment.Id:0000}",
+                    Reference: isRefund ? $"#REF-{payment.Id:0000}" : $"#ABN-{payment.Id:0000}",
                     Notes: string.Join(" · ", noteParts)));
             }
         }

@@ -201,11 +201,14 @@ public class StoreCreditAccount
         }
     }
 
-    /// <summary>Voids an open credit account (for example, when an order or dispatch is cancelled).</summary>
+    /// <summary>Voids an open credit account that has no payments recorded yet.</summary>
     public void Cancel(string reason, DateTime? timestamp = null)
     {
         if (Status != StoreCreditStatus.Open)
             throw new InvalidOperationException("Solo se pueden anular créditos en estado Pendiente.");
+
+        if (PaidAmount > 0m)
+            throw new InvalidOperationException("No se puede anular directamente un crédito que ya tiene abonos registrados sin reembolsar el monto cobrado.");
 
         if (string.IsNullOrWhiteSpace(reason))
             throw new ArgumentException("Indique el motivo para anular el crédito.", nameof(reason));
@@ -214,5 +217,28 @@ public class StoreCreditAccount
         var noteSuffix = $"Anulado: {reason.Trim()}";
         Notes = string.IsNullOrWhiteSpace(Notes) ? noteSuffix : $"{Notes} · {noteSuffix}";
         UpdatedAt = timestamp ?? DateTime.Now;
+    }
+
+    /// <summary>
+    /// Voids an open or fully paid credit account (for example, when a linked dispatch is stopped or returned),
+    /// returning the previously collected amount to be recorded as an explicit refund/credit note.
+    /// </summary>
+    public decimal RefundAndCancel(string reason, DateTime? timestamp = null)
+    {
+        if (Status == StoreCreditStatus.Cancelled)
+            throw new InvalidOperationException("El crédito ya se encuentra anulado.");
+
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new ArgumentException("Indique el motivo para anular o reembolsar el crédito.", nameof(reason));
+
+        var refundedAmount = PaidAmount;
+        PaidAmount = 0m;
+        Status = StoreCreditStatus.Cancelled;
+        var noteSuffix = refundedAmount > 0m
+            ? $"Anulado con reembolso/nota crédito ({refundedAmount:0.##}): {reason.Trim()}"
+            : $"Anulado: {reason.Trim()}";
+        Notes = string.IsNullOrWhiteSpace(Notes) ? noteSuffix : $"{Notes} · {noteSuffix}";
+        UpdatedAt = timestamp ?? DateTime.Now;
+        return refundedAmount;
     }
 }
