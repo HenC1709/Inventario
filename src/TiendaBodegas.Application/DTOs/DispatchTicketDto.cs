@@ -33,4 +33,9 @@ public sealed record DispatchTicketDto(
 {
     /// <summary>Gets the product subtotal prior to shipping fee.</summary>
     public decimal ResolvedSubtotal => SubtotalAmount ?? (UnitPrice * Quantity);
+
+    /// <summary>Gets the amount collected by the store (excludes shipping paid directly to the courier on delivery).</summary>
+    public decimal StoreCollectableAmount => ShippingPaidByCustomerOnDelivery
+        ? ResolvedSubtotal
+        : TotalAmount;
 }

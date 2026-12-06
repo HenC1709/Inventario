@@ -118,10 +118,19 @@ public sealed record DispatchOrderDto(
     /// <summary>Gets whether a provider commission (Addi or Sistecrédito) applies to this dispatch.</summary>
     public bool HasCommission => CommissionAmount > 0m;
 
-    /// <summary>Gets the net store payout after any provider commission.</summary>
-    public decimal NetAmount => FeeAddedToCustomer
-        ? SubtotalAmount + ShippingFee
-        : Math.Max(0m, TotalAmount - CommissionAmount);
+    /// <summary>Gets the net store payout after any provider commission, excluding courier-collected COD shipping.</summary>
+    public decimal NetAmount
+    {
+        get
+        {
+            if (IsCashOnDelivery && ShippingPaidByCustomerOnDelivery)
+                return Math.Max(0m, SubtotalAmount - CommissionAmount);
+
+            return FeeAddedToCustomer
+                ? SubtotalAmount + ShippingFee
+                : Math.Max(0m, TotalAmount - CommissionAmount);
+        }
+    }
 
     /// <summary>Gets whether this dispatch uses cash-on-delivery modality.</summary>
     public bool IsCashOnDelivery => PaymentMethod == DispatchPaymentMethod.CashOnDelivery;

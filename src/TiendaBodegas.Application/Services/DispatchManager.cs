@@ -143,14 +143,16 @@ public class DispatchManager : IDispatchService
 
             var shippingFee = request.CustomShippingFee ?? CalculateShippingFee(request.DistanceKm, request.EstimatedMinutes);
             var subtotalAmount = product.SalePrice * request.Quantity;
-            var baseTotalAmount = subtotalAmount + shippingFee;
+            var storeBillableBaseAmount = shippingPaidByCustomer
+                ? subtotalAmount
+                : subtotalAmount + shippingFee;
 
             if (salePaymentMethod == PaymentMethodType.StoreCredit)
             {
                 _ = CustomerDocumentId.Parse(request.CustomerDocument, nameof(request));
 
                 if (string.Equals(settings.CurrencyCode, "COP", StringComparison.OrdinalIgnoreCase)
-                    && baseTotalAmount < StoreCreditAccount.MinimumCopAmount)
+                    && storeBillableBaseAmount < StoreCreditAccount.MinimumCopAmount)
                 {
                     throw new ArgumentOutOfRangeException(
                         nameof(request),
@@ -161,7 +163,7 @@ public class DispatchManager : IDispatchService
             }
             var commissionPercent = settings.GetCommissionPercent(salePaymentMethod);
             var breakdown = PaymentMethodCatalog.CalculateFeeBreakdown(
-                baseTotalAmount,
+                storeBillableBaseAmount,
                 commissionPercent,
                 settings.CreditFeeMode,
                 settings.CurrencyCode);
@@ -535,7 +537,7 @@ public class DispatchManager : IDispatchService
             ProductName: order.ProductName,
             Quantity: order.Quantity,
             UnitPrice: order.UnitPrice,
-            TotalAmount: order.TotalAmount,
+            TotalAmount: dto.StoreCollectableAmount,
             RecipientName: order.RecipientName,
             DestinationAddress: order.DestinationAddress,
             ReferenceCode: order.ReferenceCode,

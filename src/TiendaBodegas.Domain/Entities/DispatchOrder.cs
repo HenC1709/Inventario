@@ -44,9 +44,26 @@ public class DispatchOrder
     public decimal CommissionAmount { get; private set; }
     public bool FeeAddedToCustomer { get; private set; }
     public string CurrencyCode { get; private set; } = string.Empty;
-    public decimal NetAmount => FeeAddedToCustomer
-        ? SubtotalAmount + ShippingFee
-        : Math.Max(0m, TotalAmount - CommissionAmount);
+
+    /// <summary>Gets the amount the store collects on this order (excludes shipping when the customer pays the courier directly).</summary>
+    public decimal StoreCollectableAmount =>
+        PaymentMethod == DispatchPaymentMethod.CashOnDelivery && ShippingPaidByCustomerOnDelivery
+            ? SubtotalAmount
+            : TotalAmount;
+
+    /// <summary>Gets the net store payout after commissions, excluding courier-collected COD shipping.</summary>
+    public decimal NetAmount
+    {
+        get
+        {
+            if (PaymentMethod == DispatchPaymentMethod.CashOnDelivery && ShippingPaidByCustomerOnDelivery)
+                return Math.Max(0m, SubtotalAmount - CommissionAmount);
+
+            return FeeAddedToCustomer
+                ? SubtotalAmount + ShippingFee
+                : Math.Max(0m, TotalAmount - CommissionAmount);
+        }
+    }
 
     /// <summary>
     /// Parameterless constructor for serialization/hydration.

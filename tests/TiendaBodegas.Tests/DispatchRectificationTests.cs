@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
 using TiendaBodegas.Domain.Enums;
+using TiendaBodegas.Domain.Interfaces;
 using TiendaBodegas.UI;
 using TiendaBodegas.UI.Services;
 using TiendaBodegas.UI.ViewModels;
@@ -370,6 +371,129 @@ public class DispatchRectificationTests : IDisposable
         Assert.False(dispatchesVm.IsStoppedOrReturnedFilterActive);
         Assert.Equal(2, dispatchesVm.Dispatches.Count);
         Assert.Equal("Mostrando 2 de 2 envíos", dispatchesVm.FilteredSummaryText);
+    }
+
+    /// <summary>
+    /// Verifies AUD-008: when COD shipping is paid directly by the customer to the courier,
+    /// store NetAmount, StockMovement.NetAmount, DispatchTicketDto, and the 80 mm thermal ticket
+    /// exclude the shipping fee from the store-collectable total while keeping courier fee as reference.
+    /// </summary>
+    [Fact]
+    public void CashOnDelivery_ShippingPaidByCustomer_ExcludesShippingFromNetAmountAndThermalCharge()
+    {
+        using var provider = BuildProvider();
+        DependencyInjection.InitializeDatabase(provider);
+
+        var auth = provider.GetRequiredService<IAuthService>();
+        auth.RegisterInitialAdministrator("admin", "Admin", "admin123");
+
+        var settings = provider.GetRequiredService<ISettingsService>();
+        var catalog = provider.GetRequiredService<ICatalogService>();
+        var inventory = provider.GetRequiredService<IInventoryService>();
+        var dispatchService = provider.GetRequiredService<IDispatchService>();
+        var dispatchRepo = provider.GetRequiredService<IDispatchRepository>();
+        var movementRepo = provider.GetRequiredService<IStockMovementRepository>();
+
+        var supplier = catalog.GetAllSuppliers().First();
+        var product = catalog.CreateProduct(
+            sku: "AUD008-01",
+            name: "Chaqueta Impermeable",
+            category: "Ropa",
+            purchasePrice: 12.00m,
+            salePrice: 25.00m,
+            minStock: 2,
+            supplierId: supplier.Id);
+        inventory.RegisterEntry(product.Id, 10, "Stock inicial AUD-008");
+
+        // Case 1: Customer pays shipping directly to courier (ShippingPaidByCustomerOnDelivery = true).
+        var customerPaidOrder = dispatchService.CreatePendingDispatch(new CreateDispatchRequest(
+            ProductId: product.Id,
+            Quantity: 2,
+            RecipientName: "Laura Gómez",
+            DestinationAddress: "Calle 80 #15-22",
+            PaymentMethod: DispatchPaymentMethod.CashOnDelivery,
+            DistanceKm: 4m,
+            EstimatedMinutes: 15,
+            CustomShippingFee: 10.00m,
+            CourierName: "Mensajero Mateo",
+            ShippingPaidByCustomerOnDelivery: true));
+
+        Assert.Equal(50.00m, customerPaidOrder.SubtotalAmount);
+        Assert.Equal(10.00m, customerPaidOrder.ShippingFee);
+        Assert.Equal(50.00m, customerPaidOrder.StoreCollectableAmount);
+        Assert.Equal(50.00m, customerPaidOrder.NetAmount);
+
+        var persistedCustomerPaidOrder = dispatchRepo.GetById(customerPaidOrder.Id)!;
+        Assert.Equal(50.00m, persistedCustomerPaidOrder.StoreCollectableAmount);
+        Assert.Equal(50.00m, persistedCustomerPaidOrder.NetAmount);
+
+        var customerPaidMovement = movementRepo.GetByProductId(product.Id)
+            .First(m => m.Id == customerPaidOrder.MovementId);
+        Assert.Equal(50.00m, customerPaidMovement.NetAmount);
+
+        dispatchService.ApproveDispatch(customerPaidOrder.Id);
+        var customerPaidTicket = dispatchService.BuildTicketDto(customerPaidOrder.Id);
+        Assert.Equal(50.00m, customerPaidTicket.TotalAmount);
+        Assert.Equal(50.00m, customerPaidTicket.StoreCollectableAmount);
+        Assert.Equal(10.00m, customerPaidTicket.ShippingFee);
+        Assert.True(customerPaidTicket.ShippingPaidByCustomerOnDelivery);
+
+        // Case 2: Store collects shipping included in total (ShippingPaidByCustomerOnDelivery = false).
+        var storeIncludedOrder = dispatchService.CreatePendingDispatch(new CreateDispatchRequest(
+            ProductId: product.Id,
+            Quantity: 2,
+            RecipientName: "Pedro Ruiz",
+            DestinationAddress: "Carrera 7 #40-10",
+            PaymentMethod: DispatchPaymentMethod.CashOnDelivery,
+            DistanceKm: 4m,
+            EstimatedMinutes: 15,
+            CustomShippingFee: 10.00m,
+            CourierName: "Mensajero Mateo",
+            ShippingPaidByCustomerOnDelivery: false));
+
+        Assert.Equal(60.00m, storeIncludedOrder.StoreCollectableAmount);
+        Assert.Equal(60.00m, storeIncludedOrder.NetAmount);
+
+        var storeIncludedMovement = movementRepo.GetByProductId(product.Id)
+            .First(m => m.Id == storeIncludedOrder.MovementId);
+        Assert.Equal(60.00m, storeIncludedMovement.NetAmount);
+
+        dispatchService.ApproveDispatch(storeIncludedOrder.Id);
+        var storeIncludedTicket = dispatchService.BuildTicketDto(storeIncludedOrder.Id);
+        Assert.Equal(60.00m, storeIncludedTicket.TotalAmount);
+        Assert.Equal(60.00m, storeIncludedTicket.StoreCollectableAmount);
+
+        // Verify both 80 mm thermal FlowDocuments on an STA thread.
+        Exception? staException = null;
+        var sta = new Thread(() =>
+        {
+            try
+            {
+                var printer = new WpfPrinterService(settings, (_, _) => true);
+
+                var docCustomerPaid = printer.BuildDispatchTicketDocument(customerPaidTicket, "StockFlow Demo", "USD");
+                var textCustomerPaid = new TextRange(docCustomerPaid.ContentStart, docCustomerPaid.ContentEnd).Text;
+                Assert.Contains("Domicilio: Lo paga el cliente al recibir", textCustomerPaid);
+                Assert.Contains("COBRAR PRODUCTOS (USD): $50.00", textCustomerPaid);
+                Assert.Contains("Domicilio ref. (paga al repartidor): $10.00", textCustomerPaid);
+                Assert.DoesNotContain("VALOR ENVÍO", textCustomerPaid);
+                Assert.DoesNotContain("$60.00", textCustomerPaid);
+
+                var docStoreIncluded = printer.BuildDispatchTicketDocument(storeIncludedTicket, "StockFlow Demo", "USD");
+                var textStoreIncluded = new TextRange(docStoreIncluded.ContentStart, docStoreIncluded.ContentEnd).Text;
+                Assert.Contains("Tarifa de envío", textStoreIncluded);
+                Assert.Contains("VALOR ENVÍO (USD): $60.00", textStoreIncluded);
+            }
+            catch (Exception ex)
+            {
+                staException = ex;
+            }
+        });
+        sta.SetApartmentState(ApartmentState.STA);
+        sta.Start();
+        sta.Join();
+
+        Assert.Null(staException);
     }
 
     private sealed class ProofPickerDialogStub : IDialogService

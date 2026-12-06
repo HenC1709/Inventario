@@ -296,7 +296,7 @@ public class WpfPrinterService : IPrinterService
         var formattedUnitPrice = CurrencyFormatter.Format(ticket.UnitPrice, resolvedCurrency);
         var formattedSubtotal = CurrencyFormatter.Format(ticket.ResolvedSubtotal, resolvedCurrency);
         var formattedShippingFee = CurrencyFormatter.Format(ticket.ShippingFee, resolvedCurrency);
-        var formattedTotal = CurrencyFormatter.Format(ticket.TotalAmount, resolvedCurrency);
+        var formattedStoreCollectable = CurrencyFormatter.Format(ticket.StoreCollectableAmount, resolvedCurrency);
         var folioCode = $"#ENV-{ticket.MovementId:0000}";
 
         var document = new FlowDocument
@@ -450,7 +450,7 @@ public class WpfPrinterService : IPrinterService
         }));
         rowGroup.Rows.Add(detailRow);
 
-        if (ticket.ShippingFee > 0m)
+        if (ticket.ShippingFee > 0m && !ticket.ShippingPaidByCustomerOnDelivery)
         {
             var feeRow = new TableRow();
             feeRow.Cells.Add(new TableCell(new Paragraph(new Run("Tarifa de envío"))
@@ -503,13 +503,27 @@ public class WpfPrinterService : IPrinterService
 
         document.Blocks.Add(CreateDividerParagraph());
 
-        document.Blocks.Add(new Paragraph(new Run($"VALOR ENVÍO ({resolvedCurrency}): {formattedTotal}"))
+        var totalCaption = ticket.ShippingPaidByCustomerOnDelivery
+            ? $"COBRAR PRODUCTOS ({resolvedCurrency}): {formattedStoreCollectable}"
+            : $"VALOR ENVÍO ({resolvedCurrency}): {formattedStoreCollectable}";
+
+        document.Blocks.Add(new Paragraph(new Run(totalCaption))
         {
             TextAlignment = TextAlignment.Right,
             FontSize = 11,
             FontWeight = FontWeights.Bold,
-            Margin = new Thickness(0, 2, 0, 8)
+            Margin = new Thickness(0, 2, 0, ticket.ShippingPaidByCustomerOnDelivery && ticket.ShippingFee > 0m ? 2 : 8)
         });
+
+        if (ticket.ShippingPaidByCustomerOnDelivery && ticket.ShippingFee > 0m)
+        {
+            document.Blocks.Add(new Paragraph(new Run($"Domicilio ref. (paga al repartidor): {formattedShippingFee}"))
+            {
+                TextAlignment = TextAlignment.Right,
+                FontSize = 9,
+                Margin = new Thickness(0, 0, 0, 8)
+            });
+        }
 
         if (_qrCodeService != null)
         {
