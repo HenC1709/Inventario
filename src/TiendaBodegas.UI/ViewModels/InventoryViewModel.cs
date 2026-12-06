@@ -301,7 +301,7 @@ public partial class InventoryViewModel : ObservableObject
     public void LoadData()
     {
         var currentUser = _authService?.CurrentUser;
-        CanManageCatalog = currentUser == null || RolePermissions.CanManageCatalog(currentUser.Role);
+        CanManageCatalog = RolePermissions.IsAuthorized(_authService, RolePermissions.CanManageCatalog);
         ActiveActorShortGuid = currentUser?.ShortGuid ?? string.Empty;
 
         if (_settingsService != null)
@@ -347,10 +347,24 @@ public partial class InventoryViewModel : ObservableObject
             var previousSupplierId = SelectedSupplierFilter?.SupplierId;
             SupplierFilters.Clear();
             SupplierFilters.Add(new SupplierFilterOption(null, "Proveedor: Todos"));
-            foreach (var supplier in _catalogService.GetAllSuppliers()
-                .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
+            if (RolePermissions.IsAuthorized(_authService, RolePermissions.CanAccessSuppliers))
             {
-                SupplierFilters.Add(new SupplierFilterOption(supplier.Id, supplier.Name));
+                foreach (var supplier in _catalogService.GetAllSuppliers()
+                    .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
+                {
+                    SupplierFilters.Add(new SupplierFilterOption(supplier.Id, supplier.Name));
+                }
+            }
+            else
+            {
+                foreach (var supplier in _allItems
+                    .Where(item => item.SupplierId.HasValue && !string.IsNullOrWhiteSpace(item.SupplierName))
+                    .GroupBy(item => item.SupplierId!.Value)
+                    .Select(group => (Id: group.Key, Name: group.First().SupplierName))
+                    .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
+                {
+                    SupplierFilters.Add(new SupplierFilterOption(supplier.Id, supplier.Name));
+                }
             }
 
             SelectedSupplierFilter = previousSupplierId.HasValue

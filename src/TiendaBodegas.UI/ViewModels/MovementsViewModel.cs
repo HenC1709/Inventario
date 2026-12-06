@@ -390,6 +390,12 @@ public partial class MovementsViewModel : ObservableObject
             PaymentMethod: SelectedPaymentMethodFilter?.Method);
 
         Movements.Clear();
+        if (!RolePermissions.IsAuthenticatedOrUnconfigured(_authService))
+        {
+            OnPropertyChanged(nameof(HasNoMovements));
+            return;
+        }
+
         foreach (var movement in _inventoryService.GetMovementDetails(filter))
         {
             Movements.Add(movement);

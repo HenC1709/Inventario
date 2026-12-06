@@ -241,7 +241,7 @@ public class DispatchRectificationTests : IDisposable
 
         var proofFile = Path.Combine(_tempDirectory, "comprobante_nequi.png");
         Directory.CreateDirectory(_tempDirectory);
-        File.WriteAllText(proofFile, "fake-png-content");
+        File.WriteAllBytes(proofFile, new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D });
 
         var dialogStub = new ProofPickerDialogStub(proofFile);
 
@@ -285,7 +285,9 @@ public class DispatchRectificationTests : IDisposable
         Assert.Equal("WhatsApp", prepaidForm.CreatedOrder!.OriginChannel);
         Assert.Equal("Nequi", prepaidForm.CreatedOrder.PaymentPlatform);
         Assert.Equal("NEQ-77501", prepaidForm.CreatedOrder.ReferenceCode);
-        Assert.Equal(proofFile, prepaidForm.CreatedOrder.ProofFilePath);
+        Assert.NotEqual(proofFile, prepaidForm.CreatedOrder.ProofFilePath);
+        Assert.StartsWith(Path.Combine(_tempDirectory, "proofs"), prepaidForm.CreatedOrder.ProofFilePath, StringComparison.OrdinalIgnoreCase);
+        Assert.True(File.Exists(prepaidForm.CreatedOrder.ProofFilePath));
         Assert.True(prepaidForm.CreatedOrder.HasProofFile);
 
         // 2. COD succeeds without reference, ignores stale prepaid fields, and tracks courier + customer-paid shipping.
@@ -328,7 +330,7 @@ public class DispatchRectificationTests : IDisposable
         Assert.True(dispatchesVm.ShowPrepaidVerificationNotes);
         Assert.False(dispatchesVm.ShowCodIncidentReasonBox);
         dispatchesVm.OpenSelectedProofCommand.Execute(null);
-        Assert.Equal(proofFile, dialogStub.LastOpenedFilePath);
+        Assert.Equal(prepaidForm.CreatedOrder.ProofFilePath, dialogStub.LastOpenedFilePath);
 
         dispatchesVm.SelectedDispatch = dispatchesVm.Dispatches.First(d => d.Id == codForm.CreatedOrder.Id);
         Assert.False(dispatchesVm.ShowPrepaidVerificationNotes);

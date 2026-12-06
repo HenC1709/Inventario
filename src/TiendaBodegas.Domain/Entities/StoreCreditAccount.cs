@@ -7,6 +7,9 @@ namespace TiendaBodegas.Domain.Entities;
 /// </summary>
 public class StoreCreditAccount
 {
+    /// <summary>Minimum allowed credit principal when operating in Colombian Pesos (COP).</summary>
+    public const decimal MinimumCopAmount = 300_000m;
+
     public int Id { get; private set; }
     public string CustomerName { get; private set; } = string.Empty;
     public string CustomerDocument { get; private set; } = string.Empty;
@@ -27,6 +30,8 @@ public class StoreCreditAccount
     public Guid? CreatedByGuid { get; private set; }
     public string CreatedByName { get; private set; } = "Sistema";
     public string CurrencyCode { get; private set; } = string.Empty;
+    public int InstallmentCount { get; private set; } = 1;
+    public InstallmentFrequency InstallmentFrequency { get; private set; } = InstallmentFrequency.Monthly;
 
     /// <summary>Parameterless constructor for serialization and hydration.</summary>
     public StoreCreditAccount() { }
@@ -45,17 +50,35 @@ public class StoreCreditAccount
         Guid? createdByGuid = null,
         string createdByName = "Sistema",
         DateTime? createdAt = null,
-        string currencyCode = "")
+        string currencyCode = "",
+        int installmentCount = 1,
+        InstallmentFrequency installmentFrequency = InstallmentFrequency.Monthly)
     {
         if (string.IsNullOrWhiteSpace(customerName))
             throw new ArgumentException("El nombre del cliente es obligatorio para crédito propio.", nameof(customerName));
 
+        var parsedDocument = CustomerDocumentId.Parse(customerDocument, nameof(customerDocument));
+
         if (originalAmount <= 0m)
             throw new ArgumentOutOfRangeException(nameof(originalAmount), "El monto del crédito debe ser mayor a cero.");
 
+        var normalizedCurrency = string.IsNullOrWhiteSpace(currencyCode)
+            ? string.Empty
+            : currencyCode.Trim().ToUpperInvariant();
+
+        if (string.Equals(normalizedCurrency, "COP", StringComparison.OrdinalIgnoreCase)
+            && originalAmount < MinimumCopAmount)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(originalAmount),
+                "El monto mínimo para crédito propio es de $300.000 COP.");
+        }
+
+        InstallmentScheduleCatalog.Validate(installmentCount, installmentFrequency);
+
         var now = createdAt ?? DateTime.Now;
         CustomerName = customerName.Trim();
-        CustomerDocument = (customerDocument ?? string.Empty).Trim();
+        CustomerDocument = parsedDocument.CanonicalValue;
         CustomerPhone = (customerPhone ?? string.Empty).Trim();
         MovementId = movementId.HasValue && movementId.Value > 0 ? movementId : null;
         DispatchId = dispatchId.HasValue && dispatchId.Value > 0 ? dispatchId : null;
@@ -64,12 +87,14 @@ public class StoreCreditAccount
         PaidAmount = 0m;
         Status = StoreCreditStatus.Open;
         CreatedAt = now;
-        DueDate = dueDate?.Date;
+        InstallmentCount = installmentCount;
+        InstallmentFrequency = installmentFrequency;
+        DueDate = InstallmentScheduleCatalog.CalculateDueDate(now, installmentCount, installmentFrequency);
         UpdatedAt = now;
         Notes = (notes ?? string.Empty).Trim();
         CreatedByGuid = createdByGuid.HasValue && createdByGuid.Value != Guid.Empty ? createdByGuid : null;
         CreatedByName = string.IsNullOrWhiteSpace(createdByName) ? "Sistema" : createdByName.Trim();
-        CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant();
+        CurrencyCode = normalizedCurrency;
     }
 
     /// <summary>Hydrates a persisted store credit account record.</summary>
@@ -90,7 +115,9 @@ public class StoreCreditAccount
         string notes,
         Guid? createdByGuid,
         string createdByName,
-        string currencyCode = "")
+        string currencyCode = "",
+        int installmentCount = 1,
+        InstallmentFrequency installmentFrequency = InstallmentFrequency.Monthly)
     {
         return new StoreCreditAccount
         {
@@ -110,7 +137,9 @@ public class StoreCreditAccount
             Notes = notes,
             CreatedByGuid = createdByGuid.HasValue && createdByGuid.Value != Guid.Empty ? createdByGuid : null,
             CreatedByName = string.IsNullOrWhiteSpace(createdByName) ? "Sistema" : createdByName.Trim(),
-            CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant()
+            CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant(),
+            InstallmentCount = Math.Max(1, installmentCount),
+            InstallmentFrequency = Enum.IsDefined(installmentFrequency) ? installmentFrequency : InstallmentFrequency.Monthly
         };
     }
 

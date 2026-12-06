@@ -277,9 +277,7 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
 
     private void EnsureCanAudit()
     {
-        var current = _authService?.CurrentUser;
-        if (current != null && !RolePermissions.CanViewEmployeeAudits(current.Role))
-            throw new InvalidOperationException("Solo el empleador (administrador) puede consultar o exportar auditorías por empleado.");
+        RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanViewEmployeeAudits, "consultar o exportar auditorías por empleado");
     }
 
     private static IEnumerable<T> FilterByDate<T>(

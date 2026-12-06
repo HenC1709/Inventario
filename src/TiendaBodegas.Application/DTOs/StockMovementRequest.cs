@@ -16,4 +16,6 @@ public sealed record StockMovementRequest(
     string CustomerName = "",
     string CustomerDocument = "",
     string CustomerPhone = "",
-    DateTime? CreditDueDate = null);
+    DateTime? CreditDueDate = null,
+    int CreditInstallmentCount = 1,
+    InstallmentFrequency CreditInstallmentFrequency = InstallmentFrequency.Monthly);

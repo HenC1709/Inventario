@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
 using TiendaBodegas.Application.Services;
+using TiendaBodegas.Domain.Entities;
 using TiendaBodegas.Domain.Enums;
 using TiendaBodegas.UI.Services;
 
@@ -18,7 +19,7 @@ namespace TiendaBodegas.UI.ViewModels;
 public partial class DispatchTicketFormViewModel : ValidatableViewModel
 {
     private const string UnspecifiedChannelOption = "Sin especificar";
-    private const string ProofFileFilter = "Comprobantes (*.png;*.jpg;*.jpeg;*.webp;*.pdf)|*.png;*.jpg;*.jpeg;*.webp;*.pdf|Todos los archivos (*.*)|*.*";
+    private const string ProofFileFilter = ProofFileValidator.ProofFileDialogFilter;
 
     private readonly IInventoryService _inventoryService;
     private readonly IDispatchService? _dispatchService;
@@ -95,13 +96,23 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
     private PaymentMethodType _selectedPrepaidMethod = PaymentMethodType.Transfer;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CustomerDocumentMaxLength))]
+    [NotifyPropertyChangedFor(nameof(CustomerDocumentPlaceholder))]
+    private CustomerDocumentType _selectedCustomerDocumentType = CustomerDocumentType.Cc;
+
+    [ObservableProperty]
     private string _customerDocument = string.Empty;
 
     [ObservableProperty]
     private string _customerPhone = string.Empty;
 
     [ObservableProperty]
-    private DateTime? _creditDueDate;
+    [NotifyPropertyChangedFor(nameof(CreditInstallmentPreviewText))]
+    private InstallmentFrequency _selectedCreditFrequency = InstallmentFrequency.Monthly;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CreditInstallmentPreviewText))]
+    private int _selectedCreditInstallmentCount = 1;
 
     [ObservableProperty]
     private string _referenceCode = string.Empty;
@@ -144,6 +155,9 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
     private string _referenceError = string.Empty;
 
     [ObservableProperty]
+    private string _customerDocumentError = string.Empty;
+
+    [ObservableProperty]
     private string _formError = string.Empty;
 
     /// <summary>Gets selectable in-stock products when opened from the Envíos tab.</summary>
@@ -173,6 +187,31 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
 
     /// <summary>Gets enabled non-COD store payment methods available under Pago previo / Crédito.</summary>
     public ObservableCollection<PaymentMethodOption> PrepaidPaymentMethods { get; } = new();
+
+    /// <summary>Gets selectable customer identity document types (CC and PPT).</summary>
+    public IReadOnlyList<CustomerDocumentTypeOption> CustomerDocumentTypes { get; } =
+        CustomerDocumentPickerHelper.CreateOptions();
+
+    /// <summary>Gets the maximum allowed digit length for <see cref="SelectedCustomerDocumentType"/>.</summary>
+    public int CustomerDocumentMaxLength => CustomerDocumentId.GetMaxDigits(SelectedCustomerDocumentType);
+
+    /// <summary>Gets the digit range hint matching <see cref="SelectedCustomerDocumentType"/>.</summary>
+    public string CustomerDocumentPlaceholder => CustomerDocumentPickerHelper.GetPlaceholder(SelectedCustomerDocumentType);
+
+    /// <summary>Gets selectable installment frequencies (Mensual up to 12, Quincenal up to 24).</summary>
+    public IReadOnlyList<InstallmentFrequencyOption> CreditInstallmentFrequencies { get; } =
+        InstallmentPickerHelper.CreateFrequencyOptions();
+
+    /// <summary>Gets selectable deferred installment counts matching <see cref="SelectedCreditFrequency"/>.</summary>
+    public ObservableCollection<InstallmentCountOption> CreditInstallmentCountOptions { get; } = new();
+
+    /// <summary>Gets a live summary of the store credit deferred installment plan and automatic due date.</summary>
+    public string CreditInstallmentPreviewText =>
+        InstallmentPickerHelper.BuildPreviewText(
+            CalculateSubtotal() + CalculateParsedShippingFee(),
+            SelectedCreditInstallmentCount,
+            SelectedCreditFrequency,
+            CurrencyCode);
 
     /// <summary>Gets whether the selected prepaid/credit method is bank transfer (showing Nequi/Bancolombia selector).</summary>
     public bool IsPrepaidTransfer => SelectedPrepaidMethod == PaymentMethodType.Transfer;
@@ -399,6 +438,10 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
             PrepaidPaymentMethods.Add(new PaymentMethodOption(PaymentMethodType.Transfer, PaymentMethodCatalog.GetLabel(PaymentMethodType.Transfer)));
 
         _selectedPrepaidMethod = PrepaidPaymentMethods[0].Method;
+        _selectedCreditInstallmentCount = InstallmentPickerHelper.RefreshCountOptions(
+            CreditInstallmentCountOptions,
+            _selectedCreditFrequency,
+            _selectedCreditInstallmentCount);
 
         RecalculateSuggestedShippingFee();
     }
@@ -407,16 +450,41 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
     {
         ValidateQuantity();
         OnPropertyChanged(nameof(PrepaidCommissionPreviewText));
+        OnPropertyChanged(nameof(CreditInstallmentPreviewText));
     }
 
     partial void OnQuantityTextChanged(string value)
     {
         ValidateQuantity();
         OnPropertyChanged(nameof(PrepaidCommissionPreviewText));
+        OnPropertyChanged(nameof(CreditInstallmentPreviewText));
     }
 
     partial void OnRecipientNameChanged(string value) => ValidateRecipient();
     partial void OnDestinationAddressChanged(string value) => ValidateDestination();
+
+    partial void OnSelectedCustomerDocumentTypeChanged(CustomerDocumentType value)
+    {
+        FormError = string.Empty;
+        if (IsPrepaid && IsPrepaidStoreCredit && !string.IsNullOrWhiteSpace(CustomerDocument))
+            ValidateCustomerDocument();
+    }
+
+    partial void OnCustomerDocumentChanged(string value)
+    {
+        FormError = string.Empty;
+        if (IsPrepaid && IsPrepaidStoreCredit)
+            ValidateCustomerDocument();
+    }
+
+    partial void OnSelectedCreditFrequencyChanged(InstallmentFrequency value)
+    {
+        SelectedCreditInstallmentCount = InstallmentPickerHelper.RefreshCountOptions(
+            CreditInstallmentCountOptions,
+            value,
+            SelectedCreditInstallmentCount);
+        OnPropertyChanged(nameof(CreditInstallmentPreviewText));
+    }
 
     partial void OnSelectedPrepaidMethodChanged(PaymentMethodType value)
     {
@@ -426,10 +494,15 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
             ReferenceError = string.Empty;
             SetPropertyError(nameof(ReferenceCode), string.Empty);
         }
-        else if (!string.IsNullOrWhiteSpace(ReferenceError))
+        else
         {
-            ValidateReferenceCode();
+            CustomerDocumentError = string.Empty;
+            SetPropertyError(nameof(CustomerDocument), string.Empty);
+            if (!string.IsNullOrWhiteSpace(ReferenceError))
+                ValidateReferenceCode();
         }
+
+        OnPropertyChanged(nameof(CreditInstallmentPreviewText));
     }
 
     partial void OnIsCashOnDeliveryChanged(bool value)
@@ -439,6 +512,8 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
         {
             ReferenceError = string.Empty;
             SetPropertyError(nameof(ReferenceCode), string.Empty);
+            CustomerDocumentError = string.Empty;
+            SetPropertyError(nameof(CustomerDocument), string.Empty);
         }
         else if (!string.IsNullOrWhiteSpace(ReferenceError))
         {
@@ -448,6 +523,7 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
         OnPropertyChanged(nameof(IsPrepaidReferenceRequired));
         OnPropertyChanged(nameof(ShowPrepaidCommissionPreview));
         OnPropertyChanged(nameof(PrepaidCommissionPreviewText));
+        OnPropertyChanged(nameof(CreditInstallmentPreviewText));
         PaymentModeChanged?.Invoke(value);
     }
 
@@ -478,6 +554,7 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
 
         ValidateRouteAndFee();
         OnPropertyChanged(nameof(PrepaidCommissionPreviewText));
+        OnPropertyChanged(nameof(CreditInstallmentPreviewText));
     }
 
     /// <summary>Selects cash-on-delivery (contra entrega) modality.</summary>
@@ -500,9 +577,18 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
     [RelayCommand]
     public void AttachProof()
     {
+        FormError = string.Empty;
         var selectedPath = _dialogService?.ShowOpenFileDialog(ProofFileFilter);
-        if (!string.IsNullOrWhiteSpace(selectedPath))
-            ProofFilePath = selectedPath;
+        if (string.IsNullOrWhiteSpace(selectedPath))
+            return;
+
+        if (!ProofFileValidator.TryValidateProofFile(selectedPath, out var normalizedPath, out var error))
+        {
+            FormError = error;
+            return;
+        }
+
+        ProofFilePath = normalizedPath;
     }
 
     /// <summary>Clears any attached payment proof file.</summary>
@@ -522,13 +608,25 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
         ValidateDestination();
         ValidateRouteAndFee();
         ValidateReferenceCode();
+        ValidateCustomerDocument();
 
         if (HasErrors
             || !TryParsePositiveInt(QuantityText, out var quantity)
             || !TryParseNonNegativeDecimal(DistanceKmText, out var distanceKm)
             || !TryParseNonNegativeInt(EstimatedMinutesText, out var estimatedMinutes)
-            || !TryParseNonNegativeDecimal(ShippingFeeText, out var shippingFee))
+            || !TryParseShippingFee(ShippingFeeText, CurrencyCode, out var shippingFee))
         {
+            ValidationFailed?.Invoke();
+            return;
+        }
+
+        if (IsManagedDispatchFlow
+            && IsPrepaid
+            && IsPrepaidStoreCredit
+            && string.Equals(CurrencyCode, "COP", StringComparison.OrdinalIgnoreCase)
+            && (UnitPrice * quantity) + shippingFee < StoreCreditAccount.MinimumCopAmount)
+        {
+            FormError = "El monto mínimo para crédito propio es de $300.000 COP.";
             ValidationFailed?.Invoke();
             return;
         }
@@ -568,9 +666,13 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
                     IsCashOnDelivery ? CourierName : string.Empty,
                     IsCashOnDelivery && ShippingPaidByCustomerOnDelivery,
                     IsCashOnDelivery ? PaymentMethodType.Cash : SelectedPrepaidMethod,
-                    IsPrepaid && IsPrepaidStoreCredit ? CustomerDocument : string.Empty,
+                    IsPrepaid && IsPrepaidStoreCredit
+                        ? CustomerDocumentId.Create(SelectedCustomerDocumentType, CustomerDocument).CanonicalValue
+                        : string.Empty,
                     IsPrepaid && IsPrepaidStoreCredit ? CustomerPhone : string.Empty,
-                    IsPrepaid && IsPrepaidStoreCredit ? CreditDueDate : null));
+                    null,
+                    IsPrepaid && IsPrepaidStoreCredit ? SelectedCreditInstallmentCount : 1,
+                    IsPrepaid && IsPrepaidStoreCredit ? SelectedCreditFrequency : InstallmentFrequency.Monthly));
 
                 RequestClose?.Invoke(true);
                 return;
@@ -613,7 +715,7 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
 
     private decimal CalculateParsedShippingFee()
     {
-        return TryParseNonNegativeDecimal(ShippingFeeText, out var parsedFee) ? parsedFee : 0m;
+        return TryParseShippingFee(ShippingFeeText, CurrencyCode, out var parsedFee) ? parsedFee : 0m;
     }
 
     private void RecalculateSuggestedShippingFee()
@@ -677,7 +779,7 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
     {
         var valid = TryParseNonNegativeDecimal(DistanceKmText, out _)
             && TryParseNonNegativeInt(EstimatedMinutesText, out _)
-            && TryParseNonNegativeDecimal(ShippingFeeText, out _);
+            && TryParseShippingFee(ShippingFeeText, CurrencyCode, out _);
 
         var error = valid ? string.Empty : "Distancia, tiempo (min) y costo de envío deben ser valores válidos mayores o iguales a 0.";
         RouteError = error;
@@ -696,6 +798,17 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
         SetPropertyError(nameof(ReferenceCode), error);
     }
 
+    private void ValidateCustomerDocument()
+    {
+        var error = IsManagedDispatchFlow && IsPrepaid && IsPrepaidStoreCredit
+            && !CustomerDocumentId.TryCreate(SelectedCustomerDocumentType, CustomerDocument, out _, out var docError)
+            ? docError
+            : string.Empty;
+
+        CustomerDocumentError = error;
+        SetPropertyError(nameof(CustomerDocument), error);
+    }
+
     private static bool TryParsePositiveInt(string? text, out int value)
     {
         value = 0;
@@ -712,6 +825,15 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
 
         return int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value)
             && value >= 0;
+    }
+
+    private static bool TryParseShippingFee(string? text, string currencyCode, out decimal value)
+    {
+        value = 0m;
+        if (string.IsNullOrWhiteSpace(text))
+            return true;
+
+        return MonetaryInputParser.TryParseNonNegative(text, currencyCode, out value);
     }
 
     private static bool TryParseNonNegativeDecimal(string? text, out decimal value)

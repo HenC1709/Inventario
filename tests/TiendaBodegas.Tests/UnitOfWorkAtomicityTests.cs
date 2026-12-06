@@ -41,7 +41,7 @@ public sealed class UnitOfWorkAtomicityTests : IDisposable
         var failingRepo = new FaultyStoreCreditRepository(realRepo, failOnUpdateAccount: true);
 
         var setupManager = new StoreCreditManager(realRepo, unitOfWork: uow);
-        var account = setupManager.CreateManualCredit(new CreateStoreCreditRequest("Ana Gómez", 100m, "Factura #1"));
+        var account = setupManager.CreateManualCredit(new CreateStoreCreditRequest("Ana Gómez", 100m, "Factura #1", CustomerDocument: "1020304050"));
 
         var manager = new StoreCreditManager(failingRepo, unitOfWork: uow);
         Assert.Throws<IOException>(() =>
@@ -85,7 +85,8 @@ public sealed class UnitOfWorkAtomicityTests : IDisposable
             PaymentMethod: DispatchPaymentMethod.Prepaid,
             RecipientName: "Carlos Ruiz",
             DestinationAddress: "Calle 10 #5-20",
-            SalePaymentMethod: PaymentMethodType.StoreCredit));
+            SalePaymentMethod: PaymentMethodType.StoreCredit,
+            CustomerDocument: "1020304050"));
 
         var faultyMovementRepo = new FaultyStockMovementRepository(movementRepo, failOnAdd: true);
         var failingDispatchManager = new DispatchManager(
@@ -134,7 +135,8 @@ public sealed class UnitOfWorkAtomicityTests : IDisposable
             PaymentMethod: DispatchPaymentMethod.Prepaid,
             RecipientName: "Laura Díaz",
             DestinationAddress: "Av. Central 45",
-            SalePaymentMethod: PaymentMethodType.StoreCredit)));
+            SalePaymentMethod: PaymentMethodType.StoreCredit,
+            CustomerDocument: "1020304050")));
 
         Assert.Empty(dispatchRepo.GetAll());
         Assert.Single(movementRepo.GetByProductId(product.Id));
@@ -171,7 +173,8 @@ public sealed class UnitOfWorkAtomicityTests : IDisposable
             MovementType: MovementType.Exit,
             Notes: "Venta a crédito",
             PaymentMethod: PaymentMethodType.StoreCredit,
-            CustomerName: "Pedro Silva")));
+            CustomerName: "Pedro Silva",
+            CustomerDocument: "1020304050")));
 
         Assert.Equal(15, inventory.GetTotalStockByProduct(product.Id));
         Assert.Single(movementRepo.GetByProductId(product.Id));
@@ -263,7 +266,7 @@ public sealed class UnitOfWorkAtomicityTests : IDisposable
         var repo = new SqliteStoreCreditRepository(context);
         var manager = new StoreCreditManager(repo, unitOfWork: uow);
 
-        var account = manager.CreateManualCredit(new CreateStoreCreditRequest("María López", 100m, "Pedido #9"));
+        var account = manager.CreateManualCredit(new CreateStoreCreditRequest("María López", 100m, "Pedido #9", CustomerDocument: "1020304050"));
 
         var barrier = new ManualResetEventSlim(false);
         var tasks = Enumerable.Range(0, 2).Select(_ => Task.Run(() =>

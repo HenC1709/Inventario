@@ -34,6 +34,7 @@ public class StoreCreditManager : IStoreCreditService
     public StoreCreditAccountDto CreateManualCredit(CreateStoreCreditRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        RolePermissions.EnsureAuthenticated(_authService, "registrar créditos propios");
 
         var (actorGuid, actorName) = ResolveCurrentActorIdentity();
         var summary = string.IsNullOrWhiteSpace(request.ProductSummary)
@@ -48,11 +49,13 @@ public class StoreCreditManager : IStoreCreditService
             dispatchId: null,
             customerDocument: request.CustomerDocument,
             customerPhone: request.CustomerPhone,
-            dueDate: request.DueDate,
+            dueDate: null,
             notes: request.Notes,
             createdByGuid: actorGuid,
             createdByName: actorName,
-            currencyCode: ResolveActiveCurrency());
+            currencyCode: ResolveActiveCurrency(),
+            installmentCount: request.InstallmentCount,
+            installmentFrequency: request.InstallmentFrequency);
 
         _creditRepository.AddAccount(account);
         return ToAccountDto(account);
@@ -62,6 +65,7 @@ public class StoreCreditManager : IStoreCreditService
     public StoreCreditPaymentDto RegisterPayment(RegisterStoreCreditPaymentRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        RolePermissions.EnsureAuthenticated(_authService, "registrar abonos de cartera");
 
         if (request.PaymentMethod == PaymentMethodType.StoreCredit)
             throw new ArgumentException("No se puede registrar un abono usando Crédito propio como medio de pago.", nameof(request));
@@ -96,9 +100,7 @@ public class StoreCreditManager : IStoreCreditService
     /// <inheritdoc />
     public StoreCreditAccountDto CancelCredit(int accountId, string reason)
     {
-        var user = _authService?.CurrentUser;
-        if (user != null && !RolePermissions.CanCancelStoreCredit(user.Role))
-            throw new InvalidOperationException("Solo el empleador (administrador) tiene permiso para anular créditos propios.");
+        RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanCancelStoreCredit, "anular créditos propios");
 
         return ExecuteInTransaction(() =>
         {
@@ -230,7 +232,9 @@ public class StoreCreditManager : IStoreCreditService
             account.UpdatedAt,
             account.Notes,
             account.CreatedByGuid,
-            account.CreatedByName);
+            account.CreatedByName,
+            account.InstallmentCount,
+            account.InstallmentFrequency);
     }
 
     private static StoreCreditPaymentDto ToPaymentDto(StoreCreditPayment payment)

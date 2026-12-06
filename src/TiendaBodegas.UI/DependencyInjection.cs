@@ -33,6 +33,8 @@ public static class DependencyInjection
         services.AddSingleton<IAppLogger>(sp =>
             new SerilogAppLogger(AppDataPaths.GetLogsDirectory(sp.GetRequiredService<SqliteDataContext>().DataDirectory)));
         services.AddSingleton<IDatabaseBackupService, SqliteBackupService>();
+        services.AddSingleton<IProofStorageService>(sp =>
+            new LocalProofStorageService(sp.GetRequiredService<SqliteDataContext>().DataDirectory));
 
         services.AddSingleton<ISupplierRepository, SqliteSupplierRepository>();
         services.AddSingleton<IProductRepository, SqliteProductRepository>();

@@ -18,6 +18,7 @@ public partial class App : System.Windows.Application
     private ServiceProvider? _serviceProvider;
     private MainWindow? _mainWindow;
     private bool _logoutRequested;
+    private bool _logoutSubscribed;
 
     /// <summary>
     /// Initializes the DI container, migrates or seeds SQLite data, registers global error handlers, and displays the main window.
@@ -40,7 +41,6 @@ public partial class App : System.Windows.Application
         _serviceProvider.GetRequiredService<ThemeService>().ApplyCurrent();
 
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        _serviceProvider.GetRequiredService<MainViewModel>().LogoutRequested += OnLogoutRequested;
         StartSession();
     }
 
@@ -59,7 +59,14 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        _serviceProvider.GetRequiredService<MainViewModel>().StartSession();
+        var mainViewModel = _serviceProvider.GetRequiredService<MainViewModel>();
+        if (!_logoutSubscribed)
+        {
+            mainViewModel.LogoutRequested += OnLogoutRequested;
+            _logoutSubscribed = true;
+        }
+
+        mainViewModel.StartSession();
 
         _mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
         MainWindow = _mainWindow;

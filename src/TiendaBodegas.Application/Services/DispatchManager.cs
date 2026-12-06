@@ -20,6 +20,7 @@ public class DispatchManager : IDispatchService
     private readonly IAuthService? _authService;
     private readonly IStoreCreditRepository? _storeCreditRepository;
     private readonly IUnitOfWork? _unitOfWork;
+    private readonly IProofStorageService? _proofStorageService;
 
     /// <summary>
     /// Initializes a new instance of <see cref="DispatchManager"/>.
@@ -32,7 +33,8 @@ public class DispatchManager : IDispatchService
         IProductModificationRepository? modificationRepository = null,
         IAuthService? authService = null,
         IStoreCreditRepository? storeCreditRepository = null,
-        IUnitOfWork? unitOfWork = null)
+        IUnitOfWork? unitOfWork = null,
+        IProofStorageService? proofStorageService = null)
     {
         _dispatchRepository = dispatchRepository ?? throw new ArgumentNullException(nameof(dispatchRepository));
         _productRepository = productRepository ?? throw new ArgumentNullException(nameof(productRepository));
@@ -42,6 +44,7 @@ public class DispatchManager : IDispatchService
         _authService = authService;
         _storeCreditRepository = storeCreditRepository;
         _unitOfWork = unitOfWork;
+        _proofStorageService = proofStorageService;
     }
 
     /// <inheritdoc />
@@ -65,6 +68,7 @@ public class DispatchManager : IDispatchService
     public DispatchOrderDto CreatePendingDispatch(CreateDispatchRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        RolePermissions.EnsureAuthenticated(_authService, "registrar envíos");
 
         if (request.Quantity <= 0)
             throw new ArgumentOutOfRangeException(nameof(request), "La cantidad a enviar debe ser mayor a cero.");
@@ -119,7 +123,14 @@ public class DispatchManager : IDispatchService
                     ? PaymentMethodCatalog.GetLabel(salePaymentMethod)
                     : rawPlatform)
                 : string.Empty;
-            var proofFilePath = isPrepaid ? (request.ProofFilePath ?? string.Empty).Trim() : string.Empty;
+            var rawProofPath = isPrepaid ? (request.ProofFilePath ?? string.Empty).Trim() : string.Empty;
+            var proofFilePath = string.Empty;
+            if (!string.IsNullOrWhiteSpace(rawProofPath))
+            {
+                proofFilePath = _proofStorageService != null
+                    ? _proofStorageService.StoreValidatedProof(rawProofPath)
+                    : ProofFileValidator.ValidateProofFile(rawProofPath);
+            }
             var courierName = isPrepaid ? string.Empty : (request.CourierName ?? string.Empty).Trim();
             var shippingPaidByCustomer = !isPrepaid && request.ShippingPaidByCustomerOnDelivery;
 
@@ -133,6 +144,21 @@ public class DispatchManager : IDispatchService
             var shippingFee = request.CustomShippingFee ?? CalculateShippingFee(request.DistanceKm, request.EstimatedMinutes);
             var subtotalAmount = product.SalePrice * request.Quantity;
             var baseTotalAmount = subtotalAmount + shippingFee;
+
+            if (salePaymentMethod == PaymentMethodType.StoreCredit)
+            {
+                _ = CustomerDocumentId.Parse(request.CustomerDocument, nameof(request));
+
+                if (string.Equals(settings.CurrencyCode, "COP", StringComparison.OrdinalIgnoreCase)
+                    && baseTotalAmount < StoreCreditAccount.MinimumCopAmount)
+                {
+                    throw new ArgumentOutOfRangeException(
+                        nameof(request),
+                        "El monto mínimo para crédito propio es de $300.000 COP.");
+                }
+
+                InstallmentScheduleCatalog.Validate(request.CreditInstallmentCount, request.CreditInstallmentFrequency);
+            }
             var commissionPercent = settings.GetCommissionPercent(salePaymentMethod);
             var breakdown = PaymentMethodCatalog.CalculateFeeBreakdown(
                 baseTotalAmount,
@@ -223,12 +249,14 @@ public class DispatchManager : IDispatchService
                     dispatchId: order.Id,
                     customerDocument: request.CustomerDocument,
                     customerPhone: request.CustomerPhone,
-                    dueDate: request.CreditDueDate,
+                    dueDate: null,
                     notes: request.Notes,
                     createdByGuid: actorGuid,
                     createdByName: actor,
                     createdAt: order.CreatedAt,
-                    currencyCode: settings.CurrencyCode);
+                    currencyCode: settings.CurrencyCode,
+                    installmentCount: request.CreditInstallmentCount,
+                    installmentFrequency: request.CreditInstallmentFrequency);
                 _storeCreditRepository.AddAccount(creditAccount);
             }
 
@@ -487,6 +515,8 @@ public class DispatchManager : IDispatchService
     /// <inheritdoc />
     public DispatchTicketDto BuildTicketDto(int dispatchId)
     {
+        EnsureAdministrator("generar o imprimir tickets de envío");
+
         var order = GetRequiredOrder(dispatchId);
         if (order.Status is not (DispatchStatus.Approved or DispatchStatus.Dispatched))
         {
@@ -551,9 +581,7 @@ public class DispatchManager : IDispatchService
 
     private void EnsureAdministrator(string actionDescription)
     {
-        var user = _authService?.CurrentUser;
-        if (user != null && !RolePermissions.CanApproveDispatches(user.Role))
-            throw new InvalidOperationException($"Solo el empleador (administrador) tiene permiso para {actionDescription}.");
+        RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanApproveDispatches, actionDescription);
     }
 
     private int CalculateProductStock(int productId)

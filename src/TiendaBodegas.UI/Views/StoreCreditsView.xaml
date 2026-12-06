@@ -4,7 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:conv="clr-namespace:TiendaBodegas.UI.Converters"
-             xmlns:controls="clr-namespace:TiendaBodegas.UI.Views.Controls"
+             xmlns:behaviors="clr-namespace:TiendaBodegas.UI.Behaviors"
              mc:Ignorable="d"
              d:DesignHeight="640" d:DesignWidth="1020">
     <UserControl.Resources>
@@ -135,9 +135,9 @@
                            Margin="0,0,0,10" />
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="2*" />
+                        <ColumnDefinition Width="1.6*" />
                         <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="1.5*" />
                         <ColumnDefinition Width="10" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="10" />
@@ -151,11 +151,29 @@
                                  Style="{StaticResource ModernTextBoxStyle}" />
                     </StackPanel>
                     <StackPanel Grid.Column="2">
-                        <TextBlock Text="Cédula / NIT" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
-                        <TextBox Text="{Binding ManualCustomerDocument, UpdateSourceTrigger=PropertyChanged}"
-                                 Tag="Opcional"
-                                 AutomationProperties.Name="Documento del cliente"
-                                 Style="{StaticResource ModernTextBoxStyle}" />
+                        <TextBlock Text="Cédula o PPT *" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="74" />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox Grid.Column="0"
+                                      ItemsSource="{Binding DocumentTypes}"
+                                      SelectedValue="{Binding SelectedManualDocumentType, Mode=TwoWay}"
+                                      SelectedValuePath="Type"
+                                      DisplayMemberPath="Code"
+                                      ToolTip="CC: Cédula de Ciudadanía (6-10 dígitos) | PPT: Permiso por Protección Temporal (6-9 dígitos)"
+                                      AutomationProperties.Name="Tipo de documento: CC o PPT"
+                                      Style="{StaticResource ModernComboBoxStyle}" />
+                            <TextBox Grid.Column="2"
+                                     Text="{Binding ManualCustomerDocument, UpdateSourceTrigger=PropertyChanged}"
+                                     MaxLength="{Binding ManualDocumentMaxLength}"
+                                     behaviors:DigitsOnlyBehavior.EnableDigitsOnly="True"
+                                     Tag="{Binding ManualDocumentPlaceholder}"
+                                     AutomationProperties.Name="Número de Cédula o PPT sin letras"
+                                     Style="{StaticResource ModernTextBoxStyle}" />
+                        </Grid>
                     </StackPanel>
                     <StackPanel Grid.Column="4">
                         <TextBlock Text="Teléfono" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
@@ -167,17 +185,20 @@
                     <StackPanel Grid.Column="6">
                         <TextBlock Text="Monto *" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
                         <TextBox Text="{Binding ManualAmountText, UpdateSourceTrigger=PropertyChanged}"
-                                 Tag="Ej. 50000"
-                                 AutomationProperties.Name="Monto inicial del crédito"
+                                 behaviors:NumericGroupingBehavior.EnableDotGrouping="True"
+                                 Tag="{Binding ManualAmountPlaceholder}"
+                                 AutomationProperties.Name="Monto inicial del crédito (mínimo 300.000 pesos en COP)"
                                  Style="{StaticResource ModernTextBoxStyle}" />
                     </StackPanel>
                 </Grid>
 
                 <Grid Margin="0,10,0,0">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="2*" />
+                        <ColumnDefinition Width="1.4*" />
                         <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="165" />
+                        <ColumnDefinition Width="170" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="175" />
                         <ColumnDefinition Width="10" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="10" />
@@ -191,23 +212,49 @@
                                  Style="{StaticResource ModernTextBoxStyle}" />
                     </StackPanel>
                     <StackPanel Grid.Column="2">
-                        <TextBlock Text="Fecha límite" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
-                        <controls:ModernDateSelector SelectedDate="{Binding ManualDueDate, Mode=TwoWay}"
-                                                     Placeholder="Opcional" />
+                        <TextBlock Text="Frecuencia *" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                        <ComboBox ItemsSource="{Binding InstallmentFrequencies}"
+                                  SelectedValue="{Binding SelectedManualFrequency, Mode=TwoWay}"
+                                  SelectedValuePath="Frequency"
+                                  DisplayMemberPath="Label"
+                                  AutomationProperties.Name="Frecuencia de cuotas: mensual o quincenal"
+                                  Style="{StaticResource ModernComboBoxStyle}" />
                     </StackPanel>
                     <StackPanel Grid.Column="4">
+                        <TextBlock Text="Cuotas a diferir *" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                        <ComboBox ItemsSource="{Binding ManualInstallmentCountOptions}"
+                                  SelectedValue="{Binding SelectedManualInstallmentCount, Mode=TwoWay}"
+                                  SelectedValuePath="Count"
+                                  DisplayMemberPath="Label"
+                                  AutomationProperties.Name="Número de cuotas a diferir"
+                                  Style="{StaticResource ModernComboBoxStyle}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="6">
                         <TextBlock Text="Notas" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
                         <TextBox Text="{Binding ManualNotes, UpdateSourceTrigger=PropertyChanged}"
                                  Tag="Observación opcional"
                                  AutomationProperties.Name="Notas del crédito"
                                  Style="{StaticResource ModernTextBoxStyle}" />
                     </StackPanel>
-                    <Button Grid.Column="6"
+                    <Button Grid.Column="8"
                             Content="Guardar crédito"
                             Command="{Binding CreateManualCreditCommand}"
                             Style="{StaticResource PrimaryButtonStyle}"
                             VerticalAlignment="Bottom" />
                 </Grid>
+
+                <Border Background="{DynamicResource Cool50Brush}"
+                        BorderBrush="{DynamicResource Cool200Brush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="10,6"
+                        Margin="0,10,0,0">
+                    <TextBlock Text="{Binding ManualInstallmentPreviewText}"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource Cool800Brush}"
+                               TextWrapping="Wrap" />
+                </Border>
             </StackPanel>
         </Border>
 
@@ -228,7 +275,7 @@
 
                 <TextBox Grid.Column="0"
                          Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                         Tag="Buscar por cliente, cédula, teléfono, folio (#CR-0001) o producto..."
+                         Tag="Buscar por cliente, cédula o PPT, teléfono, folio (#CR-0001) o producto..."
                          AutomationProperties.Name="Buscar créditos propios"
                          Style="{StaticResource ModernTextBoxStyle}"
                          Margin="0,0,10,0" />
@@ -336,8 +383,8 @@
                                                    Margin="0,2,0,0">
                                             <Run Text="{Binding OriginLabel, Mode=OneWay}" />
                                             <Run Text=" · " />
-                                            <Run Text="{Binding CreatedAtShort, Mode=OneWay}" />
-                                            <Run Text=" · Límite: " />
+                                            <Run Text="{Binding InstallmentPlanLabel, Mode=OneWay}" />
+                                            <Run Text=" · Vence: " />
                                             <Run Text="{Binding DueDateLabel, Mode=OneWay}" />
                                         </TextBlock>
                                     </StackPanel>
@@ -475,7 +522,7 @@
                                            Foreground="{DynamicResource Stone600Brush}"
                                            Margin="0,0,12,2"
                                            Visibility="{Binding SelectedAccount.HasCustomerDocument, Converter={StaticResource BoolToVisibility}}">
-                                    <Run Text="Doc.: " FontWeight="SemiBold" />
+                                    <Run Text="Cédula / PPT: " FontWeight="SemiBold" />
                                     <Run Text="{Binding SelectedAccount.CustomerDocument, Mode=OneWay}" />
                                 </TextBlock>
                                 <TextBlock FontSize="12"
@@ -487,8 +534,14 @@
                                 </TextBlock>
                                 <TextBlock FontSize="12"
                                            Foreground="{DynamicResource Stone600Brush}"
+                                           Margin="0,0,12,2">
+                                    <Run Text="Plan: " FontWeight="SemiBold" />
+                                    <Run Text="{Binding SelectedAccount.InstallmentPlanLabel, Mode=OneWay}" />
+                                </TextBlock>
+                                <TextBlock FontSize="12"
+                                           Foreground="{DynamicResource Stone600Brush}"
                                            Margin="0,0,0,2">
-                                    <Run Text="Límite: " FontWeight="SemiBold" />
+                                    <Run Text="Vence: " FontWeight="SemiBold" />
                                     <Run Text="{Binding SelectedAccount.DueDateLabel, Mode=OneWay}" />
                                 </TextBlock>
                             </WrapPanel>
@@ -575,7 +628,8 @@
                                         <StackPanel Grid.Column="0">
                                             <TextBlock Text="Monto del abono *" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
                                             <TextBox Text="{Binding PaymentAmountText, UpdateSourceTrigger=PropertyChanged}"
-                                                     Tag="Ej. 20000"
+                                                     behaviors:NumericGroupingBehavior.EnableDotGrouping="True"
+                                                     Tag="Ej. 50.000"
                                                      AutomationProperties.Name="Monto del abono"
                                                      Style="{StaticResource ModernTextBoxStyle}" />
                                         </StackPanel>

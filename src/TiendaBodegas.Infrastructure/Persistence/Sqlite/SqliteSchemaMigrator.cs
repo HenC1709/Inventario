@@ -332,6 +332,13 @@ public static class SqliteSchemaMigrator
                 UPDATE StoreCreditPayments
                 SET CurrencyCode = COALESCE((SELECT CurrencyCode FROM Settings WHERE Id = 1), 'USD')
                 WHERE CurrencyCode = '';
+                """),
+        new SchemaMigration(
+            Version: 13,
+            Description: "Add InstallmentCount and InstallmentFrequency columns to StoreCreditAccounts",
+            Sql: """
+                ALTER TABLE StoreCreditAccounts ADD COLUMN InstallmentCount INTEGER NOT NULL DEFAULT 1 CHECK (InstallmentCount >= 1 AND InstallmentCount <= 24);
+                ALTER TABLE StoreCreditAccounts ADD COLUMN InstallmentFrequency INTEGER NOT NULL DEFAULT 0 CHECK (InstallmentFrequency IN (0, 1));
                 """)
     ];
 

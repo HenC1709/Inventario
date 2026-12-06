@@ -152,7 +152,11 @@ public class CatalogManager : ICatalogService
     /// <summary>
     /// Retrieves all persisted suppliers.
     /// </summary>
-    public IEnumerable<Supplier> GetAllSuppliers() => _supplierRepository.GetAll();
+    public IEnumerable<Supplier> GetAllSuppliers()
+    {
+        RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanAccessSuppliers, "consultar el directorio de proveedores");
+        return _supplierRepository.GetAll();
+    }
 
     /// <summary>
     /// Validates supplier inputs, verifies optional code uniqueness, and creates a new supplier.
@@ -313,9 +317,7 @@ public class CatalogManager : ICatalogService
 
     private void EnsureCanManageCatalog(string actionDescription)
     {
-        var current = _authService?.CurrentUser;
-        if (current != null && !RolePermissions.CanManageCatalog(current.Role))
-            throw new InvalidOperationException($"Solo el empleador (administrador) tiene permiso para {actionDescription}.");
+        RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanManageCatalog, actionDescription);
     }
 
     private void RecordProductAudit(

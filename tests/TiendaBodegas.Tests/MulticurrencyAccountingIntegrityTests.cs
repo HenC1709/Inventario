@@ -126,7 +126,8 @@ public sealed class MulticurrencyAccountingIntegrityTests : IDisposable
             Quantity: 2,
             Notes: "Venta crédito",
             PaymentMethod: PaymentMethodType.StoreCredit,
-            CustomerName: "Lucía Pérez"));
+            CustomerName: "Lucía Pérez",
+            CustomerDocument: "1020304050"));
         var creditAccount = creditService.GetAccounts().Single();
         creditService.RegisterPayment(new RegisterStoreCreditPaymentRequest(creditAccount.Id, 5m, PaymentMethodType.Cash));
 
@@ -235,7 +236,7 @@ public sealed class MulticurrencyAccountingIntegrityTests : IDisposable
         auth.RegisterInitialAdministrator("admin", "Titular", "clave123");
 
         var creditService = provider.GetRequiredService<IStoreCreditService>();
-        creditService.CreateManualCredit(new CreateStoreCreditRequest("Cliente Prueba", 10m, "Saldo"));
+        creditService.CreateManualCredit(new CreateStoreCreditRequest("Cliente Prueba", 10m, "Saldo", CustomerDocument: "1020304050"));
 
         var creditsVm = provider.GetRequiredService<StoreCreditsViewModel>();
         creditsVm.LoadData();

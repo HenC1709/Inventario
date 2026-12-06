@@ -44,13 +44,23 @@ public partial class MovementFormViewModel : ValidatableViewModel
     private string _customerName = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CustomerDocumentMaxLength))]
+    [NotifyPropertyChangedFor(nameof(CustomerDocumentPlaceholder))]
+    private CustomerDocumentType _selectedCustomerDocumentType = CustomerDocumentType.Cc;
+
+    [ObservableProperty]
     private string _customerDocument = string.Empty;
 
     [ObservableProperty]
     private string _customerPhone = string.Empty;
 
     [ObservableProperty]
-    private DateTime? _creditDueDate;
+    [NotifyPropertyChangedFor(nameof(CreditInstallmentPreviewText))]
+    private InstallmentFrequency _selectedCreditFrequency = InstallmentFrequency.Monthly;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CreditInstallmentPreviewText))]
+    private int _selectedCreditInstallmentCount = 1;
 
     [ObservableProperty]
     private string _notes = string.Empty;
@@ -66,6 +76,9 @@ public partial class MovementFormViewModel : ValidatableViewModel
 
     [ObservableProperty]
     private string _customerNameError = string.Empty;
+
+    [ObservableProperty]
+    private string _customerDocumentError = string.Empty;
 
     [ObservableProperty]
     private string _formError = string.Empty;
@@ -88,6 +101,39 @@ public partial class MovementFormViewModel : ValidatableViewModel
     /// Gets the catalog of products available for selection.
     /// </summary>
     public ObservableCollection<Product> Products { get; } = new();
+
+    /// <summary>Gets selectable customer identity document types (CC and PPT).</summary>
+    public IReadOnlyList<CustomerDocumentTypeOption> CustomerDocumentTypes { get; } =
+        CustomerDocumentPickerHelper.CreateOptions();
+
+    /// <summary>Gets the maximum allowed digit length for <see cref="SelectedCustomerDocumentType"/>.</summary>
+    public int CustomerDocumentMaxLength => CustomerDocumentId.GetMaxDigits(SelectedCustomerDocumentType);
+
+    /// <summary>Gets the digit range hint matching <see cref="SelectedCustomerDocumentType"/>.</summary>
+    public string CustomerDocumentPlaceholder => CustomerDocumentPickerHelper.GetPlaceholder(SelectedCustomerDocumentType);
+
+    /// <summary>Gets selectable installment frequencies (Mensual up to 12, Quincenal up to 24).</summary>
+    public IReadOnlyList<InstallmentFrequencyOption> CreditInstallmentFrequencies { get; } =
+        InstallmentPickerHelper.CreateFrequencyOptions();
+
+    /// <summary>Gets selectable deferred installment counts matching <see cref="SelectedCreditFrequency"/>.</summary>
+    public ObservableCollection<InstallmentCountOption> CreditInstallmentCountOptions { get; } = new();
+
+    /// <summary>Gets the live summary showing deferred installment value and automatic due date.</summary>
+    public string CreditInstallmentPreviewText
+    {
+        get
+        {
+            var amount = SelectedProduct != null && TryParsePositiveQuantity(QuantityText, out var qty)
+                ? SelectedProduct.SalePrice * qty
+                : 0m;
+            return InstallmentPickerHelper.BuildPreviewText(
+                amount,
+                SelectedCreditInstallmentCount,
+                SelectedCreditFrequency,
+                _currencyCode);
+        }
+    }
 
     /// <summary>
     /// Gets the dialog window title matching the currently selected movement type.
@@ -188,6 +234,11 @@ public partial class MovementFormViewModel : ValidatableViewModel
         {
             Products.Add(product);
         }
+
+        _selectedCreditInstallmentCount = InstallmentPickerHelper.RefreshCountOptions(
+            CreditInstallmentCountOptions,
+            _selectedCreditFrequency,
+            _selectedCreditInstallmentCount);
     }
 
     /// <summary>
@@ -204,6 +255,7 @@ public partial class MovementFormViewModel : ValidatableViewModel
         OnPropertyChanged(nameof(ShowStoreCreditFields));
         OnPropertyChanged(nameof(ShowCommissionPreview));
         OnPropertyChanged(nameof(CommissionPreviewText));
+        OnPropertyChanged(nameof(CreditInstallmentPreviewText));
         ValidatePaymentFields();
     }
 
@@ -218,6 +270,7 @@ public partial class MovementFormViewModel : ValidatableViewModel
         OnPropertyChanged(nameof(AvailableStock));
         OnPropertyChanged(nameof(ShowCommissionPreview));
         OnPropertyChanged(nameof(CommissionPreviewText));
+        OnPropertyChanged(nameof(CreditInstallmentPreviewText));
     }
 
     /// <summary>
@@ -229,6 +282,7 @@ public partial class MovementFormViewModel : ValidatableViewModel
         ValidateQuantity();
         OnPropertyChanged(nameof(ShowCommissionPreview));
         OnPropertyChanged(nameof(CommissionPreviewText));
+        OnPropertyChanged(nameof(CreditInstallmentPreviewText));
     }
 
     partial void OnSelectedPaymentMethodChanged(PaymentMethodType value)
@@ -239,6 +293,7 @@ public partial class MovementFormViewModel : ValidatableViewModel
         OnPropertyChanged(nameof(ShowStoreCreditFields));
         OnPropertyChanged(nameof(ShowCommissionPreview));
         OnPropertyChanged(nameof(CommissionPreviewText));
+        OnPropertyChanged(nameof(CreditInstallmentPreviewText));
         ValidatePaymentFields();
     }
 
@@ -254,6 +309,28 @@ public partial class MovementFormViewModel : ValidatableViewModel
         ValidateCustomerName();
     }
 
+    partial void OnSelectedCustomerDocumentTypeChanged(CustomerDocumentType value)
+    {
+        FormError = string.Empty;
+        if (ShowStoreCreditFields && !string.IsNullOrWhiteSpace(CustomerDocument))
+            ValidateCustomerDocument();
+    }
+
+    partial void OnCustomerDocumentChanged(string value)
+    {
+        FormError = string.Empty;
+        ValidateCustomerDocument();
+    }
+
+    partial void OnSelectedCreditFrequencyChanged(InstallmentFrequency value)
+    {
+        SelectedCreditInstallmentCount = InstallmentPickerHelper.RefreshCountOptions(
+            CreditInstallmentCountOptions,
+            value,
+            SelectedCreditInstallmentCount);
+        OnPropertyChanged(nameof(CreditInstallmentPreviewText));
+    }
+
     /// <summary>
     /// Validates all active fields and submits the movement through <see cref="IInventoryService"/>, keeping the modal open on errors.
     /// </summary>
@@ -266,6 +343,20 @@ public partial class MovementFormViewModel : ValidatableViewModel
         if (HasErrors || SelectedProduct == null || !TryParsePositiveQuantity(QuantityText, out var quantity))
             return;
 
+        if (ShowStoreCreditFields
+            && string.Equals(_currencyCode, "COP", StringComparison.OrdinalIgnoreCase)
+            && SelectedProduct.SalePrice * quantity < StoreCreditAccount.MinimumCopAmount)
+        {
+            FormError = "El monto mínimo para crédito propio es de $300.000 COP.";
+            return;
+        }
+
+        var canonicalCreditDocument = string.Empty;
+        if (ShowStoreCreditFields)
+        {
+            canonicalCreditDocument = CustomerDocumentId.Create(SelectedCustomerDocumentType, CustomerDocument).CanonicalValue;
+        }
+
         var request = new StockMovementRequest(
             SelectedProduct.Id,
             SelectedMovementType,
@@ -274,9 +365,11 @@ public partial class MovementFormViewModel : ValidatableViewModel
             IsSaleExit ? SelectedPaymentMethod : PaymentMethodType.Cash,
             ShowPaymentReference ? (PaymentReference?.Trim() ?? string.Empty) : string.Empty,
             ShowStoreCreditFields ? (CustomerName?.Trim() ?? string.Empty) : string.Empty,
-            ShowStoreCreditFields ? (CustomerDocument?.Trim() ?? string.Empty) : string.Empty,
+            canonicalCreditDocument,
             ShowStoreCreditFields ? (CustomerPhone?.Trim() ?? string.Empty) : string.Empty,
-            ShowStoreCreditFields ? CreditDueDate : null);
+            null,
+            ShowStoreCreditFields ? SelectedCreditInstallmentCount : 1,
+            ShowStoreCreditFields ? SelectedCreditFrequency : InstallmentFrequency.Monthly);
 
         try
         {
@@ -312,6 +405,7 @@ public partial class MovementFormViewModel : ValidatableViewModel
     {
         ValidatePaymentReference();
         ValidateCustomerName();
+        ValidateCustomerDocument();
     }
 
     private void ValidatePaymentReference()
@@ -334,6 +428,16 @@ public partial class MovementFormViewModel : ValidatableViewModel
 
         CustomerNameError = error;
         SetPropertyError(nameof(CustomerName), error);
+    }
+
+    private void ValidateCustomerDocument()
+    {
+        var error = ShowStoreCreditFields && !CustomerDocumentId.TryCreate(SelectedCustomerDocumentType, CustomerDocument, out _, out var docError)
+            ? docError
+            : string.Empty;
+
+        CustomerDocumentError = error;
+        SetPropertyError(nameof(CustomerDocument), error);
     }
 
     /// <summary>

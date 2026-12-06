@@ -175,8 +175,7 @@ public partial class QrScannerViewModel : ObservableObject
         _allowLocateProduct = allowLocateProduct;
         _allowLocateDispatch = allowLocateDispatch;
 
-        var currentUser = _authService?.CurrentUser;
-        CanManageDispatches = currentUser == null || RolePermissions.CanApproveDispatches(currentUser.Role);
+        CanManageDispatches = RolePermissions.IsAuthorized(_authService, RolePermissions.CanApproveDispatches);
 
         if (!string.IsNullOrWhiteSpace(windowTitle))
             WindowTitle = windowTitle.Trim();

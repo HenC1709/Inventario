@@ -67,6 +67,7 @@ public class InventoryManager : IInventoryService
 
     private void RegisterSaleExit(StockMovementRequest request)
     {
+        RolePermissions.EnsureAuthenticated(_authService, "registrar ventas o salidas de inventario");
         ValidateQuantity(request.Quantity);
 
         ExecuteInTransaction(() =>
@@ -103,11 +104,28 @@ public class InventoryManager : IInventoryService
                     nameof(request));
             }
 
+            var activeCurrency = ResolveActiveCurrency();
             var grossAmount = product.SalePrice * request.Quantity;
-            if (request.PaymentMethod == PaymentMethodType.StoreCredit && grossAmount <= 0m)
+            var validatedCreditDocument = string.Empty;
+            if (request.PaymentMethod == PaymentMethodType.StoreCredit)
             {
-                throw new InvalidOperationException(
-                    "No se puede registrar una venta a Crédito propio para un producto con precio de venta cero o negativo.");
+                validatedCreditDocument = CustomerDocumentId.Parse(request.CustomerDocument, nameof(request)).CanonicalValue;
+
+                if (grossAmount <= 0m)
+                {
+                    throw new InvalidOperationException(
+                        "No se puede registrar una venta a Crédito propio para un producto con precio de venta cero o negativo.");
+                }
+
+                if (string.Equals(activeCurrency, "COP", StringComparison.OrdinalIgnoreCase)
+                    && grossAmount < StoreCreditAccount.MinimumCopAmount)
+                {
+                    throw new ArgumentOutOfRangeException(
+                        nameof(request),
+                        "El monto mínimo para crédito propio es de $300.000 COP.");
+                }
+
+                InstallmentScheduleCatalog.Validate(request.CreditInstallmentCount, request.CreditInstallmentFrequency);
             }
 
             var commissionPercent = settings?.GetCommissionPercent(request.PaymentMethod) ?? 0m;
@@ -119,7 +137,6 @@ public class InventoryManager : IInventoryService
                 settings?.CurrencyCode);
 
             var now = DateTime.Now;
-            var activeCurrency = ResolveActiveCurrency();
             var (actorGuid, actorName) = ResolveCurrentActorIdentity();
             var newMovement = new StockMovement(
                 request.ProductId,
@@ -149,14 +166,16 @@ public class InventoryManager : IInventoryService
                     productSummary: $"{request.Quantity} x {product.Name}",
                     movementId: newMovement.Id,
                     dispatchId: null,
-                    customerDocument: request.CustomerDocument,
+                    customerDocument: validatedCreditDocument,
                     customerPhone: request.CustomerPhone,
-                    dueDate: request.CreditDueDate,
+                    dueDate: null,
                     notes: request.Notes ?? string.Empty,
                     createdByGuid: actorGuid,
                     createdByName: actorName,
                     createdAt: now,
-                    currencyCode: activeCurrency);
+                    currencyCode: activeCurrency,
+                    installmentCount: request.CreditInstallmentCount,
+                    installmentFrequency: request.CreditInstallmentFrequency);
 
                 _storeCreditRepository.AddAccount(account);
             }
@@ -168,6 +187,7 @@ public class InventoryManager : IInventoryService
     /// </summary>
     public void RegisterEntry(int productId, int quantity, string notes)
     {
+        RolePermissions.EnsureAuthenticated(_authService, "registrar entradas de inventario");
         ValidateQuantity(quantity);
         var product = GetRequiredProduct(productId);
 
@@ -192,6 +212,7 @@ public class InventoryManager : IInventoryService
     /// </summary>
     public void RegisterExit(int productId, int quantity, string notes)
     {
+        RolePermissions.EnsureAuthenticated(_authService, "registrar salidas de inventario");
         ValidateQuantity(quantity);
 
         ExecuteInTransaction(() =>
@@ -226,7 +247,15 @@ public class InventoryManager : IInventoryService
     /// </summary>
     public IEnumerable<StockMovement> GetMovements(StockMovementFilter? filter = null)
     {
+        RolePermissions.EnsureAuthenticated(_authService, "consultar movimientos de inventario");
+
         IEnumerable<StockMovement> query = _movementRepository.GetAll();
+
+        if (_authService?.CurrentUser is { } currentUser && !RolePermissions.CanViewAllEmployeeActivity(currentUser.Role))
+        {
+            var scopedGuid = currentUser.UserGuid;
+            query = query.Where(m => m.PerformedByGuid == scopedGuid);
+        }
 
         if (filter != null)
         {
@@ -394,6 +423,8 @@ public class InventoryManager : IInventoryService
     /// </summary>
     public IEnumerable<CategoryValuationDto> GetCategoryValuationReport()
     {
+        RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanViewReports, "generar reportes de valoración de inventario");
+
         return GetProductStockSummary()
             .GroupBy(item => string.IsNullOrWhiteSpace(item.Category) ? "Sin categoría" : item.Category.Trim(),
                 StringComparer.OrdinalIgnoreCase)
@@ -419,6 +450,8 @@ public class InventoryManager : IInventoryService
     /// </summary>
     public IEnumerable<LowRotationProductDto> GetLowRotationProducts(int days = 30, DateTime? referenceDate = null)
     {
+        RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanViewReports, "generar reportes de baja rotación");
+
         if (days <= 0)
             throw new ArgumentOutOfRangeException(nameof(days), "El periodo de días debe ser mayor a cero.");
 
@@ -465,6 +498,8 @@ public class InventoryManager : IInventoryService
     /// </summary>
     public ProductModificationDto AdjustStockQuick(int productId, int quantityDelta, string notes = "")
     {
+        RolePermissions.EnsureAuthenticated(_authService, "realizar ajustes rápidos de stock");
+
         if (quantityDelta == 0)
             throw new ArgumentOutOfRangeException(nameof(quantityDelta), "La cantidad de ajuste debe ser distinta de cero.");
 
@@ -526,6 +561,7 @@ public class InventoryManager : IInventoryService
         string referenceCode = "",
         string notes = "")
     {
+        RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanApproveDispatches, "registrar envíos directos sin revisión previa");
         ValidateQuantity(quantity);
 
         var recipient = (recipientName ?? string.Empty).Trim();
@@ -625,6 +661,8 @@ public class InventoryManager : IInventoryService
     /// </summary>
     public IEnumerable<ProductModificationDto> GetProductModifications(ProductModificationFilter? filter = null)
     {
+        RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanViewEmployeeAudits, "consultar el historial de modificaciones de productos");
+
         if (_modificationRepository == null)
             return Enumerable.Empty<ProductModificationDto>();
 

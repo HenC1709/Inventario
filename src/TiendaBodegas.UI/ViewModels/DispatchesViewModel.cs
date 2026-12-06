@@ -278,8 +278,7 @@ public partial class DispatchesViewModel : ObservableObject
         if (_settingsService != null)
             CurrencyCode = _settingsService.GetSettings().CurrencyCode;
 
-        var currentUser = _authService?.CurrentUser;
-        CanManageDispatches = currentUser == null || RolePermissions.CanApproveDispatches(currentUser.Role);
+        CanManageDispatches = RolePermissions.IsAuthorized(_authService, RolePermissions.CanApproveDispatches);
 
         var all = _dispatchService.GetDispatches().ToList();
         TotalDispatchesCount = all.Count;
@@ -386,7 +385,7 @@ public partial class DispatchesViewModel : ObservableObject
     [RelayCommand]
     public void ClearSelection() => SelectedDispatch = null;
 
-    /// <summary>Opens the attached transfer proof screenshot or PDF in the system viewer.</summary>
+    /// <summary>Opens the attached transfer proof image in the internal viewer or PDF in the system viewer.</summary>
     [RelayCommand]
     public void OpenSelectedProof()
     {
@@ -394,13 +393,20 @@ public partial class DispatchesViewModel : ObservableObject
             return;
 
         ClearStatus();
-        if (!File.Exists(SelectedDispatch.ProofFilePath))
+        if (!ProofFileValidator.TryValidateSafeLocalViewerFile(SelectedDispatch.ProofFilePath, out var safePath, out var error))
         {
-            SetErrorStatus($"No se encontró el archivo adjunto \"{SelectedDispatch.ProofFileName}\" en la ruta original.");
+            SetErrorStatus(error);
             return;
         }
 
-        _dialogService.OpenLocalFile(SelectedDispatch.ProofFilePath);
+        try
+        {
+            _dialogService.OpenLocalFile(safePath);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException)
+        {
+            SetErrorStatus(ex.Message);
+        }
     }
 
     /// <summary>Opens the confirmation QR modal for the selected dispatch with its 6-character verification code.</summary>

@@ -15,6 +15,7 @@ public sealed class QrScannerManager : IQrScannerService
     private readonly IDispatchService? _dispatchService;
     private readonly ISettingsService? _settingsService;
     private readonly IQrSigningKeyProvider? _signingKeyProvider;
+    private readonly IAuthService? _authService;
 
     /// <summary>
     /// Initializes a new instance of <see cref="QrScannerManager"/>.
@@ -23,12 +24,14 @@ public sealed class QrScannerManager : IQrScannerService
         IInventoryService inventoryService,
         IDispatchService? dispatchService = null,
         ISettingsService? settingsService = null,
-        IQrSigningKeyProvider? signingKeyProvider = null)
+        IQrSigningKeyProvider? signingKeyProvider = null,
+        IAuthService? authService = null)
     {
         _inventoryService = inventoryService;
         _dispatchService = dispatchService;
         _settingsService = settingsService;
         _signingKeyProvider = signingKeyProvider;
+        _authService = authService;
     }
 
     private ReadOnlySpan<byte> ResolveHmacKey() =>
@@ -185,7 +188,7 @@ public sealed class QrScannerManager : IQrScannerService
     private QrScanResolutionDto ResolveMovementPayload(ParsedQrPayload parsed, string currencyCode)
     {
         var movement = parsed.EntityId.HasValue
-            ? _inventoryService.GetMovementDetails().FirstOrDefault(m => m.Id == parsed.EntityId.Value)
+            ? GetAuthorizedMovements().FirstOrDefault(m => m.Id == parsed.EntityId.Value)
             : null;
 
         if (movement == null)
@@ -267,7 +270,7 @@ public sealed class QrScannerManager : IQrScannerService
             }
         }
 
-        foreach (var movement in _inventoryService.GetMovementDetails())
+        foreach (var movement in GetAuthorizedMovements())
         {
             var (_, code) = QrPayloadBuilder.BuildMovementPayload(movement, hmacKey);
             if (QrPayloadBuilder.VerifyVerificationCode(code, parsed.VerificationCode))
@@ -320,6 +323,21 @@ public sealed class QrScannerManager : IQrScannerService
                 new QrScanDetailItem("Contenido", parsed.RawText)
             },
             IsWebUrl: isUrl);
+    }
+
+    private IEnumerable<StockMovementDisplayDto> GetAuthorizedMovements()
+    {
+        if (!RolePermissions.IsAuthenticatedOrUnconfigured(_authService))
+            return Enumerable.Empty<StockMovementDisplayDto>();
+
+        var movements = _inventoryService.GetMovementDetails();
+        if (_authService?.CurrentUser is { } user && !RolePermissions.CanViewAllEmployeeActivity(user.Role))
+        {
+            var scopedGuid = user.UserGuid;
+            return movements.Where(m => m.PerformedByGuid == scopedGuid);
+        }
+
+        return movements;
     }
 
     private static QrScanResolutionDto BuildProductResolution(ProductStockSummaryDto product, string rawPayload, string currencyCode)

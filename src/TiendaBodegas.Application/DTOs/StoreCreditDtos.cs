@@ -23,10 +23,20 @@ public sealed record StoreCreditAccountDto(
     DateTime UpdatedAt,
     string Notes,
     Guid? CreatedByGuid,
-    string CreatedByName)
+    string CreatedByName,
+    int InstallmentCount = 1,
+    InstallmentFrequency InstallmentFrequency = InstallmentFrequency.Monthly)
 {
     /// <summary>Gets the formatted account folio (for example, <c>#CR-0001</c>).</summary>
     public string FolioCode => $"#CR-{Id:0000}";
+
+    /// <summary>Gets the formatted installment plan label (for example, <c>6 cuotas mensuales</c>).</summary>
+    public string InstallmentPlanLabel => InstallmentScheduleCatalog.FormatPlan(InstallmentCount, InstallmentFrequency);
+
+    /// <summary>Gets the estimated amount per installment.</summary>
+    public decimal EstimatedInstallmentAmount => InstallmentCount > 0
+        ? Math.Round(OriginalAmount / InstallmentCount, 2, MidpointRounding.AwayFromZero)
+        : OriginalAmount;
 
     /// <summary>Gets the origin tag linking the credit to a sale, dispatch, or manual balance.</summary>
     public string OriginLabel => DispatchId.HasValue
@@ -132,7 +142,9 @@ public sealed record CreateStoreCreditRequest(
     string CustomerDocument = "",
     string CustomerPhone = "",
     DateTime? DueDate = null,
-    string Notes = "");
+    string Notes = "",
+    int InstallmentCount = 1,
+    InstallmentFrequency InstallmentFrequency = InstallmentFrequency.Monthly);
 
 /// <summary>
 /// Request payload for recording an installment against an open store credit account.

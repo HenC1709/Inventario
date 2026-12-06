@@ -25,6 +25,7 @@ public class SettingsManager : ISettingsService
     private readonly IStockMovementRepository? _movementRepository;
     private readonly IDispatchRepository? _dispatchRepository;
     private readonly IStoreCreditRepository? _storeCreditRepository;
+    private readonly IAuthService? _authService;
 
     /// <summary>
     /// Raised whenever settings are persisted successfully.
@@ -41,7 +42,8 @@ public class SettingsManager : ISettingsService
         IUnitOfWork? unitOfWork = null,
         IStockMovementRepository? movementRepository = null,
         IDispatchRepository? dispatchRepository = null,
-        IStoreCreditRepository? storeCreditRepository = null)
+        IStoreCreditRepository? storeCreditRepository = null,
+        IAuthService? authService = null)
     {
         _settingsRepository = settingsRepository;
         _productRepository = productRepository;
@@ -50,12 +52,33 @@ public class SettingsManager : ISettingsService
         _movementRepository = movementRepository;
         _dispatchRepository = dispatchRepository;
         _storeCreditRepository = storeCreditRepository;
+        _authService = authService;
     }
 
     /// <summary>
     /// Retrieves the current application settings.
     /// </summary>
     public AppSettings GetSettings() => _settingsRepository.Get();
+
+    /// <summary>
+    /// Persists only the visual theme preference without modifying business configuration.
+    /// </summary>
+    public AppSettings UpdateThemeMode(string themeMode)
+    {
+        if (string.IsNullOrWhiteSpace(themeMode) || !ThemeModes.IsValid(themeMode.Trim()))
+            throw new ArgumentException("El tema seleccionado no es válido.", nameof(themeMode));
+
+        var settings = _settingsRepository.Get();
+        settings.Update(
+            settings.BusinessName,
+            settings.CurrencyCode,
+            settings.DefaultLowStockThreshold,
+            themeMode.Trim());
+        _settingsRepository.Save(settings);
+
+        SettingsChanged?.Invoke(settings);
+        return settings;
+    }
 
     /// <summary>
     /// Validates preference inputs, persists them via <see cref="ISettingsRepository"/>, and notifies listeners.
@@ -73,6 +96,8 @@ public class SettingsManager : ISettingsService
         decimal? sistecreditoCommissionPercent = null,
         CreditFeeMode? creditFeeMode = null)
     {
+        RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanManageSettings, "modificar la configuración del negocio");
+
         ValidateInputs(
             businessName,
             currencyCode,
@@ -131,6 +156,8 @@ public class SettingsManager : ISettingsService
         decimal? sistecreditoCommissionPercent = null,
         CreditFeeMode? creditFeeMode = null)
     {
+        RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanManageSettings, "modificar la configuración del negocio");
+
         ValidateInputs(
             businessName,
             currencyCode,

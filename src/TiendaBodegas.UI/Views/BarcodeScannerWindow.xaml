@@ -1,6 +1,7 @@
 <Window x:Class="TiendaBodegas.UI.Views.BarcodeScannerWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:behaviors="clr-namespace:TiendaBodegas.UI.Behaviors"
         Title="{Binding WindowTitle}"
         Icon="pack://application:,,,/StockFlow;component/Assets/Inventory.ico"
         Width="604"
@@ -465,6 +466,86 @@
                                                          Style="{StaticResource ModernTextBoxStyle}" />
                                             </StackPanel>
                                         </Grid>
+
+                                        <StackPanel Visibility="{Binding ShowQuickCustomerName, Converter={StaticResource BoolToVisibility}}"
+                                                    Margin="0,0,0,10">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="1.4*" />
+                                                    <ColumnDefinition Width="10" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="10" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Text="Cédula o PPT *"
+                                                               FontSize="12"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               Margin="0,0,0,4" />
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="70" />
+                                                            <ColumnDefinition Width="6" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <ComboBox Grid.Column="0"
+                                                                  ItemsSource="{Binding QuickDocumentTypes}"
+                                                                  SelectedValue="{Binding SelectedQuickDocumentType, Mode=TwoWay}"
+                                                                  SelectedValuePath="Type"
+                                                                  DisplayMemberPath="Code"
+                                                                  ToolTip="CC: Cédula de Ciudadanía (6-10 dígitos) | PPT: Permiso por Protección Temporal (6-9 dígitos)"
+                                                                  AutomationProperties.Name="Tipo de documento: CC o PPT"
+                                                                  Style="{StaticResource ModernComboBoxStyle}" />
+                                                        <TextBox Grid.Column="2"
+                                                                 Text="{Binding QuickCustomerDocument, UpdateSourceTrigger=PropertyChanged}"
+                                                                 MaxLength="{Binding QuickDocumentMaxLength}"
+                                                                 behaviors:DigitsOnlyBehavior.EnableDigitsOnly="True"
+                                                                 Tag="{Binding QuickDocumentPlaceholder}"
+                                                                 AutomationProperties.Name="Número de Cédula o PPT sin letras"
+                                                                 Style="{StaticResource ModernTextBoxStyle}" />
+                                                    </Grid>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Text="Frecuencia *"
+                                                               FontSize="12"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               Margin="0,0,0,4" />
+                                                    <ComboBox ItemsSource="{Binding QuickCreditInstallmentFrequencies}"
+                                                              SelectedValue="{Binding SelectedQuickCreditFrequency, Mode=TwoWay}"
+                                                              SelectedValuePath="Frequency"
+                                                              DisplayMemberPath="Label"
+                                                              AutomationProperties.Name="Frecuencia de cuotas"
+                                                              Style="{StaticResource ModernComboBoxStyle}" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="4">
+                                                    <TextBlock Text="Cuotas a diferir *"
+                                                               FontSize="12"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               Margin="0,0,0,4" />
+                                                    <ComboBox ItemsSource="{Binding QuickCreditInstallmentCountOptions}"
+                                                              SelectedValue="{Binding SelectedQuickCreditInstallmentCount, Mode=TwoWay}"
+                                                              SelectedValuePath="Count"
+                                                              DisplayMemberPath="Label"
+                                                              AutomationProperties.Name="Número de cuotas a diferir"
+                                                              Style="{StaticResource ModernComboBoxStyle}" />
+                                                </StackPanel>
+                                            </Grid>
+                                            <Border Background="{DynamicResource Cool50Brush}"
+                                                    BorderBrush="{DynamicResource Cool200Brush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8"
+                                                    Padding="10,6"
+                                                    Margin="0,8,0,0">
+                                                <TextBlock Text="{Binding QuickCreditInstallmentPreviewText}"
+                                                           FontSize="11.5"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource Cool800Brush}"
+                                                           TextWrapping="Wrap" />
+                                            </Border>
+                                        </StackPanel>
 
                                         <WrapPanel Orientation="Horizontal">
                                             <Button Content="{Binding SaleButtonLabel}"

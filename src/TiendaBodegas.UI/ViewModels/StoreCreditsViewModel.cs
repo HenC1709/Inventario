@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
 using TiendaBodegas.Application.Services;
+using TiendaBodegas.Domain.Entities;
 using TiendaBodegas.Domain.Enums;
 using TiendaBodegas.UI.Converters;
 using TiendaBodegas.UI.Services;
@@ -53,6 +54,8 @@ public partial class StoreCreditsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(SelectedOriginalFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedPaidFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedRemainingFormatted))]
+    [NotifyPropertyChangedFor(nameof(ManualInstallmentPreviewText))]
+    [NotifyPropertyChangedFor(nameof(ManualAmountPlaceholder))]
     private string _currencyCode = "USD";
 
     [ObservableProperty]
@@ -101,19 +104,30 @@ public partial class StoreCreditsViewModel : ObservableObject
     private string _manualCustomerName = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ManualDocumentMaxLength))]
+    [NotifyPropertyChangedFor(nameof(ManualDocumentPlaceholder))]
+    private CustomerDocumentType _selectedManualDocumentType = CustomerDocumentType.Cc;
+
+    [ObservableProperty]
     private string _manualCustomerDocument = string.Empty;
 
     [ObservableProperty]
     private string _manualCustomerPhone = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ManualInstallmentPreviewText))]
     private string _manualAmountText = string.Empty;
 
     [ObservableProperty]
     private string _manualProductSummary = string.Empty;
 
     [ObservableProperty]
-    private DateTime? _manualDueDate;
+    [NotifyPropertyChangedFor(nameof(ManualInstallmentPreviewText))]
+    private InstallmentFrequency _selectedManualFrequency = InstallmentFrequency.Monthly;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ManualInstallmentPreviewText))]
+    private int _selectedManualInstallmentCount = 1;
 
     [ObservableProperty]
     private string _manualNotes = string.Empty;
@@ -147,6 +161,44 @@ public partial class StoreCreditsViewModel : ObservableObject
     public IReadOnlyList<PaymentMethodOption> InstallmentPaymentMethods { get; } = PaymentMethodCatalog.InstallmentMethods
         .Select(m => new PaymentMethodOption(m, PaymentMethodCatalog.GetLabel(m)))
         .ToList();
+
+    /// <summary>Gets selectable customer identity document types (CC and PPT).</summary>
+    public IReadOnlyList<CustomerDocumentTypeOption> DocumentTypes { get; } =
+        CustomerDocumentPickerHelper.CreateOptions();
+
+    /// <summary>Gets the maximum allowed digit length for <see cref="SelectedManualDocumentType"/>.</summary>
+    public int ManualDocumentMaxLength => CustomerDocumentId.GetMaxDigits(SelectedManualDocumentType);
+
+    /// <summary>Gets the digit range hint matching <see cref="SelectedManualDocumentType"/>.</summary>
+    public string ManualDocumentPlaceholder => CustomerDocumentPickerHelper.GetPlaceholder(SelectedManualDocumentType);
+
+    /// <summary>Gets selectable installment cadences (Mensual up to 12, Quincenal up to 24).</summary>
+    public IReadOnlyList<InstallmentFrequencyOption> InstallmentFrequencies { get; } =
+        InstallmentPickerHelper.CreateFrequencyOptions();
+
+    /// <summary>Gets selectable installment counts matching <see cref="SelectedManualFrequency"/>.</summary>
+    public ObservableCollection<InstallmentCountOption> ManualInstallmentCountOptions { get; } = new();
+
+    /// <summary>Gets the currency-aware placeholder for the manual credit amount input.</summary>
+    public string ManualAmountPlaceholder => string.Equals(CurrencyCode, "COP", StringComparison.OrdinalIgnoreCase)
+        ? "Mín. 300.000"
+        : "Ej. 300.000";
+
+    /// <summary>Gets a live summary of the deferred installment plan and automatic due date.</summary>
+    public string ManualInstallmentPreviewText
+    {
+        get
+        {
+            var amount = MonetaryInputParser.TryParsePositive(ManualAmountText, CurrencyCode, out var parsed)
+                ? parsed
+                : 0m;
+            return InstallmentPickerHelper.BuildPreviewText(
+                amount,
+                SelectedManualInstallmentCount,
+                SelectedManualFrequency,
+                CurrencyCode);
+        }
+    }
 
     /// <summary>Gets whether the current filter returned zero credit accounts.</summary>
     public bool HasNoAccounts => Accounts.Count == 0;
@@ -210,6 +262,10 @@ public partial class StoreCreditsViewModel : ObservableObject
         _settingsService = settingsService;
         _authService = authService;
         _selectedStatusFilter = StatusFilters[0];
+        _selectedManualInstallmentCount = InstallmentPickerHelper.RefreshCountOptions(
+            ManualInstallmentCountOptions,
+            _selectedManualFrequency,
+            _selectedManualInstallmentCount);
 
         if (_settingsService != null)
         {
@@ -232,8 +288,7 @@ public partial class StoreCreditsViewModel : ObservableObject
         if (_settingsService != null)
             CurrencyCode = _settingsService.GetSettings().CurrencyCode;
 
-        var currentUser = _authService?.CurrentUser;
-        CanCancelCredits = currentUser == null || RolePermissions.CanCancelStoreCredit(currentUser.Role);
+        CanCancelCredits = RolePermissions.IsAuthorized(_authService, RolePermissions.CanCancelStoreCredit);
 
         var summary = _storeCreditService.GetSummary();
         OpenAccountsCount = summary.OpenAccountsCount;
@@ -279,9 +334,22 @@ public partial class StoreCreditsViewModel : ObservableObject
             return;
         }
 
-        if (!TryParsePositiveAmount(ManualAmountText, out var amount))
+        if (!CustomerDocumentId.TryCreate(SelectedManualDocumentType, ManualCustomerDocument, out var validatedDocument, out var docError))
+        {
+            SetErrorStatus(docError);
+            return;
+        }
+
+        if (!MonetaryInputParser.TryParsePositive(ManualAmountText, CurrencyCode, out var amount))
         {
             SetErrorStatus("Ingrese un monto numérico mayor a 0.");
+            return;
+        }
+
+        if (string.Equals(CurrencyCode, "COP", StringComparison.OrdinalIgnoreCase)
+            && amount < StoreCreditAccount.MinimumCopAmount)
+        {
+            SetErrorStatus("El monto mínimo para crédito propio es de $300.000 COP.");
             return;
         }
 
@@ -291,24 +359,28 @@ public partial class StoreCreditsViewModel : ObservableObject
                 CustomerName: ManualCustomerName,
                 OriginalAmount: amount,
                 ProductSummary: ManualProductSummary,
-                CustomerDocument: ManualCustomerDocument,
+                CustomerDocument: validatedDocument.CanonicalValue,
                 CustomerPhone: ManualCustomerPhone,
-                DueDate: ManualDueDate,
-                Notes: ManualNotes));
+                DueDate: null,
+                Notes: ManualNotes,
+                InstallmentCount: SelectedManualInstallmentCount,
+                InstallmentFrequency: SelectedManualFrequency));
 
             ManualCustomerName = string.Empty;
+            SelectedManualDocumentType = CustomerDocumentType.Cc;
             ManualCustomerDocument = string.Empty;
             ManualCustomerPhone = string.Empty;
             ManualAmountText = string.Empty;
             ManualProductSummary = string.Empty;
-            ManualDueDate = null;
+            SelectedManualFrequency = InstallmentFrequency.Monthly;
+            SelectedManualInstallmentCount = 1;
             ManualNotes = string.Empty;
             IsManualCreditFormOpen = false;
 
             LoadData();
             SelectedAccount = Accounts.FirstOrDefault(a => a.Id == created.Id) ?? SelectedAccount;
             CreditsChanged?.Invoke();
-            SetSuccessStatus($"Crédito {created.FolioCode} registrado para {created.CustomerName}.");
+            SetSuccessStatus($"Crédito {created.FolioCode} registrado para {created.CustomerName} ({created.InstallmentPlanLabel}).");
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -323,7 +395,7 @@ public partial class StoreCreditsViewModel : ObservableObject
         if (SelectedAccount is not { IsOpen: true })
             return;
 
-        PaymentAmountText = SelectedAccount.RemainingBalance.ToString("0.##", CultureInfo.InvariantCulture);
+        PaymentAmountText = MonetaryInputParser.FormatEditableAmount(SelectedAccount.RemainingBalance, CurrencyCode);
     }
 
     /// <summary>Records an installment against the currently selected store credit account.</summary>
@@ -334,7 +406,7 @@ public partial class StoreCreditsViewModel : ObservableObject
             return;
 
         ClearStatus();
-        if (!TryParsePositiveAmount(PaymentAmountText, out var amount))
+        if (!MonetaryInputParser.TryParsePositive(PaymentAmountText, CurrencyCode, out var amount))
         {
             SetErrorStatus("Ingrese un monto de abono válido mayor a 0.");
             return;
@@ -437,6 +509,15 @@ public partial class StoreCreditsViewModel : ObservableObject
             LoadData();
     }
 
+    partial void OnSelectedManualFrequencyChanged(InstallmentFrequency value)
+    {
+        SelectedManualInstallmentCount = InstallmentPickerHelper.RefreshCountOptions(
+            ManualInstallmentCountOptions,
+            value,
+            SelectedManualInstallmentCount);
+        OnPropertyChanged(nameof(ManualInstallmentPreviewText));
+    }
+
     partial void OnSelectedAccountChanged(StoreCreditAccountDto? value)
     {
         PaymentAmountText = string.Empty;
@@ -456,31 +537,6 @@ public partial class StoreCreditsViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(HasNoSelectedPayments));
-    }
-
-    private static bool TryParsePositiveAmount(string? text, out decimal amount)
-    {
-        amount = 0m;
-        if (string.IsNullOrWhiteSpace(text))
-            return false;
-
-        var cleaned = text.Trim().Replace(" ", string.Empty);
-        if (cleaned.Contains(',') && cleaned.Contains('.'))
-        {
-            cleaned = cleaned.LastIndexOf(',') > cleaned.LastIndexOf('.')
-                ? cleaned.Replace(".", string.Empty).Replace(',', '.')
-                : cleaned.Replace(",", string.Empty);
-        }
-        else if (cleaned.Contains(','))
-        {
-            var parts = cleaned.Split(',');
-            cleaned = parts.Length == 2 && parts[1].Length <= 2
-                ? cleaned.Replace(',', '.')
-                : cleaned.Replace(",", string.Empty);
-        }
-
-        return decimal.TryParse(cleaned, NumberStyles.Number, CultureInfo.InvariantCulture, out amount)
-            && amount > 0m;
     }
 
     private void ClearStatus()

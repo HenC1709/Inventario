@@ -20,6 +20,12 @@ public interface ISettingsService
     AppSettings GetSettings();
 
     /// <summary>
+    /// Persists only the visual theme preference (Light, Dark, or System) without altering business settings.
+    /// Allowed pre-login and for any signed-in user role.
+    /// </summary>
+    AppSettings UpdateThemeMode(string themeMode);
+
+    /// <summary>
     /// Validates, persists, and broadcasts updated application preferences synchronously without currency conversion.
     /// </summary>
     AppSettings UpdateSettings(

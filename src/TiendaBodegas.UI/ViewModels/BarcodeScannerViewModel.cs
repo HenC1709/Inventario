@@ -60,6 +60,22 @@ public partial class BarcodeScannerViewModel : ObservableObject
     private string _quickCustomerName = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(QuickDocumentMaxLength))]
+    [NotifyPropertyChangedFor(nameof(QuickDocumentPlaceholder))]
+    private CustomerDocumentType _selectedQuickDocumentType = CustomerDocumentType.Cc;
+
+    [ObservableProperty]
+    private string _quickCustomerDocument = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(QuickCreditInstallmentPreviewText))]
+    private InstallmentFrequency _selectedQuickCreditFrequency = InstallmentFrequency.Monthly;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(QuickCreditInstallmentPreviewText))]
+    private int _selectedQuickCreditInstallmentCount = 1;
+
+    [ObservableProperty]
     private string _actionNotes = string.Empty;
 
     [ObservableProperty]
@@ -88,6 +104,7 @@ public partial class BarcodeScannerViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanLocateProduct))]
     [NotifyPropertyChangedFor(nameof(HasSuggestions))]
     [NotifyPropertyChangedFor(nameof(SaleButtonLabel))]
+    [NotifyPropertyChangedFor(nameof(QuickCreditInstallmentPreviewText))]
     private BarcodeScanResolutionDto? _currentResult;
 
     /// <summary>Raised when the modal requests closure.</summary>
@@ -107,6 +124,37 @@ public partial class BarcodeScannerViewModel : ObservableObject
 
     /// <summary>Gets the enabled store payment methods available for quick barcode sales.</summary>
     public ObservableCollection<PaymentMethodOption> PaymentMethods { get; } = new();
+
+    /// <summary>Gets selectable customer identity document types (CC and PPT).</summary>
+    public IReadOnlyList<CustomerDocumentTypeOption> QuickDocumentTypes { get; } =
+        CustomerDocumentPickerHelper.CreateOptions();
+
+    /// <summary>Gets the maximum allowed digit length for <see cref="SelectedQuickDocumentType"/>.</summary>
+    public int QuickDocumentMaxLength => CustomerDocumentId.GetMaxDigits(SelectedQuickDocumentType);
+
+    /// <summary>Gets the digit range hint matching <see cref="SelectedQuickDocumentType"/>.</summary>
+    public string QuickDocumentPlaceholder => CustomerDocumentPickerHelper.GetPlaceholder(SelectedQuickDocumentType);
+
+    /// <summary>Gets selectable installment frequencies (Mensual up to 12, Quincenal up to 24).</summary>
+    public IReadOnlyList<InstallmentFrequencyOption> QuickCreditInstallmentFrequencies { get; } =
+        InstallmentPickerHelper.CreateFrequencyOptions();
+
+    /// <summary>Gets selectable deferred installment counts matching <see cref="SelectedQuickCreditFrequency"/>.</summary>
+    public ObservableCollection<InstallmentCountOption> QuickCreditInstallmentCountOptions { get; } = new();
+
+    /// <summary>Gets the live installment summary for a quick Crédito propio sale.</summary>
+    public string QuickCreditInstallmentPreviewText
+    {
+        get
+        {
+            var amount = CurrentResult?.Product != null ? CurrentResult.Product.SalePrice * ActionQuantity : 0m;
+            return InstallmentPickerHelper.BuildPreviewText(
+                amount,
+                SelectedQuickCreditInstallmentCount,
+                SelectedQuickCreditFrequency,
+                _currencyCode);
+        }
+    }
 
     /// <summary>Gets whether a payment reference input should be shown for the chosen quick-sale payment method.</summary>
     public bool ShowQuickPaymentReference => SelectedPaymentMethod is not (PaymentMethodType.Cash or PaymentMethodType.StoreCredit);
@@ -254,6 +302,11 @@ public partial class BarcodeScannerViewModel : ObservableObject
         if (PaymentMethods.Count > 0)
             _selectedPaymentMethod = PaymentMethods[0].Method;
 
+        _selectedQuickCreditInstallmentCount = InstallmentPickerHelper.RefreshCountOptions(
+            QuickCreditInstallmentCountOptions,
+            _selectedQuickCreditFrequency,
+            _selectedQuickCreditInstallmentCount);
+
         if (!string.IsNullOrWhiteSpace(windowTitle))
             WindowTitle = windowTitle.Trim();
 
@@ -282,6 +335,16 @@ public partial class BarcodeScannerViewModel : ObservableObject
 
         OnPropertyChanged(nameof(CanRegisterSale));
         OnPropertyChanged(nameof(SaleButtonLabel));
+        OnPropertyChanged(nameof(QuickCreditInstallmentPreviewText));
+    }
+
+    partial void OnSelectedQuickCreditFrequencyChanged(InstallmentFrequency value)
+    {
+        SelectedQuickCreditInstallmentCount = InstallmentPickerHelper.RefreshCountOptions(
+            QuickCreditInstallmentCountOptions,
+            value,
+            SelectedQuickCreditInstallmentCount);
+        OnPropertyChanged(nameof(QuickCreditInstallmentPreviewText));
     }
 
     /// <summary>Resolves the current scanned or manually typed code against live inventory.</summary>
@@ -382,6 +445,10 @@ public partial class BarcodeScannerViewModel : ObservableObject
 
         try
         {
+            var canonicalQuickDoc = ShowQuickCustomerName
+                ? CustomerDocumentId.Create(SelectedQuickDocumentType, QuickCustomerDocument).CanonicalValue
+                : string.Empty;
+
             _inventoryService.RegisterMovement(new StockMovementRequest(
                 product.ProductId,
                 MovementType.Exit,
@@ -389,7 +456,12 @@ public partial class BarcodeScannerViewModel : ObservableObject
                 notes,
                 SelectedPaymentMethod,
                 ShowQuickPaymentReference ? (QuickPaymentReference?.Trim() ?? string.Empty) : string.Empty,
-                ShowQuickCustomerName ? (QuickCustomerName?.Trim() ?? string.Empty) : string.Empty));
+                ShowQuickCustomerName ? (QuickCustomerName?.Trim() ?? string.Empty) : string.Empty,
+                canonicalQuickDoc,
+                string.Empty,
+                null,
+                ShowQuickCustomerName ? SelectedQuickCreditInstallmentCount : 1,
+                ShowQuickCustomerName ? SelectedQuickCreditFrequency : InstallmentFrequency.Monthly));
 
             DidModifyInventory = true;
             var soldQty = ActionQuantity;
@@ -397,6 +469,10 @@ public partial class BarcodeScannerViewModel : ObservableObject
             ActionNotes = string.Empty;
             QuickPaymentReference = string.Empty;
             QuickCustomerName = string.Empty;
+            SelectedQuickDocumentType = CustomerDocumentType.Cc;
+            QuickCustomerDocument = string.Empty;
+            SelectedQuickCreditFrequency = InstallmentFrequency.Monthly;
+            SelectedQuickCreditInstallmentCount = 1;
             ActionQuantity = 1;
 
             ReloadCurrentProduct(product.ProductSku);
@@ -443,6 +519,10 @@ public partial class BarcodeScannerViewModel : ObservableObject
         ActionNotes = string.Empty;
         QuickPaymentReference = string.Empty;
         QuickCustomerName = string.Empty;
+        SelectedQuickDocumentType = CustomerDocumentType.Cc;
+        QuickCustomerDocument = string.Empty;
+        SelectedQuickCreditFrequency = InstallmentFrequency.Monthly;
+        SelectedQuickCreditInstallmentCount = 1;
         CurrentResult = null;
         Suggestions.Clear();
         ClearStatus();

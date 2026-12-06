@@ -256,11 +256,19 @@ public partial class MainViewModel : ObservableObject
             CurrentUserRole = RolePermissions.GetLabel(user.Role);
             CurrentUserShortGuid = user.ShortGuid;
             CurrentUserFullGuid = user.UserGuid.ToString("D");
-            CanAccessSuppliers = RolePermissions.CanAccess(user.Role, AccessArea.Suppliers);
-            CanAccessAudit = RolePermissions.CanAccess(user.Role, AccessArea.Audit);
-            CanAccessReports = RolePermissions.CanAccess(user.Role, AccessArea.Reports);
-            CanAccessSettings = RolePermissions.CanAccess(user.Role, AccessArea.Settings);
         }
+        else if (_authService != null && _authService.HasAnyUser())
+        {
+            CurrentUserName = string.Empty;
+            CurrentUserRole = string.Empty;
+            CurrentUserShortGuid = string.Empty;
+            CurrentUserFullGuid = string.Empty;
+        }
+
+        CanAccessSuppliers = RolePermissions.IsAuthorized(_authService, RolePermissions.CanAccessSuppliers);
+        CanAccessAudit = RolePermissions.IsAuthorized(_authService, RolePermissions.CanViewEmployeeAudits);
+        CanAccessReports = RolePermissions.IsAuthorized(_authService, RolePermissions.CanViewReports);
+        CanAccessSettings = RolePermissions.IsAuthorized(_authService, RolePermissions.CanManageSettings);
 
         if (_settingsService != null)
             SyncFromSettings(_settingsService.GetSettings());
@@ -294,7 +302,7 @@ public partial class MainViewModel : ObservableObject
 
         var current = _settingsService.GetSettings();
         var nextMode = ThemeService.ResolveIsDark(current.ThemeMode) ? ThemeModes.Light : ThemeModes.Dark;
-        _settingsService.UpdateSettings(current.BusinessName, current.CurrencyCode, current.DefaultLowStockThreshold, nextMode);
+        _settingsService.UpdateThemeMode(nextMode);
         _toastService?.Show(IsDarkTheme ? "Modo oscuro activado." : "Modo claro activado.", ToastKind.Info, "Apariencia");
     }
 

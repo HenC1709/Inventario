@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Application.Services;
 using TiendaBodegas.Domain.Entities;
 using TiendaBodegas.Domain.Enums;
 using TiendaBodegas.UI.Services;
@@ -607,9 +608,7 @@ public partial class SettingsViewModel : ValidatableViewModel
         if (string.IsNullOrWhiteSpace(text))
             return true;
 
-        var normalized = text.Trim().Replace(',', '.');
-        return decimal.TryParse(normalized, NumberStyles.Number, CultureInfo.InvariantCulture, out value)
-            && value >= 0m;
+        return MonetaryInputParser.TryParseNonNegative(text, null, out value);
     }
 
     private static bool TryParseNonNegativeInt(string? text, out int value)

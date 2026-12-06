@@ -24,4 +24,6 @@ public sealed record CreateDispatchRequest(
     PaymentMethodType? SalePaymentMethod = null,
     string CustomerDocument = "",
     string CustomerPhone = "",
-    DateTime? CreditDueDate = null);
+    DateTime? CreditDueDate = null,
+    int CreditInstallmentCount = 1,
+    InstallmentFrequency CreditInstallmentFrequency = InstallmentFrequency.Monthly);

@@ -2,6 +2,7 @@ using System.IO;
 using System.Text;
 using Microsoft.Data.Sqlite;
 using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Application.Services;
 
 namespace TiendaBodegas.Infrastructure.Persistence.Sqlite;
 
@@ -19,6 +20,7 @@ public class SqliteBackupService : IDatabaseBackupService
 
     private readonly SqliteDataContext _context;
     private readonly IAppLogger? _logger;
+    private readonly IAuthService? _authService;
 
     /// <inheritdoc />
     public string ActiveDataDirectory => _context.DataDirectory;
@@ -32,15 +34,21 @@ public class SqliteBackupService : IDatabaseBackupService
     /// <summary>
     /// Initializes a new instance of <see cref="SqliteBackupService"/>.
     /// </summary>
-    public SqliteBackupService(SqliteDataContext context, IAppLogger? logger = null)
+    public SqliteBackupService(
+        SqliteDataContext context,
+        IAppLogger? logger = null,
+        IAuthService? authService = null)
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         _logger = logger;
+        _authService = authService;
     }
 
     /// <inheritdoc />
     public void CreateBackup(string destinationFilePath)
     {
+        RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanManageBackups, "crear copias de seguridad");
+
         if (string.IsNullOrWhiteSpace(destinationFilePath))
             throw new ArgumentException("La ruta de destino para la copia de seguridad es obligatoria.", nameof(destinationFilePath));
 
@@ -101,6 +109,8 @@ public class SqliteBackupService : IDatabaseBackupService
     /// <inheritdoc />
     public void RestoreBackup(string sourceFilePath)
     {
+        RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanManageBackups, "restaurar copias de seguridad");
+
         if (string.IsNullOrWhiteSpace(sourceFilePath))
             throw new ArgumentException("La ruta del archivo de respaldo es obligatoria.", nameof(sourceFilePath));
 

@@ -119,9 +119,10 @@
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        Margin="0,0,0,5" />
                             <TextBox Text="{Binding ShippingBaseFeeText, UpdateSourceTrigger=PropertyChanged}"
+                                     b:NumericGroupingBehavior.EnableDotGrouping="True"
                                      IsEnabled="{Binding IsNotBusy}"
                                      Background="{DynamicResource Pearl50Brush}"
-                                     Tag="Ej. 3000"
+                                     Tag="Ej. 3.000"
                                      AutomationProperties.Name="Tarifa base de envío"
                                      Style="{StaticResource ModernTextBoxStyle}" />
                         </StackPanel>
@@ -133,6 +134,7 @@
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        Margin="0,0,0,5" />
                             <TextBox Text="{Binding ShippingRatePerKmText, UpdateSourceTrigger=PropertyChanged}"
+                                     b:NumericGroupingBehavior.EnableDotGrouping="True"
                                      IsEnabled="{Binding IsNotBusy}"
                                      Background="{DynamicResource Pearl50Brush}"
                                      Tag="Ej. 800"
@@ -147,6 +149,7 @@
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        Margin="0,0,0,5" />
                             <TextBox Text="{Binding ShippingRatePerMinuteText, UpdateSourceTrigger=PropertyChanged}"
+                                     b:NumericGroupingBehavior.EnableDotGrouping="True"
                                      IsEnabled="{Binding IsNotBusy}"
                                      Background="{DynamicResource Pearl50Brush}"
                                      Tag="Ej. 150"

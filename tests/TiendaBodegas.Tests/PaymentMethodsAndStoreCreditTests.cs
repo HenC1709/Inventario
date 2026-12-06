@@ -206,26 +206,44 @@ public class PaymentMethodsAndStoreCreditTests : IDisposable
                 PaymentMethodType.StoreCredit,
                 CustomerName: "")));
 
-        var pastDueDate = DateTime.Today.AddDays(-2);
         inventoryService.RegisterMovement(new StockMovementRequest(
             product.Id,
             MovementType.Exit,
             2,
-            "Compra a 15 días",
+            "Compra diferida a 3 cuotas",
             PaymentMethodType.StoreCredit,
             CustomerName: "Carlos Méndez",
             CustomerDocument: "10203040",
             CustomerPhone: "3001112233",
-            CreditDueDate: pastDueDate));
+            CreditInstallmentCount: 3,
+            CreditInstallmentFrequency: InstallmentFrequency.Monthly));
 
         var accounts = storeCreditService.GetAccounts();
         var account = Assert.Single(accounts);
         Assert.Equal("Carlos Méndez", account.CustomerName);
+        Assert.Equal("CC 10203040", account.CustomerDocument);
+        Assert.Equal(3, account.InstallmentCount);
+        Assert.Equal(InstallmentFrequency.Monthly, account.InstallmentFrequency);
+        Assert.Equal(DateTime.Today.AddMonths(3), account.DueDate);
         Assert.Equal(product.SalePrice * 2, account.OriginalAmount);
         Assert.Equal(account.OriginalAmount, account.RemainingBalance);
-        Assert.True(account.IsOverdue);
-        Assert.Equal("Vencido", account.StatusLabel);
-        Assert.Single(storeCreditService.GetAccounts(new StoreCreditFilter(OverdueOnly: true)));
+        Assert.False(account.IsOverdue);
+
+        // Verify overdue detection on a past-created credit account whose automatic due date has elapsed.
+        var creditRepo = provider.GetRequiredService<IStoreCreditRepository>();
+        var overdueAccount = new StoreCreditAccount(
+            customerName: "Cliente Mora",
+            originalAmount: 50m,
+            productSummary: "Saldo vencido",
+            customerDocument: "PPT900112",
+            createdAt: DateTime.Today.AddMonths(-2),
+            currencyCode: "USD",
+            installmentCount: 1,
+            installmentFrequency: InstallmentFrequency.Monthly);
+        creditRepo.AddAccount(overdueAccount);
+        var overdueDto = Assert.Single(storeCreditService.GetAccounts(new StoreCreditFilter(OverdueOnly: true)));
+        Assert.True(overdueDto.IsOverdue);
+        Assert.Equal("Vencido", overdueDto.StatusLabel);
 
         // Sign in as seller: can collect installment, cannot cancel credits.
         authService.Login("cajero1", "clave123");
@@ -247,17 +265,21 @@ public class PaymentMethodsAndStoreCreditTests : IDisposable
             storeCreditService.CancelCredit(account.Id, "Intento empleado"));
 
         // Pay off remaining balance.
-        var remaining = storeCreditService.GetAccounts().Single().RemainingBalance;
+        var remaining = storeCreditService.GetAccounts().Single(a => a.Id == account.Id).RemainingBalance;
         storeCreditService.RegisterPayment(new RegisterStoreCreditPaymentRequest(
             account.Id, remaining, PaymentMethodType.Cash, "", "Saldo final"));
 
-        var settled = storeCreditService.GetAccounts().Single();
+        var settled = storeCreditService.GetAccounts().Single(a => a.Id == account.Id);
         Assert.Equal(StoreCreditStatus.Paid, settled.Status);
         Assert.Equal(0m, settled.RemainingBalance);
         Assert.Equal(2, storeCreditService.GetPayments(account.Id).Count);
 
         // Manual credit can be cancelled by Administrator.
-        var manual = storeCreditService.CreateManualCredit(new CreateStoreCreditRequest("María López", 25m, "Saldo cuaderno"));
+        var manual = storeCreditService.CreateManualCredit(new CreateStoreCreditRequest(
+            "María López",
+            25m,
+            "Saldo cuaderno",
+            CustomerDocument: "1098765432"));
         authService.Login("admin", "admin123");
         var cancelled = storeCreditService.CancelCredit(manual.Id, "Error de digitación");
         Assert.Equal(StoreCreditStatus.Cancelled, cancelled.Status);
@@ -309,6 +331,7 @@ public class PaymentMethodsAndStoreCreditTests : IDisposable
             DispatchPaymentMethod.Prepaid,
             CustomShippingFee: 3m,
             SalePaymentMethod: PaymentMethodType.StoreCredit,
+            CustomerDocument: "1020304050",
             CustomerPhone: "3112223344"));
 
         Assert.Equal(PaymentMethodType.StoreCredit, creditOrder.SalePaymentMethod);
@@ -355,6 +378,7 @@ public class PaymentMethodsAndStoreCreditTests : IDisposable
 
         scannerVm.SelectedPaymentMethod = PaymentMethodType.StoreCredit;
         scannerVm.QuickCustomerName = "Pedro Gómez";
+        scannerVm.QuickCustomerDocument = "1020304050";
         scannerVm.ActionQuantity = 1;
         scannerVm.RegisterSale();
 
@@ -451,6 +475,7 @@ public class PaymentMethodsAndStoreCreditTests : IDisposable
         creditsVm.ToggleManualCreditForm();
         Assert.True(creditsVm.IsManualCreditFormOpen);
         creditsVm.ManualCustomerName = "Lucía Torres";
+        creditsVm.ManualCustomerDocument = "1020304050";
         creditsVm.ManualAmountText = "100";
         creditsVm.CreateManualCredit();
         Assert.False(creditsVm.IsErrorMessage);

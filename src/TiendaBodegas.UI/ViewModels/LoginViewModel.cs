@@ -366,7 +366,7 @@ public partial class LoginViewModel : ObservableObject
         {
             var current = _settingsService.GetSettings();
             var nextMode = ThemeService.ResolveIsDark(current.ThemeMode) ? ThemeModes.Light : ThemeModes.Dark;
-            _settingsService.UpdateSettings(current.BusinessName, current.CurrencyCode, current.DefaultLowStockThreshold, nextMode);
+            _settingsService.UpdateThemeMode(nextMode);
             return;
         }
 

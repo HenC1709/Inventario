@@ -1,6 +1,8 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using Microsoft.Win32;
+using TiendaBodegas.Application.Services;
 using TiendaBodegas.UI.ViewModels;
 using TiendaBodegas.UI.Views;
 
@@ -98,18 +100,39 @@ public class DialogService : IDialogService
     }
 
     /// <summary>
-    /// Opens a local file using the default operating-system application if it exists.
+    /// Opens a validated local proof image inside the internal WPF preview window, or opens an allowed
+    /// non-executable document (PDF, CSV, XLSX, TXT, JSON) with the operating-system viewer.
+    /// Rejects UNC/remote paths, executables, scripts, and spoofed proof files.
     /// </summary>
     public void OpenLocalFile(string filePath)
     {
-        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
-            return;
+        if (!ProofFileValidator.TryValidateSafeLocalViewerFile(filePath, out var normalizedPath, out var error))
+            throw new InvalidOperationException(error);
 
-        Process.Start(new ProcessStartInfo
+        if (ProofFileValidator.IsProofImageExtension(normalizedPath))
         {
-            FileName = filePath,
-            UseShellExecute = true
-        });
+            var preview = new ImagePreviewWindow(normalizedPath)
+            {
+                Owner = System.Windows.Application.Current?.MainWindow
+            };
+            preview.ShowDialog();
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = normalizedPath,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            throw new InvalidOperationException(
+                "No se encontró una aplicación compatible en este equipo para abrir el archivo.",
+                ex);
+        }
     }
 
     /// <summary>
