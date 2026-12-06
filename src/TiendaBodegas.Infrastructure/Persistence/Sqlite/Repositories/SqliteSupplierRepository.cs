@@ -11,6 +11,9 @@ namespace TiendaBodegas.Infrastructure.Persistence.Sqlite.Repositories;
 /// </summary>
 public class SqliteSupplierRepository : ISupplierRepository
 {
+    private const int SqliteConstraintErrorCode = 19;
+    private const int SqliteConstraintUniqueExtendedErrorCode = 2067;
+
     private readonly SqliteDataContext _context;
 
     /// <summary>
@@ -101,40 +104,39 @@ public class SqliteSupplierRepository : ISupplierRepository
     {
         ArgumentNullException.ThrowIfNull(supplier);
 
-        _context.ExecuteInTransaction(() =>
+        var (newId, persistedCode) = _context.ExecuteInTransaction(() =>
         {
             using var lease = _context.AcquireConnection();
 
-            var needsGeneratedCode = string.IsNullOrWhiteSpace(supplier.Code);
-            var initialCode = needsGeneratedCode ? $"__TMP_{Guid.NewGuid():N}" : supplier.Code;
+            var resolvedCode = string.IsNullOrWhiteSpace(supplier.Code)
+                ? ResolveNextAvailableCode(lease)
+                : supplier.Code.Trim();
 
-            int newId;
-            using (var insertCommand = lease.CreateCommand())
+            try
             {
+                using var insertCommand = lease.CreateCommand();
                 insertCommand.CommandText = """
                     INSERT INTO Suppliers (Code, Name, Contact, MainCategory, Status)
                     VALUES (@Code, @Name, @Contact, @MainCategory, @Status);
                     SELECT last_insert_rowid();
                     """;
-                insertCommand.Parameters.AddWithValue("@Code", initialCode);
+                insertCommand.Parameters.AddWithValue("@Code", resolvedCode);
                 insertCommand.Parameters.AddWithValue("@Name", supplier.Name);
                 insertCommand.Parameters.AddWithValue("@Contact", supplier.Contact);
                 insertCommand.Parameters.AddWithValue("@MainCategory", supplier.MainCategory);
                 insertCommand.Parameters.AddWithValue("@Status", (int)supplier.Status);
-                newId = Convert.ToInt32(insertCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
+
+                var insertedId = Convert.ToInt32(insertCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
+                return (insertedId, resolvedCode);
             }
-
-            supplier.AssignId(newId);
-
-            if (needsGeneratedCode)
+            catch (SqliteException ex) when (IsUniqueConstraintViolation(ex))
             {
-                using var updateCodeCommand = lease.CreateCommand();
-                updateCodeCommand.CommandText = "UPDATE Suppliers SET Code = @Code WHERE Id = @Id;";
-                updateCodeCommand.Parameters.AddWithValue("@Code", supplier.Code);
-                updateCodeCommand.Parameters.AddWithValue("@Id", newId);
-                updateCodeCommand.ExecuteNonQuery();
+                throw new InvalidOperationException("Ya existe un proveedor con el mismo código.", ex);
             }
         });
+
+        // Mutate the in-memory entity only after the transaction has succeeded.
+        supplier.AssignId(newId, persistedCode);
     }
 
     /// <inheritdoc />
@@ -154,12 +156,20 @@ public class SqliteSupplierRepository : ISupplierRepository
             WHERE Id = @Id;
             """;
         command.Parameters.AddWithValue("@Id", supplier.Id);
-        command.Parameters.AddWithValue("@Code", supplier.Code);
+        command.Parameters.AddWithValue("@Code", supplier.Code.Trim());
         command.Parameters.AddWithValue("@Name", supplier.Name);
         command.Parameters.AddWithValue("@Contact", supplier.Contact);
         command.Parameters.AddWithValue("@MainCategory", supplier.MainCategory);
         command.Parameters.AddWithValue("@Status", (int)supplier.Status);
-        command.ExecuteNonQuery();
+
+        try
+        {
+            command.ExecuteNonQuery();
+        }
+        catch (SqliteException ex) when (IsUniqueConstraintViolation(ex))
+        {
+            throw new InvalidOperationException("Ya existe un proveedor con el mismo código.", ex);
+        }
     }
 
     /// <inheritdoc />
@@ -171,6 +181,47 @@ public class SqliteSupplierRepository : ISupplierRepository
         command.Parameters.AddWithValue("@Id", id);
         command.ExecuteNonQuery();
     }
+
+    private static string ResolveNextAvailableCode(SqliteConnectionLease lease)
+    {
+        int startSequence;
+        using (var seqCommand = lease.CreateCommand())
+        {
+            seqCommand.CommandText = """
+                SELECT MAX(
+                    COALESCE((SELECT MAX(Id) FROM Suppliers), 0),
+                    COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'Suppliers'), 0)
+                ) + 1;
+                """;
+            startSequence = Convert.ToInt32(seqCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
+        }
+
+        var existingCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var codesCommand = lease.CreateCommand())
+        {
+            codesCommand.CommandText = "SELECT Code FROM Suppliers WHERE Code LIKE 'PRV-%';";
+            using var reader = codesCommand.ExecuteReader();
+            while (reader.Read())
+            {
+                existingCodes.Add(reader.GetString(0));
+            }
+        }
+
+        var candidate = Math.Max(1, startSequence);
+        while (true)
+        {
+            var candidateCode = Supplier.FormatDefaultCode(candidate);
+            if (!existingCodes.Contains(candidateCode))
+                return candidateCode;
+
+            candidate = checked(candidate + 1);
+        }
+    }
+
+    private static bool IsUniqueConstraintViolation(SqliteException ex) =>
+        ex.SqliteExtendedErrorCode == SqliteConstraintUniqueExtendedErrorCode
+        || (ex.SqliteErrorCode == SqliteConstraintErrorCode
+            && ex.Message.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase));
 
     private static Supplier MapSupplier(SqliteDataReader reader)
     {

@@ -1,3 +1,5 @@
+using System.Data.Common;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.Interfaces;
@@ -147,9 +149,13 @@ public partial class SupplierFormViewModel : ValidatableViewModel
 
             RequestClose?.Invoke(true);
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
         {
             FormError = ex.Message;
+        }
+        catch (Exception ex) when (ex is DbException or IOException)
+        {
+            FormError = "No se pudo guardar el proveedor por un error de almacenamiento. Inténtalo de nuevo.";
         }
     }
 

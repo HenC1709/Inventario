@@ -56,7 +56,12 @@ public class Supplier
     /// <summary>
     /// Assigns a unique identifier to the supplier and generates a default <c>PRV-XX</c> code when none is set.
     /// </summary>
-    public void AssignId(int id)
+    public void AssignId(int id) => AssignId(id, generatedCode: null);
+
+    /// <summary>
+    /// Assigns a unique identifier to the supplier and applies a pre-resolved code when none is set.
+    /// </summary>
+    public void AssignId(int id, string? generatedCode)
     {
         if (id <= 0)
             throw new ArgumentOutOfRangeException(nameof(id), "Id must be greater than zero.");
@@ -65,7 +70,22 @@ public class Supplier
             Id = id;
 
         if (string.IsNullOrWhiteSpace(Code))
-            Code = $"PRV-{id:D2}";
+        {
+            Code = string.IsNullOrWhiteSpace(generatedCode)
+                ? FormatDefaultCode(id)
+                : generatedCode.Trim();
+        }
+    }
+
+    /// <summary>
+    /// Formats the default sequential supplier code (<c>PRV-XX</c>) for a positive sequence number.
+    /// </summary>
+    public static string FormatDefaultCode(int sequenceNumber)
+    {
+        if (sequenceNumber <= 0)
+            throw new ArgumentOutOfRangeException(nameof(sequenceNumber), "Sequence number must be greater than zero.");
+
+        return $"PRV-{sequenceNumber:D2}";
     }
 
     /// <summary>
