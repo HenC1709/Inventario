@@ -31,6 +31,37 @@ public interface IStoreCreditRepository
     /// <summary>Persists a new installment payment and assigns its generated identifier.</summary>
     void AddPayment(StoreCreditPayment payment);
 
+    /// <summary>Finds a single installment or compensating entry by identifier.</summary>
+    StoreCreditPayment? GetPaymentById(int paymentId) =>
+        GetAllPayments().FirstOrDefault(p => p.Id == paymentId);
+
+    /// <summary>Finds an existing payment matching the supplied idempotency operation identifier.</summary>
+    StoreCreditPayment? GetPaymentByOperationId(string operationId) =>
+        string.IsNullOrWhiteSpace(operationId)
+            ? null
+            : GetAllPayments().FirstOrDefault(p => string.Equals(p.OperationId, operationId.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Returns whether a compensating reversal has already been recorded for the given payment.</summary>
+    bool HasReversalForPayment(int paymentId) =>
+        GetAllPayments().Any(p => p.ReversedPaymentId == paymentId);
+
+    /// <summary>Appends an immutable financial audit entry for a store credit operation.</summary>
+    void AddAuditEntry(StoreCreditAuditEntry entry) { }
+
+    /// <summary>Returns all financial audit entries for a specific store credit account.</summary>
+    IEnumerable<StoreCreditAuditEntry> GetAuditEntriesByAccountId(int accountId) =>
+        Array.Empty<StoreCreditAuditEntry>();
+
+    /// <summary>Returns all persisted store credit audit entries ordered newest first.</summary>
+    IEnumerable<StoreCreditAuditEntry> GetAllAuditEntries() =>
+        Array.Empty<StoreCreditAuditEntry>();
+
+    /// <summary>Finds an existing audit entry by its unique transaction identifier for idempotency checks.</summary>
+    StoreCreditAuditEntry? GetAuditEntryByTransactionId(string transactionId) =>
+        string.IsNullOrWhiteSpace(transactionId)
+            ? null
+            : GetAllAuditEntries().FirstOrDefault(e => string.Equals(e.TransactionId, transactionId.Trim(), StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Batch-updates credit accounts and installment payments during currency re-denomination.</summary>
     void UpdateCurrencyAmountsRange(IEnumerable<StoreCreditAccount> accounts, IEnumerable<StoreCreditPayment> payments) { }
 }

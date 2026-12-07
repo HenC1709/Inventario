@@ -182,9 +182,73 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
         if (_storeCreditRepository != null)
         {
             var accountsById = _storeCreditRepository.GetAllAccounts().ToDictionary(a => a.Id);
+            var persistedAudits = FilterByDate(_storeCreditRepository.GetAllAuditEntries(), a => a.OccurredAt, fromDate, toDate).ToList();
+            var auditedPaymentIds = persistedAudits
+                .Where(a => a.PaymentId.HasValue)
+                .Select(a => a.PaymentId!.Value)
+                .ToHashSet();
+
+            foreach (var audit in persistedAudits)
+            {
+                if (employeeGuid.HasValue && audit.ActorGuid != employeeGuid.Value)
+                    continue;
+
+                if (string.Equals(audit.EventType, "Creation", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                accountsById.TryGetValue(audit.StoreCreditAccountId, out var account);
+                var customerLabel = account?.CustomerName ?? $"Crédito #{audit.StoreCreditAccountId}";
+                var methodLabel = audit.PaymentMethod.HasValue
+                    ? PaymentMethodCatalog.GetLabel(audit.PaymentMethod.Value)
+                    : string.Empty;
+
+                var actionLabel = audit.EventType switch
+                {
+                    "Settlement" => $"Liquidación crédito · {methodLabel}",
+                    "Reversal" => $"Reversión abono · {methodLabel}",
+                    "Reactivation" => $"Reactivación crédito por reversión · {methodLabel}",
+                    "Refund" => $"Reembolso crédito · {methodLabel}",
+                    "Cancellation" => "Anulación crédito propio",
+                    "CreditBalanceRefund" => $"Devolución saldo a favor · {methodLabel}",
+                    "CreditBalanceAppliedOut" => "Saldo a favor aplicado a crédito",
+                    _ => string.IsNullOrEmpty(methodLabel) ? "Abono crédito" : $"Abono crédito · {methodLabel}"
+                };
+
+                var noteParts = new List<string>();
+                if (!string.IsNullOrEmpty(methodLabel))
+                    noteParts.Add($"Medio: {methodLabel}");
+                noteParts.Add($"Saldo: {audit.PreviousBalance:0.##} -> {audit.NewBalance:0.##}");
+                noteParts.Add($"Estado: {FormatCreditStatus(audit.PreviousStatus)} -> {FormatCreditStatus(audit.NewStatus)}");
+                if (!string.IsNullOrWhiteSpace(audit.ReceiptReference))
+                    noteParts.Add($"Comp.: {audit.ReceiptReference}");
+                if (!string.IsNullOrWhiteSpace(audit.Notes))
+                    noteParts.Add(audit.Notes);
+
+                var reference = !string.IsNullOrWhiteSpace(audit.ReceiptReference)
+                    ? audit.ReceiptReference
+                    : (audit.PaymentId.HasValue ? $"#ABN-{audit.PaymentId.Value:0000}" : audit.TransactionId);
+
+                events.Add(new EmployeeAuditEventDto(
+                    Date: audit.OccurredAt,
+                    ActorGuid: audit.ActorGuid,
+                    ActorName: audit.ActorName,
+                    Category: "Cartera",
+                    ActionLabel: actionLabel,
+                    ProductSku: $"#CR-{audit.StoreCreditAccountId:0000}",
+                    ProductName: customerLabel,
+                    QuantityDelta: 0,
+                    MonetaryAmount: audit.Amount,
+                    Reference: reference,
+                    Notes: string.Join(" · ", noteParts)));
+            }
+
+            // Include legacy payments created before StoreCreditAuditLogs existed without duplicating audited payments.
             var payments = FilterByDate(_storeCreditRepository.GetAllPayments(), p => p.Date, fromDate, toDate);
             foreach (var payment in payments)
             {
+                if (auditedPaymentIds.Contains(payment.Id))
+                    continue;
+
                 if (employeeGuid.HasValue && payment.ReceivedByGuid != employeeGuid.Value)
                     continue;
 
@@ -311,4 +375,12 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
         !string.IsNullOrWhiteSpace(notes)
         && (notes.StartsWith("Reintegro por envío detenido", StringComparison.OrdinalIgnoreCase)
             || notes.StartsWith("Devolución de envío", StringComparison.OrdinalIgnoreCase));
+
+    private static string FormatCreditStatus(StoreCreditStatus status) => status switch
+    {
+        StoreCreditStatus.Open => "Activo",
+        StoreCreditStatus.Paid => "Liquidado",
+        StoreCreditStatus.Cancelled => "Anulado",
+        _ => status.ToString()
+    };
 }

@@ -19,6 +19,9 @@ public enum QrScanResultKind
     /// <summary>Matched an authentic sales or inventory movement receipt and passed SHA-256 verification.</summary>
     Movement,
 
+    /// <summary>Matched an authentic store credit settlement receipt and passed HMAC-SHA256 verification.</summary>
+    CreditSettlement,
+
     /// <summary>Decoded a standard non-StockFlow QR such as a URL or custom text.</summary>
     CustomText,
 
@@ -52,10 +55,11 @@ public sealed record QrScanResolutionDto(
     int? DispatchId = null,
     DispatchStatus? DispatchStatus = null,
     int? MovementId = null,
-    bool IsWebUrl = false)
+    bool IsWebUrl = false,
+    int? StoreCreditAccountId = null)
 {
     /// <summary>Gets whether the scan succeeded with a verified StockFlow entity or readable normal QR.</summary>
-    public bool IsPositiveResult => Kind is QrScanResultKind.Product or QrScanResultKind.Dispatch or QrScanResultKind.Movement;
+    public bool IsPositiveResult => Kind is QrScanResultKind.Product or QrScanResultKind.Dispatch or QrScanResultKind.Movement or QrScanResultKind.CreditSettlement;
 
     /// <summary>Gets whether the scan triggered a security warning or missing-record alert.</summary>
     public bool IsAlertResult => Kind is QrScanResultKind.Tampered or QrScanResultKind.NotFound;

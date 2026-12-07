@@ -24,13 +24,13 @@ public partial class MainWindow : Window
     {
         if (e.PropertyName == nameof(MainViewModel.CurrentViewModel))
         {
-            AnimationHelper.PlayTransition(SectionContentHost, fromOpacity: 0.0, offsetY: 18, durationMs: 280);
-            AnimationHelper.PlayPulse(SectionBreadcrumbBadge, fromScale: 0.88, durationMs: 260);
+            AnimationHelper.PlayTransition(SectionContentHost, fromOpacity: 0.0, offsetY: 10, durationMs: 220);
+            AnimationHelper.PlayPulse(SectionBreadcrumbBadge, fromScale: 0.93, durationMs: 200);
         }
         else if (e.PropertyName == nameof(MainViewModel.IsDarkTheme))
         {
-            AnimationHelper.PlayMicroSwap(ThemeToggleIcon, fromAngle: -160, durationMs: 320);
-            AnimationHelper.PlayTransition(SectionContentHost, fromOpacity: 0.72, offsetY: 8, durationMs: 220);
+            AnimationHelper.PlayMicroSwap(ThemeToggleIcon, fromAngle: -140, durationMs: 240);
+            AnimationHelper.PlayTransition(SectionContentHost, fromOpacity: 0.82, offsetY: 5, durationMs: 180);
         }
     }
 }

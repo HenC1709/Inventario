@@ -16,6 +16,7 @@ public sealed class QrScannerManager : IQrScannerService
     private readonly ISettingsService? _settingsService;
     private readonly IQrSigningKeyProvider? _signingKeyProvider;
     private readonly IAuthService? _authService;
+    private readonly IStoreCreditService? _storeCreditService;
 
     /// <summary>
     /// Initializes a new instance of <see cref="QrScannerManager"/>.
@@ -25,13 +26,15 @@ public sealed class QrScannerManager : IQrScannerService
         IDispatchService? dispatchService = null,
         ISettingsService? settingsService = null,
         IQrSigningKeyProvider? signingKeyProvider = null,
-        IAuthService? authService = null)
+        IAuthService? authService = null,
+        IStoreCreditService? storeCreditService = null)
     {
         _inventoryService = inventoryService;
         _dispatchService = dispatchService;
         _settingsService = settingsService;
         _signingKeyProvider = signingKeyProvider;
         _authService = authService;
+        _storeCreditService = storeCreditService;
     }
 
     private ReadOnlySpan<byte> ResolveHmacKey() =>
@@ -63,6 +66,7 @@ public sealed class QrScannerManager : IQrScannerService
             QrPayloadKind.Product => ResolveProductPayload(parsed, currencyCode),
             QrPayloadKind.Dispatch => ResolveDispatchPayload(parsed, currencyCode),
             QrPayloadKind.Movement => ResolveMovementPayload(parsed, currencyCode),
+            QrPayloadKind.CreditSettlement => ResolveCreditSettlementPayload(parsed, currencyCode),
             QrPayloadKind.ShortVerificationCode => ResolveShortVerificationCode(parsed, currencyCode),
             _ => ResolvePlainOrCustom(parsed, currencyCode)
         };
@@ -240,6 +244,71 @@ public sealed class QrScannerManager : IQrScannerService
         return BuildMovementResolution(movement, parsed.RawText, expectedCode, currencyCode);
     }
 
+    private QrScanResolutionDto ResolveCreditSettlementPayload(ParsedQrPayload parsed, string currencyCode)
+    {
+        if (_storeCreditService == null)
+        {
+            return new QrScanResolutionDto(
+                Kind: QrScanResultKind.NotFound,
+                IsFound: false,
+                IsAuthentic: false,
+                StatusBadge: "Servicio no disponible",
+                Title: "No se pudo consultar el módulo de cartera",
+                Summary: "El servicio de créditos propios no está disponible en esta vista.",
+                ExplanationMessage: "Consulte la liquidación directamente desde la pestaña Cartera.",
+                RawPayload: parsed.RawText,
+                Details: Array.Empty<QrScanDetailItem>());
+        }
+
+        var receipt = parsed.EntityId.HasValue
+            ? _storeCreditService.GetSettlementReceipt(parsed.EntityId.Value)
+            : null;
+
+        if (receipt == null)
+        {
+            return new QrScanResolutionDto(
+                Kind: QrScanResultKind.NotFound,
+                IsFound: false,
+                IsAuthentic: false,
+                StatusBadge: "Liquidación no encontrada",
+                Title: $"No existe liquidación activa para {parsed.Folio}",
+                Summary: "El crédito no existe, fue reactivado por una reversión o aún mantiene saldo pendiente.",
+                ExplanationMessage: "Verifique el estado vigente del crédito en el historial de Cartera antes de aceptar el comprobante.",
+                RawPayload: parsed.RawText,
+                Details: new[]
+                {
+                    new QrScanDetailItem("Folio leído", parsed.Folio),
+                    new QrScanDetailItem("Comprobante leído", string.IsNullOrWhiteSpace(parsed.Sku) ? "-" : parsed.Sku)
+                });
+        }
+
+        var codeMatches = QrPayloadBuilder.VerifyVerificationCode(receipt.VerificationCode, parsed.VerificationCode);
+        var receiptMatches = string.Equals(parsed.Sku, receipt.ReceiptCode, StringComparison.OrdinalIgnoreCase);
+
+        if (!codeMatches || !receiptMatches)
+        {
+            return new QrScanResolutionDto(
+                Kind: QrScanResultKind.Tampered,
+                IsFound: true,
+                IsAuthentic: false,
+                StatusBadge: "Comprobante alterado",
+                Title: $"Alerta de verificación en {receipt.CreditFolio}",
+                Summary: "La firma HMAC-SHA256 o el número de comprobante no coinciden con la liquidación guardada en StockFlow.",
+                ExplanationMessage: "Revise el historial de Cartera antes de confirmar la paz y salvo del cliente.",
+                RawPayload: parsed.RawText,
+                Details: new[]
+                {
+                    new QrScanDetailItem("Crédito", receipt.CreditFolio),
+                    new QrScanDetailItem("Cliente", receipt.CustomerName),
+                    new QrScanDetailItem("Comprobante real", receipt.ReceiptCode),
+                    new QrScanDetailItem("Código recibido", parsed.VerificationCode)
+                },
+                StoreCreditAccountId: receipt.CreditId);
+        }
+
+        return BuildCreditSettlementResolution(receipt, parsed.RawText, currencyCode);
+    }
+
     private QrScanResolutionDto ResolveShortVerificationCode(ParsedQrPayload parsed, string currencyCode)
     {
         var hmacKey = ResolveHmacKey();
@@ -276,6 +345,18 @@ public sealed class QrScannerManager : IQrScannerService
             if (QrPayloadBuilder.VerifyVerificationCode(code, parsed.VerificationCode))
             {
                 return BuildMovementResolution(movement, parsed.RawText, code, currencyCode);
+            }
+        }
+
+        if (_storeCreditService != null && RolePermissions.IsAuthenticatedOrUnconfigured(_authService))
+        {
+            foreach (var settled in _storeCreditService.GetAccounts(new StoreCreditFilter(Status: StoreCreditStatus.Paid)))
+            {
+                var receipt = _storeCreditService.GetSettlementReceipt(settled.Id);
+                if (receipt != null && QrPayloadBuilder.VerifyVerificationCode(receipt.VerificationCode, parsed.VerificationCode))
+                {
+                    return BuildCreditSettlementResolution(receipt, parsed.RawText, currencyCode);
+                }
             }
         }
 
@@ -446,5 +527,36 @@ public sealed class QrScannerManager : IQrScannerService
             ProductId: movement.ProductId,
             ProductSku: movement.ProductSku,
             MovementId: movement.Id);
+    }
+
+    private static QrScanResolutionDto BuildCreditSettlementResolution(
+        StoreCreditSettlementReceiptDto receipt,
+        string rawPayload,
+        string currencyCode)
+    {
+        var resolvedCurrency = string.IsNullOrWhiteSpace(receipt.CurrencyCode) ? currencyCode : receipt.CurrencyCode;
+        var formattedPaid = CurrencyFormatter.Format(receipt.TotalPaid, resolvedCurrency);
+
+        return new QrScanResolutionDto(
+            Kind: QrScanResultKind.CreditSettlement,
+            IsFound: true,
+            IsAuthentic: true,
+            StatusBadge: "Liquidación auténtica",
+            Title: $"Liquidación {receipt.CreditFolio} · {receipt.CustomerName}",
+            Summary: $"Crédito {receipt.CreditStatusLabel} · Total pagado: {formattedPaid} · Saldo: $0",
+            ExplanationMessage: "La firma HMAC-SHA256 confirma que el comprobante corresponde a un crédito liquidado en su base de datos local.",
+            RawPayload: rawPayload,
+            Details: new[]
+            {
+                new QrScanDetailItem("Operación", receipt.OperationId),
+                new QrScanDetailItem("Comprobante", receipt.ReceiptCode),
+                new QrScanDetailItem("Crédito", receipt.CreditFolio),
+                new QrScanDetailItem("Cliente", receipt.CustomerName),
+                new QrScanDetailItem("Total pagado", formattedPaid),
+                new QrScanDetailItem("Fecha liquidación", receipt.SettledAtShort),
+                new QrScanDetailItem("Responsable", receipt.ResponsibleDisplay),
+                new QrScanDetailItem("Código de seguridad", receipt.VerificationCode)
+            },
+            StoreCreditAccountId: receipt.CreditId);
     }
 }

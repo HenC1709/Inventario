@@ -3,6 +3,16 @@ using TiendaBodegas.Domain.Enums;
 namespace TiendaBodegas.Domain.Entities;
 
 /// <summary>
+/// Result of applying a customer payment to a <see cref="StoreCreditAccount"/>.
+/// </summary>
+public readonly record struct StoreCreditPaymentApplicationResult(
+    decimal AppliedAmount,
+    decimal ExcessAmount,
+    decimal ChangeReturned,
+    decimal AddedCreditBalance,
+    bool SettledNow);
+
+/// <summary>
 /// Represents an internal store credit receivable account opened for a customer on a sale, dispatch, or manual balance.
 /// </summary>
 public class StoreCreditAccount
@@ -26,6 +36,10 @@ public class StoreCreditAccount
     public DateTime CreatedAt { get; private set; }
     public DateTime? DueDate { get; private set; }
     public DateTime UpdatedAt { get; private set; }
+    public DateTime? SettledAt { get; private set; }
+    public decimal CustomerCreditBalance { get; private set; }
+    public int Version { get; private set; } = 1;
+    public int ExpectedVersion { get; private set; } = 1;
     public string Notes { get; private set; } = string.Empty;
     public Guid? CreatedByGuid { get; private set; }
     public string CreatedByName { get; private set; } = "Sistema";
@@ -117,7 +131,10 @@ public class StoreCreditAccount
         string createdByName,
         string currencyCode = "",
         int installmentCount = 1,
-        InstallmentFrequency installmentFrequency = InstallmentFrequency.Monthly)
+        InstallmentFrequency installmentFrequency = InstallmentFrequency.Monthly,
+        DateTime? settledAt = null,
+        decimal customerCreditBalance = 0m,
+        int version = 1)
     {
         return new StoreCreditAccount
         {
@@ -134,6 +151,10 @@ public class StoreCreditAccount
             CreatedAt = createdAt,
             DueDate = dueDate,
             UpdatedAt = updatedAt,
+            SettledAt = settledAt,
+            CustomerCreditBalance = Math.Max(0m, customerCreditBalance),
+            Version = Math.Max(1, version),
+            ExpectedVersion = Math.Max(1, version),
             Notes = notes,
             CreatedByGuid = createdByGuid.HasValue && createdByGuid.Value != Guid.Empty ? createdByGuid : null,
             CreatedByName = string.IsNullOrWhiteSpace(createdByName) ? "Sistema" : createdByName.Trim(),
@@ -166,9 +187,18 @@ public class StoreCreditAccount
             PaidAmount = Math.Min(OriginalAmount, convertedPaid == 0m ? minPositive : convertedPaid);
         }
 
+        if (CustomerCreditBalance > 0m)
+        {
+            var convertedCreditBalance = Math.Round(CustomerCreditBalance * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+            CustomerCreditBalance = convertedCreditBalance == 0m ? minPositive : convertedCreditBalance;
+        }
+
         if (!string.IsNullOrWhiteSpace(targetCurrencyCode))
             CurrencyCode = targetCurrencyCode.Trim().ToUpperInvariant();
     }
+
+    /// <summary>Aligns optimistic concurrency tracking after a successful persistence update.</summary>
+    public void SyncPersistedVersion() => ExpectedVersion = Version;
 
     /// <summary>Assigns the persisted identifier after insertion.</summary>
     public void AssignId(int id)
@@ -181,24 +211,143 @@ public class StoreCreditAccount
     }
 
     /// <summary>Applies a customer installment to this account and settles it when the balance reaches zero.</summary>
-    public void ApplyPayment(decimal amount, DateTime? timestamp = null)
+    public void ApplyPayment(decimal amount, DateTime? timestamp = null) =>
+        ApplyPayment(amount, OverpaymentHandlingMode.Reject, timestamp);
+
+    /// <summary>
+    /// Applies a customer payment using an explicit overpayment policy, preventing negative balances
+    /// and recording <see cref="SettledAt"/> when the credit reaches zero pending debt.
+    /// </summary>
+    public StoreCreditPaymentApplicationResult ApplyPayment(
+        decimal tenderedAmount,
+        OverpaymentHandlingMode overpaymentMode,
+        DateTime? timestamp = null)
     {
+        if (Status == StoreCreditStatus.Paid)
+            throw new InvalidOperationException("No se pueden registrar nuevos abonos sobre un crédito ya liquidado.");
+
         if (Status != StoreCreditStatus.Open)
-            throw new InvalidOperationException("Solo se pueden registrar abonos en créditos en estado Pendiente.");
+            throw new InvalidOperationException("Solo se pueden registrar abonos en créditos activos.");
 
-        if (amount <= 0m)
-            throw new ArgumentOutOfRangeException(nameof(amount), "El monto del abono debe ser mayor a cero.");
+        if (tenderedAmount <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(tenderedAmount), "El monto del abono debe ser mayor a cero.");
 
-        if (amount > RemainingBalance)
-            throw new InvalidOperationException("El monto del abono no puede superar el saldo pendiente del crédito.");
+        if (!Enum.IsDefined(overpaymentMode))
+            throw new ArgumentOutOfRangeException(nameof(overpaymentMode), "La política de excedente no es válida.");
 
-        PaidAmount += amount;
-        UpdatedAt = timestamp ?? DateTime.Now;
+        var pendingBefore = RemainingBalance;
+        decimal appliedAmount;
+        decimal excessAmount = 0m;
+        decimal changeReturned = 0m;
+        decimal addedCreditBalance = 0m;
+
+        if (tenderedAmount > pendingBefore)
+        {
+            switch (overpaymentMode)
+            {
+                case OverpaymentHandlingMode.Reject:
+                    throw new InvalidOperationException("El monto del abono no puede superar el saldo pendiente del crédito.");
+                case OverpaymentHandlingMode.ReturnChange:
+                    appliedAmount = pendingBefore;
+                    excessAmount = tenderedAmount - appliedAmount;
+                    changeReturned = excessAmount;
+                    break;
+                case OverpaymentHandlingMode.CreditBalance:
+                    appliedAmount = pendingBefore;
+                    excessAmount = tenderedAmount - appliedAmount;
+                    addedCreditBalance = excessAmount;
+                    CustomerCreditBalance += addedCreditBalance;
+                    break;
+                default:
+                    throw new InvalidOperationException("La política de excedente no es válida.");
+            }
+        }
+        else
+        {
+            appliedAmount = tenderedAmount;
+        }
+
+        var now = timestamp ?? DateTime.Now;
+        PaidAmount += appliedAmount;
+        UpdatedAt = now;
+        var settledNow = false;
         if (OriginalAmount - PaidAmount <= 0m)
         {
             PaidAmount = OriginalAmount;
             Status = StoreCreditStatus.Paid;
+            SettledAt = now;
+            settledNow = true;
         }
+
+        Version++;
+        return new StoreCreditPaymentApplicationResult(
+            appliedAmount,
+            excessAmount,
+            changeReturned,
+            addedCreditBalance,
+            settledNow);
+    }
+
+    /// <summary>
+    /// Recalculates account balances from the authoritative payment ledger after a compensating reversal,
+    /// reactivating a settled account back to <see cref="StoreCreditStatus.Open"/> if pending debt reappears.
+    /// </summary>
+    public bool ApplyLedgerRecalculation(
+        decimal netPaidAmount,
+        decimal creditBalanceDelta = 0m,
+        DateTime? timestamp = null)
+    {
+        if (Status == StoreCreditStatus.Cancelled)
+            throw new InvalidOperationException("No se puede recalcular ni reactivar un crédito anulado.");
+
+        if (netPaidAmount < 0m)
+            throw new ArgumentOutOfRangeException(nameof(netPaidAmount), "El total abonado recalculado no puede ser negativo.");
+
+        if (netPaidAmount > OriginalAmount)
+            throw new ArgumentOutOfRangeException(nameof(netPaidAmount), "El total abonado recalculado no puede superar el monto original.");
+
+        var now = timestamp ?? DateTime.Now;
+        var wasPaid = Status == StoreCreditStatus.Paid;
+
+        PaidAmount = netPaidAmount;
+        CustomerCreditBalance = Math.Max(0m, CustomerCreditBalance + creditBalanceDelta);
+        UpdatedAt = now;
+
+        var reactivated = false;
+        if (OriginalAmount - PaidAmount <= 0m)
+        {
+            PaidAmount = OriginalAmount;
+            Status = StoreCreditStatus.Paid;
+            SettledAt ??= now;
+        }
+        else
+        {
+            Status = StoreCreditStatus.Open;
+            SettledAt = null;
+            reactivated = wasPaid;
+        }
+
+        Version++;
+        return reactivated;
+    }
+
+    /// <summary>
+    /// Deducts an authorized customer credit balance (saldo a favor) when refunded or applied to another credit.
+    /// </summary>
+    public void ConsumeCustomerCreditBalance(decimal amount, DateTime? timestamp = null)
+    {
+        if (Status == StoreCreditStatus.Cancelled)
+            throw new InvalidOperationException("No se puede utilizar saldo a favor de un crédito anulado.");
+
+        if (amount <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(amount), "El monto de saldo a favor debe ser mayor a cero.");
+
+        if (amount > CustomerCreditBalance)
+            throw new InvalidOperationException("El monto solicitado supera el saldo a favor disponible del cliente.");
+
+        CustomerCreditBalance -= amount;
+        UpdatedAt = timestamp ?? DateTime.Now;
+        Version++;
     }
 
     /// <summary>Voids an open credit account that has no payments recorded yet.</summary>
@@ -214,9 +363,11 @@ public class StoreCreditAccount
             throw new ArgumentException("Indique el motivo para anular el crédito.", nameof(reason));
 
         Status = StoreCreditStatus.Cancelled;
+        SettledAt = null;
         var noteSuffix = $"Anulado: {reason.Trim()}";
         Notes = string.IsNullOrWhiteSpace(Notes) ? noteSuffix : $"{Notes} · {noteSuffix}";
         UpdatedAt = timestamp ?? DateTime.Now;
+        Version++;
     }
 
     /// <summary>
@@ -233,12 +384,15 @@ public class StoreCreditAccount
 
         var refundedAmount = PaidAmount;
         PaidAmount = 0m;
+        CustomerCreditBalance = 0m;
         Status = StoreCreditStatus.Cancelled;
+        SettledAt = null;
         var noteSuffix = refundedAmount > 0m
             ? $"Anulado con reembolso/nota crédito ({refundedAmount:0.##}): {reason.Trim()}"
             : $"Anulado: {reason.Trim()}";
         Notes = string.IsNullOrWhiteSpace(Notes) ? noteSuffix : $"{Notes} · {noteSuffix}";
         UpdatedAt = timestamp ?? DateTime.Now;
+        Version++;
         return refundedAmount;
     }
 }

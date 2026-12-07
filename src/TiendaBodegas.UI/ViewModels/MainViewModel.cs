@@ -215,6 +215,7 @@ public partial class MainViewModel : ObservableObject
         };
         _dashboardViewModel.NavigateToInventoryRequested += ShowInventory;
         _dashboardViewModel.NavigateToCriticalAlertsRequested += ShowInventoryLowStock;
+        _dashboardViewModel.NavigateToStoreCreditsRequested += ShowStoreCredits;
 
         if (_dispatchesViewModel != null)
         {

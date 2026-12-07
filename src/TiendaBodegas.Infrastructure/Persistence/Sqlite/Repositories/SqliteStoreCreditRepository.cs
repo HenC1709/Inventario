@@ -7,16 +7,26 @@ using TiendaBodegas.Domain.Interfaces;
 namespace TiendaBodegas.Infrastructure.Persistence.Sqlite.Repositories;
 
 /// <summary>
-/// SQLite-backed repository for internal store credit accounts and customer installment payments.
+/// SQLite-backed repository for internal store credit accounts, append-only installment ledger entries,
+/// and persistent financial audit logs.
 /// </summary>
 public class SqliteStoreCreditRepository : IStoreCreditRepository
 {
+    private const int SqliteConstraintErrorCode = 19;
+    private const int SqliteConstraintUniqueExtendedErrorCode = 2067;
+
     private const string AccountColumns =
         "Id, CustomerName, CustomerDocument, CustomerPhone, MovementId, DispatchId, ProductSummary, "
-        + "OriginalAmount, PaidAmount, Status, CreatedAt, DueDate, UpdatedAt, Notes, CreatedByGuid, CreatedByName, CurrencyCode, InstallmentCount, InstallmentFrequency";
+        + "OriginalAmount, PaidAmount, Status, CreatedAt, DueDate, UpdatedAt, Notes, CreatedByGuid, CreatedByName, "
+        + "CurrencyCode, InstallmentCount, InstallmentFrequency, SettledAt, CustomerCreditBalance, Version";
 
     private const string PaymentColumns =
-        "Id, StoreCreditAccountId, Date, Amount, PaymentMethod, ReferenceCode, Notes, ReceivedByGuid, ReceivedByName, CurrencyCode";
+        "Id, StoreCreditAccountId, Date, Amount, PaymentMethod, ReferenceCode, Notes, ReceivedByGuid, ReceivedByName, "
+        + "CurrencyCode, EntryKind, OperationId, ReversedPaymentId, ReceiptCode, TenderedAmount, ExcessAmount, OverpaymentMode";
+
+    private const string AuditColumns =
+        "Id, TransactionId, StoreCreditAccountId, PaymentId, EventType, OccurredAt, ActorGuid, ActorName, "
+        + "PreviousBalance, NewBalance, Amount, PaymentMethod, PreviousStatus, NewStatus, ReceiptReference, Notes, CurrencyCode";
 
     private readonly SqliteDataContext _context;
 
@@ -90,12 +100,12 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
             INSERT INTO StoreCreditAccounts (
                 CustomerName, CustomerDocument, CustomerPhone, MovementId, DispatchId, ProductSummary,
                 OriginalAmount, PaidAmount, Status, CreatedAt, DueDate, UpdatedAt, Notes, CreatedByGuid, CreatedByName, CurrencyCode,
-                InstallmentCount, InstallmentFrequency
+                InstallmentCount, InstallmentFrequency, SettledAt, CustomerCreditBalance, Version
             )
             VALUES (
                 @CustomerName, @CustomerDocument, @CustomerPhone, @MovementId, @DispatchId, @ProductSummary,
                 @OriginalAmount, @PaidAmount, @Status, @CreatedAt, @DueDate, @UpdatedAt, @Notes, @CreatedByGuid, @CreatedByName, @CurrencyCode,
-                @InstallmentCount, @InstallmentFrequency
+                @InstallmentCount, @InstallmentFrequency, @SettledAt, @CustomerCreditBalance, @Version
             );
             SELECT last_insert_rowid();
             """;
@@ -117,9 +127,13 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
         command.Parameters.AddWithValue("@CurrencyCode", account.CurrencyCode ?? string.Empty);
         command.Parameters.AddWithValue("@InstallmentCount", account.InstallmentCount);
         command.Parameters.AddWithValue("@InstallmentFrequency", (int)account.InstallmentFrequency);
+        command.Parameters.AddWithValue("@SettledAt", account.SettledAt.HasValue ? account.SettledAt.Value.ToString("O", CultureInfo.InvariantCulture) : string.Empty);
+        command.Parameters.AddWithValue("@CustomerCreditBalance", account.CustomerCreditBalance.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@Version", account.Version);
 
         var newId = Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
         account.AssignId(newId);
+        account.SyncPersistedVersion();
     }
 
     /// <inheritdoc />
@@ -134,15 +148,27 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
                 PaidAmount = @PaidAmount,
                 Status = @Status,
                 UpdatedAt = @UpdatedAt,
-                Notes = @Notes
-            WHERE Id = @Id;
+                Notes = @Notes,
+                SettledAt = @SettledAt,
+                CustomerCreditBalance = @CustomerCreditBalance,
+                Version = @Version
+            WHERE Id = @Id AND Version = @ExpectedVersion;
             """;
         command.Parameters.AddWithValue("@Id", account.Id);
         command.Parameters.AddWithValue("@PaidAmount", account.PaidAmount.ToString(CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("@Status", (int)account.Status);
         command.Parameters.AddWithValue("@UpdatedAt", account.UpdatedAt.ToString("O", CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("@Notes", account.Notes);
-        command.ExecuteNonQuery();
+        command.Parameters.AddWithValue("@SettledAt", account.SettledAt.HasValue ? account.SettledAt.Value.ToString("O", CultureInfo.InvariantCulture) : string.Empty);
+        command.Parameters.AddWithValue("@CustomerCreditBalance", account.CustomerCreditBalance.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@Version", account.Version);
+        command.Parameters.AddWithValue("@ExpectedVersion", account.ExpectedVersion);
+
+        var rowsAffected = command.ExecuteNonQuery();
+        if (rowsAffected == 0)
+            throw new InvalidOperationException("El crédito fue modificado por otra operación simultánea. Recargue la vista e intente nuevamente.");
+
+        account.SyncPersistedVersion();
     }
 
     /// <inheritdoc />
@@ -186,6 +212,57 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
     }
 
     /// <inheritdoc />
+    public StoreCreditPayment? GetPaymentById(int paymentId)
+    {
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = $"""
+            SELECT {PaymentColumns}
+            FROM StoreCreditPayments
+            WHERE Id = @Id;
+            """;
+        command.Parameters.AddWithValue("@Id", paymentId);
+
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? MapPayment(reader) : null;
+    }
+
+    /// <inheritdoc />
+    public StoreCreditPayment? GetPaymentByOperationId(string operationId)
+    {
+        if (string.IsNullOrWhiteSpace(operationId))
+            return null;
+
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = $"""
+            SELECT {PaymentColumns}
+            FROM StoreCreditPayments
+            WHERE OperationId = @OperationId
+            LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("@OperationId", operationId.Trim());
+
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? MapPayment(reader) : null;
+    }
+
+    /// <inheritdoc />
+    public bool HasReversalForPayment(int paymentId)
+    {
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = """
+            SELECT 1
+            FROM StoreCreditPayments
+            WHERE ReversedPaymentId = @PaymentId
+            LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("@PaymentId", paymentId);
+        return command.ExecuteScalar() != null;
+    }
+
+    /// <inheritdoc />
     public void AddPayment(StoreCreditPayment payment)
     {
         ArgumentNullException.ThrowIfNull(payment);
@@ -194,10 +271,12 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
         using var command = lease.CreateCommand();
         command.CommandText = """
             INSERT INTO StoreCreditPayments (
-                StoreCreditAccountId, Date, Amount, PaymentMethod, ReferenceCode, Notes, ReceivedByGuid, ReceivedByName, CurrencyCode
+                StoreCreditAccountId, Date, Amount, PaymentMethod, ReferenceCode, Notes, ReceivedByGuid, ReceivedByName,
+                CurrencyCode, EntryKind, OperationId, ReversedPaymentId, ReceiptCode, TenderedAmount, ExcessAmount, OverpaymentMode
             )
             VALUES (
-                @StoreCreditAccountId, @Date, @Amount, @PaymentMethod, @ReferenceCode, @Notes, @ReceivedByGuid, @ReceivedByName, @CurrencyCode
+                @StoreCreditAccountId, @Date, @Amount, @PaymentMethod, @ReferenceCode, @Notes, @ReceivedByGuid, @ReceivedByName,
+                @CurrencyCode, @EntryKind, @OperationId, @ReversedPaymentId, @ReceiptCode, @TenderedAmount, @ExcessAmount, @OverpaymentMode
             );
             SELECT last_insert_rowid();
             """;
@@ -210,9 +289,125 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
         command.Parameters.AddWithValue("@ReceivedByGuid", payment.ReceivedByGuid.HasValue ? payment.ReceivedByGuid.Value.ToString("D") : string.Empty);
         command.Parameters.AddWithValue("@ReceivedByName", payment.ReceivedByName);
         command.Parameters.AddWithValue("@CurrencyCode", payment.CurrencyCode ?? string.Empty);
+        command.Parameters.AddWithValue("@EntryKind", (int)payment.EntryKind);
+        command.Parameters.AddWithValue("@OperationId", payment.OperationId ?? string.Empty);
+        command.Parameters.AddWithValue("@ReversedPaymentId", payment.ReversedPaymentId.HasValue ? payment.ReversedPaymentId.Value : DBNull.Value);
+        command.Parameters.AddWithValue("@ReceiptCode", payment.ReceiptCode ?? string.Empty);
+        command.Parameters.AddWithValue("@TenderedAmount", payment.TenderedAmount.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@ExcessAmount", payment.ExcessAmount.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@OverpaymentMode", (int)payment.OverpaymentMode);
+
+        try
+        {
+            var newId = Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+            payment.AssignId(newId);
+        }
+        catch (SqliteException ex) when (IsUniqueConstraintViolation(ex))
+        {
+            if (ex.Message.Contains("ReversedPaymentId", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Este abono ya fue revertido anteriormente.", ex);
+
+            throw new InvalidOperationException("Este pago ya fue registrado anteriormente (operación duplicada).", ex);
+        }
+    }
+
+    /// <inheritdoc />
+    public void AddAuditEntry(StoreCreditAuditEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = """
+            INSERT INTO StoreCreditAuditLogs (
+                TransactionId, StoreCreditAccountId, PaymentId, EventType, OccurredAt, ActorGuid, ActorName,
+                PreviousBalance, NewBalance, Amount, PaymentMethod, PreviousStatus, NewStatus, ReceiptReference, Notes, CurrencyCode
+            )
+            VALUES (
+                @TransactionId, @StoreCreditAccountId, @PaymentId, @EventType, @OccurredAt, @ActorGuid, @ActorName,
+                @PreviousBalance, @NewBalance, @Amount, @PaymentMethod, @PreviousStatus, @NewStatus, @ReceiptReference, @Notes, @CurrencyCode
+            );
+            SELECT last_insert_rowid();
+            """;
+        command.Parameters.AddWithValue("@TransactionId", entry.TransactionId);
+        command.Parameters.AddWithValue("@StoreCreditAccountId", entry.StoreCreditAccountId);
+        command.Parameters.AddWithValue("@PaymentId", entry.PaymentId.HasValue ? entry.PaymentId.Value : DBNull.Value);
+        command.Parameters.AddWithValue("@EventType", entry.EventType);
+        command.Parameters.AddWithValue("@OccurredAt", entry.OccurredAt.ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@ActorGuid", entry.ActorGuid.HasValue ? entry.ActorGuid.Value.ToString("D") : string.Empty);
+        command.Parameters.AddWithValue("@ActorName", entry.ActorName);
+        command.Parameters.AddWithValue("@PreviousBalance", entry.PreviousBalance.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@NewBalance", entry.NewBalance.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@Amount", entry.Amount.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@PaymentMethod", entry.PaymentMethod.HasValue ? (int)entry.PaymentMethod.Value : DBNull.Value);
+        command.Parameters.AddWithValue("@PreviousStatus", (int)entry.PreviousStatus);
+        command.Parameters.AddWithValue("@NewStatus", (int)entry.NewStatus);
+        command.Parameters.AddWithValue("@ReceiptReference", entry.ReceiptReference);
+        command.Parameters.AddWithValue("@Notes", entry.Notes);
+        command.Parameters.AddWithValue("@CurrencyCode", entry.CurrencyCode ?? string.Empty);
 
         var newId = Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
-        payment.AssignId(newId);
+        entry.AssignId(newId);
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<StoreCreditAuditEntry> GetAuditEntriesByAccountId(int accountId)
+    {
+        var items = new List<StoreCreditAuditEntry>();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = $"""
+            SELECT {AuditColumns}
+            FROM StoreCreditAuditLogs
+            WHERE StoreCreditAccountId = @AccountId
+            ORDER BY OccurredAt DESC, Id DESC;
+            """;
+        command.Parameters.AddWithValue("@AccountId", accountId);
+
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+            items.Add(MapAuditEntry(reader));
+
+        return items;
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<StoreCreditAuditEntry> GetAllAuditEntries()
+    {
+        var items = new List<StoreCreditAuditEntry>();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = $"""
+            SELECT {AuditColumns}
+            FROM StoreCreditAuditLogs
+            ORDER BY OccurredAt DESC, Id DESC;
+            """;
+
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+            items.Add(MapAuditEntry(reader));
+
+        return items;
+    }
+
+    /// <inheritdoc />
+    public StoreCreditAuditEntry? GetAuditEntryByTransactionId(string transactionId)
+    {
+        if (string.IsNullOrWhiteSpace(transactionId))
+            return null;
+
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = $"""
+            SELECT {AuditColumns}
+            FROM StoreCreditAuditLogs
+            WHERE TransactionId = @TransactionId
+            LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("@TransactionId", transactionId.Trim());
+
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? MapAuditEntry(reader) : null;
     }
 
     /// <inheritdoc />
@@ -239,12 +434,14 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
                     UPDATE StoreCreditAccounts SET
                         OriginalAmount = @OriginalAmount,
                         PaidAmount = @PaidAmount,
+                        CustomerCreditBalance = @CustomerCreditBalance,
                         CurrencyCode = @CurrencyCode
                     WHERE Id = @Id;
                     """;
                 command.Parameters.AddWithValue("@Id", account.Id);
                 command.Parameters.AddWithValue("@OriginalAmount", account.OriginalAmount.ToString(CultureInfo.InvariantCulture));
                 command.Parameters.AddWithValue("@PaidAmount", account.PaidAmount.ToString(CultureInfo.InvariantCulture));
+                command.Parameters.AddWithValue("@CustomerCreditBalance", account.CustomerCreditBalance.ToString(CultureInfo.InvariantCulture));
                 command.Parameters.AddWithValue("@CurrencyCode", account.CurrencyCode ?? string.Empty);
                 command.ExecuteNonQuery();
             }
@@ -266,6 +463,11 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
         });
     }
 
+    private static bool IsUniqueConstraintViolation(SqliteException ex) =>
+        ex.SqliteExtendedErrorCode == SqliteConstraintUniqueExtendedErrorCode
+        || (ex.SqliteErrorCode == SqliteConstraintErrorCode
+            && ex.Message.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase));
+
     private static StoreCreditAccount MapAccount(SqliteDataReader reader)
     {
         var movementId = reader.IsDBNull(4) ? (int?)null : reader.GetInt32(4);
@@ -276,6 +478,16 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
             : null;
         var guidText = reader.GetString(14);
         Guid? createdByGuid = Guid.TryParse(guidText, out var parsedGuid) ? parsedGuid : null;
+
+        var settledAtText = reader.IsDBNull(19) ? string.Empty : reader.GetString(19);
+        DateTime? settledAt = DateTime.TryParse(settledAtText, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedSettled)
+            ? parsedSettled
+            : null;
+        var creditBalanceText = reader.IsDBNull(20) ? "0" : reader.GetString(20);
+        var creditBalance = decimal.TryParse(creditBalanceText, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsedBalance)
+            ? parsedBalance
+            : 0m;
+        var version = reader.IsDBNull(21) ? 1 : reader.GetInt32(21);
 
         return StoreCreditAccount.Hydrate(
             id: reader.GetInt32(0),
@@ -296,24 +508,77 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
             createdByName: reader.GetString(15),
             currencyCode: reader.IsDBNull(16) ? string.Empty : reader.GetString(16),
             installmentCount: reader.IsDBNull(17) ? 1 : reader.GetInt32(17),
-            installmentFrequency: reader.IsDBNull(18) ? InstallmentFrequency.Monthly : (InstallmentFrequency)reader.GetInt32(18));
+            installmentFrequency: reader.IsDBNull(18) ? InstallmentFrequency.Monthly : (InstallmentFrequency)reader.GetInt32(18),
+            settledAt: settledAt,
+            customerCreditBalance: creditBalance,
+            version: version);
     }
 
     private static StoreCreditPayment MapPayment(SqliteDataReader reader)
     {
         var guidText = reader.GetString(7);
         Guid? receivedByGuid = Guid.TryParse(guidText, out var parsedGuid) ? parsedGuid : null;
+        var amount = decimal.Parse(reader.GetString(3), CultureInfo.InvariantCulture);
+        var entryKind = reader.IsDBNull(10)
+            ? (amount < 0m ? StoreCreditPaymentKind.Refund : StoreCreditPaymentKind.Installment)
+            : (StoreCreditPaymentKind)reader.GetInt32(10);
+        var operationId = reader.IsDBNull(11) ? string.Empty : reader.GetString(11);
+        var reversedPaymentId = reader.IsDBNull(12) ? (int?)null : reader.GetInt32(12);
+        var receiptCode = reader.IsDBNull(13) ? string.Empty : reader.GetString(13);
+        var tenderedText = reader.IsDBNull(14) ? string.Empty : reader.GetString(14);
+        decimal? tendered = decimal.TryParse(tenderedText, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsedTendered)
+            ? parsedTendered
+            : null;
+        var excessText = reader.IsDBNull(15) ? "0" : reader.GetString(15);
+        var excess = decimal.TryParse(excessText, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsedExcess)
+            ? parsedExcess
+            : 0m;
+        var overpaymentMode = reader.IsDBNull(16) ? OverpaymentHandlingMode.Reject : (OverpaymentHandlingMode)reader.GetInt32(16);
 
         return StoreCreditPayment.Hydrate(
             id: reader.GetInt32(0),
             storeCreditAccountId: reader.GetInt32(1),
             date: DateTime.Parse(reader.GetString(2), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
-            amount: decimal.Parse(reader.GetString(3), CultureInfo.InvariantCulture),
+            amount: amount,
             paymentMethod: (PaymentMethodType)reader.GetInt32(4),
             referenceCode: reader.GetString(5),
             notes: reader.GetString(6),
             receivedByGuid: receivedByGuid,
             receivedByName: reader.GetString(8),
-            currencyCode: reader.IsDBNull(9) ? string.Empty : reader.GetString(9));
+            currencyCode: reader.IsDBNull(9) ? string.Empty : reader.GetString(9),
+            entryKind: entryKind,
+            operationId: operationId,
+            reversedPaymentId: reversedPaymentId,
+            receiptCode: receiptCode,
+            tenderedAmount: tendered,
+            excessAmount: excess,
+            overpaymentMode: overpaymentMode);
+    }
+
+    private static StoreCreditAuditEntry MapAuditEntry(SqliteDataReader reader)
+    {
+        var paymentId = reader.IsDBNull(3) ? (int?)null : reader.GetInt32(3);
+        var guidText = reader.GetString(6);
+        Guid? actorGuid = Guid.TryParse(guidText, out var parsedGuid) ? parsedGuid : null;
+        PaymentMethodType? paymentMethod = reader.IsDBNull(11) ? null : (PaymentMethodType)reader.GetInt32(11);
+
+        return StoreCreditAuditEntry.Hydrate(
+            id: reader.GetInt32(0),
+            transactionId: reader.GetString(1),
+            storeCreditAccountId: reader.GetInt32(2),
+            paymentId: paymentId,
+            eventType: reader.GetString(4),
+            occurredAt: DateTime.Parse(reader.GetString(5), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+            actorGuid: actorGuid,
+            actorName: reader.GetString(7),
+            previousBalance: decimal.Parse(reader.GetString(8), CultureInfo.InvariantCulture),
+            newBalance: decimal.Parse(reader.GetString(9), CultureInfo.InvariantCulture),
+            amount: decimal.Parse(reader.GetString(10), CultureInfo.InvariantCulture),
+            paymentMethod: paymentMethod,
+            previousStatus: (StoreCreditStatus)reader.GetInt32(12),
+            newStatus: (StoreCreditStatus)reader.GetInt32(13),
+            receiptReference: reader.GetString(14),
+            notes: reader.GetString(15),
+            currencyCode: reader.IsDBNull(16) ? string.Empty : reader.GetString(16));
     }
 }

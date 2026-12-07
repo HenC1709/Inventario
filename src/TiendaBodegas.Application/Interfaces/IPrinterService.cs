@@ -44,4 +44,13 @@ public interface IPrinterService
         BarcodeArtifactDto artifact,
         string? businessName = null,
         int copies = 1) => false;
+
+    /// <summary>
+    /// Opens the system print dialog and dispatches an 80 mm thermal settlement receipt for a liquidated store credit.
+    /// Returns <c>true</c> if the user confirmed printing; <c>false</c> if cancelled.
+    /// </summary>
+    bool PrintStoreCreditSettlementReceipt(
+        StoreCreditSettlementReceiptDto receipt,
+        string? businessName = null,
+        string? currencyCode = null) => false;
 }

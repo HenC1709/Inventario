@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Application.Services;
 
 namespace TiendaBodegas.UI.ViewModels;
 
@@ -16,16 +17,41 @@ public sealed record CategoryStockBarItem(string Category, int TotalUnits, doubl
 public sealed record StockAlertItem(int ProductId, string ProductName, int TotalStock, string UnitsLabel);
 
 /// <summary>
-/// ViewModel powering the executive dashboard with category stock distribution bars and replenishment alerts.
+/// ViewModel powering the executive dashboard with category stock distribution bars,
+/// replenishment alerts, and live active store credit summary.
 /// </summary>
 public partial class DashboardViewModel : ObservableObject
 {
     private const int MaxCriticalAlertsDisplayed = 5;
 
     private readonly IInventoryService _inventoryService;
+    private readonly IStoreCreditService? _storeCreditService;
+    private readonly ISettingsService? _settingsService;
 
     [ObservableProperty]
     private int _totalAlertsCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveCredits))]
+    [NotifyPropertyChangedFor(nameof(CreditsStatusCaption))]
+    private int _openCreditsCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOverdueCredits))]
+    [NotifyPropertyChangedFor(nameof(OverdueCreditsBadgeText))]
+    private int _overdueCreditsCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CreditsStatusCaption))]
+    private int _paidCreditsCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TotalReceivableFormatted))]
+    private decimal _totalReceivableBalance;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TotalReceivableFormatted))]
+    private string _currencyCode = "USD";
 
     /// <summary>
     /// Gets the stock distribution rows per category ordered from highest to lowest total units.
@@ -47,6 +73,30 @@ public partial class DashboardViewModel : ObservableObject
     /// </summary>
     public bool HasNoAlerts => CriticalAlerts.Count == 0;
 
+    /// <summary>Gets whether the store credit service is available to show the cartera panel.</summary>
+    public bool HasCreditService => _storeCreditService != null;
+
+    /// <summary>Gets whether there are active open store credit accounts with pending balances.</summary>
+    public bool HasActiveCredits => OpenCreditsCount > 0;
+
+    /// <summary>Gets whether any active store credit account is overdue.</summary>
+    public bool HasOverdueCredits => OverdueCreditsCount > 0;
+
+    /// <summary>Gets the formatted pending receivable balance across active credits only.</summary>
+    public string TotalReceivableFormatted => CurrencyFormatter.Format(TotalReceivableBalance, CurrencyCode);
+
+    /// <summary>Gets the overdue badge text for the dashboard credits panel.</summary>
+    public string OverdueCreditsBadgeText => OverdueCreditsCount == 1
+        ? "1 vencido"
+        : $"{OverdueCreditsCount} vencidos";
+
+    /// <summary>Gets a concise status caption distinguishing active accounts from settled history.</summary>
+    public string CreditsStatusCaption => OpenCreditsCount == 0
+        ? (PaidCreditsCount > 0
+            ? $"Sin deuda activa · {PaidCreditsCount} liquidado(s) en historial"
+            : "Sin créditos activos registrados")
+        : $"{OpenCreditsCount} activo(s) · {PaidCreditsCount} liquidado(s) en historial";
+
     /// <summary>
     /// Raised when the user requests navigating to the full inventory view.
     /// </summary>
@@ -56,6 +106,11 @@ public partial class DashboardViewModel : ObservableObject
     /// Raised when the user requests navigating to the inventory view pre-filtered to low/out-of-stock items.
     /// </summary>
     public event Action? NavigateToCriticalAlertsRequested;
+
+    /// <summary>
+    /// Raised when the user requests navigating to the Cartera (Crédito propio) view.
+    /// </summary>
+    public event Action? NavigateToStoreCreditsRequested;
 
     /// <summary>
     /// Gets the page title displayed in the dashboard header.
@@ -70,17 +125,25 @@ public partial class DashboardViewModel : ObservableObject
     /// <summary>
     /// Initializes a new instance of <see cref="DashboardViewModel"/> and loads initial summary data.
     /// </summary>
-    public DashboardViewModel(IInventoryService inventoryService)
+    public DashboardViewModel(
+        IInventoryService inventoryService,
+        IStoreCreditService? storeCreditService = null,
+        ISettingsService? settingsService = null)
     {
         _inventoryService = inventoryService;
+        _storeCreditService = storeCreditService;
+        _settingsService = settingsService;
         LoadData();
     }
 
     /// <summary>
-    /// Refreshes category stock distributions and critical replenishment alerts from <see cref="IInventoryService"/>.
+    /// Refreshes category stock distributions, critical replenishment alerts, and active credit totals.
     /// </summary>
     public void LoadData()
     {
+        if (_settingsService != null)
+            CurrencyCode = _settingsService.GetSettings().CurrencyCode;
+
         var items = _inventoryService.GetProductStockSummary().ToList();
 
         var groupedCategories = items
@@ -124,6 +187,15 @@ public partial class DashboardViewModel : ObservableObject
                 $"{item.TotalStock} uds."));
         }
 
+        if (_storeCreditService != null)
+        {
+            var creditSummary = _storeCreditService.GetSummary();
+            OpenCreditsCount = creditSummary.OpenAccountsCount;
+            OverdueCreditsCount = creditSummary.OverdueAccountsCount;
+            PaidCreditsCount = creditSummary.PaidAccountsCount;
+            TotalReceivableBalance = creditSummary.TotalReceivableBalance;
+        }
+
         OnPropertyChanged(nameof(HasNoCategories));
         OnPropertyChanged(nameof(HasNoAlerts));
     }
@@ -144,5 +216,14 @@ public partial class DashboardViewModel : ObservableObject
     public void ReviewCriticalProducts()
     {
         NavigateToCriticalAlertsRequested?.Invoke();
+    }
+
+    /// <summary>
+    /// Requests navigation to the Cartera (Crédito propio) section.
+    /// </summary>
+    [RelayCommand]
+    public void ReviewStoreCredits()
+    {
+        NavigateToStoreCreditsRequested?.Invoke();
     }
 }

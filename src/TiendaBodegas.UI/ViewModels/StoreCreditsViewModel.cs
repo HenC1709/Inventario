@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.DTOs;
@@ -7,22 +6,42 @@ using TiendaBodegas.Application.Interfaces;
 using TiendaBodegas.Application.Services;
 using TiendaBodegas.Domain.Entities;
 using TiendaBodegas.Domain.Enums;
-using TiendaBodegas.UI.Converters;
 using TiendaBodegas.UI.Services;
 
 namespace TiendaBodegas.UI.ViewModels;
 
 /// <summary>
-/// Filter option pairing an optional <see cref="StoreCreditStatus"/> (or overdue bucket) with its Spanish label.
+/// Filter option pairing an optional <see cref="StoreCreditStatus"/> (or active/overdue/partial bucket) with its Spanish label.
 /// </summary>
 public sealed record StoreCreditStatusFilterOption(
     StoreCreditStatus? Status,
     string Label,
-    bool OverdueOnly = false);
+    bool OverdueOnly = false,
+    bool ActiveOnly = false,
+    bool PartiallyPaidOnly = false);
 
 /// <summary>
-/// ViewModel for the dedicated Cartera (Crédito propio) section tracking customer balances,
-/// manual credit openings, partial/full installments, and role-gated cancellations.
+/// Display option for selecting how an overpayment beyond the remaining credit balance should be handled.
+/// </summary>
+public sealed record OverpaymentHandlingOption(OverpaymentHandlingMode Mode, string Label);
+
+/// <summary>
+/// Summary of the most recently recorded installment or settlement for immediate visual confirmation.
+/// </summary>
+public sealed record RecentPaymentConfirmationDto(
+    int CreditId,
+    string CreditFolio,
+    string CustomerName,
+    string AmountFormatted,
+    string PaymentMethodLabel,
+    string NewBalanceFormatted,
+    string TimestampShort,
+    bool IsSettlement,
+    string ReceiptCode);
+
+/// <summary>
+/// ViewModel for the dedicated Cartera (Crédito propio) section separating active receivables
+/// from liquidated/cancelled history, settlement receipts, customer credit balances, compensating reversals, and financial audit logs.
 /// </summary>
 public partial class StoreCreditsViewModel : ObservableObject
 {
@@ -30,12 +49,21 @@ public partial class StoreCreditsViewModel : ObservableObject
     private readonly IDialogService _dialogService;
     private readonly ISettingsService? _settingsService;
     private readonly IAuthService? _authService;
+    private readonly IPrinterService? _printerService;
     private bool _isUpdatingFilters;
 
     [ObservableProperty]
     private string _searchText = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsActivePortfolioFilter))]
+    [NotifyPropertyChangedFor(nameof(IsPartiallyPaidFilter))]
+    [NotifyPropertyChangedFor(nameof(IsOverdueFilter))]
+    [NotifyPropertyChangedFor(nameof(IsSettledHistoryFilter))]
+    [NotifyPropertyChangedFor(nameof(IsCancelledFilter))]
+    [NotifyPropertyChangedFor(nameof(IsFullHistoryFilter))]
+    [NotifyPropertyChangedFor(nameof(EmptyListTitle))]
+    [NotifyPropertyChangedFor(nameof(EmptyListSubtitle))]
     private StoreCreditStatusFilterOption? _selectedStatusFilter;
 
     [ObservableProperty]
@@ -43,22 +71,44 @@ public partial class StoreCreditsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasNoSelectedAccount))]
     [NotifyPropertyChangedFor(nameof(CanReceivePayment))]
     [NotifyPropertyChangedFor(nameof(CanCancelSelected))]
+    [NotifyPropertyChangedFor(nameof(IsSelectedSettled))]
+    [NotifyPropertyChangedFor(nameof(CanPrintSelectedReceipt))]
     [NotifyPropertyChangedFor(nameof(SelectedOriginalFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedPaidFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedRemainingFormatted))]
+    [NotifyPropertyChangedFor(nameof(SelectedCustomerCreditBalanceFormatted))]
+    [NotifyPropertyChangedFor(nameof(HasSelectedCustomerCreditBalance))]
     private StoreCreditAccountDto? _selectedAccount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanPrintSelectedReceipt))]
+    private StoreCreditSettlementReceiptDto? _selectedSettlementReceipt;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLastSettlementReceipt))]
+    [NotifyPropertyChangedFor(nameof(LastSettlementBannerText))]
+    private StoreCreditSettlementReceiptDto? _lastSettlementReceipt;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRecentPaymentConfirmation))]
+    private RecentPaymentConfirmationDto? _recentPaymentConfirmation;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TotalReceivableFormatted))]
     [NotifyPropertyChangedFor(nameof(TotalCollectedFormatted))]
+    [NotifyPropertyChangedFor(nameof(TotalHistoricalGrantedFormatted))]
+    [NotifyPropertyChangedFor(nameof(TotalHistoricalRecoveredFormatted))]
+    [NotifyPropertyChangedFor(nameof(TotalCustomerCreditBalanceFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedOriginalFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedPaidFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedRemainingFormatted))]
+    [NotifyPropertyChangedFor(nameof(SelectedCustomerCreditBalanceFormatted))]
     [NotifyPropertyChangedFor(nameof(ManualInstallmentPreviewText))]
     [NotifyPropertyChangedFor(nameof(ManualAmountPlaceholder))]
     private string _currencyCode = "USD";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveCreditsSubtitle))]
     private int _openAccountsCount;
 
     [ObservableProperty]
@@ -67,7 +117,14 @@ public partial class StoreCreditsViewModel : ObservableObject
     private int _overdueAccountsCount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveCreditsSubtitle))]
+    private int _partiallyPaidAccountsCount;
+
+    [ObservableProperty]
     private int _paidAccountsCount;
+
+    [ObservableProperty]
+    private int _cancelledAccountsCount;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TotalReceivableFormatted))]
@@ -75,23 +132,54 @@ public partial class StoreCreditsViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TotalCollectedFormatted))]
+    [NotifyPropertyChangedFor(nameof(TotalHistoricalRecoveredFormatted))]
     private decimal _totalCollectedAmount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TotalHistoricalGrantedFormatted))]
+    private decimal _totalHistoricalGrantedAmount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TotalCustomerCreditBalanceFormatted))]
+    [NotifyPropertyChangedFor(nameof(HasTotalCustomerCreditBalance))]
+    private decimal _totalCustomerCreditBalance;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCancelSelected))]
+    [NotifyPropertyChangedFor(nameof(CanReversePayments))]
     private bool _canCancelCredits = true;
 
     [ObservableProperty]
     private string _paymentAmountText = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowPaymentReference))]
+    [NotifyPropertyChangedFor(nameof(PaymentReferenceLabel))]
+    [NotifyPropertyChangedFor(nameof(PaymentReferencePlaceholder))]
     private PaymentMethodType _selectedInstallmentMethod = PaymentMethodType.Cash;
+
+    [ObservableProperty]
+    private OverpaymentHandlingMode _selectedOverpaymentMode = OverpaymentHandlingMode.Reject;
 
     [ObservableProperty]
     private string _paymentReferenceText = string.Empty;
 
     [ObservableProperty]
     private string _paymentNotesText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowCreditBalanceRefundReference))]
+    [NotifyPropertyChangedFor(nameof(CreditBalanceRefundReferencePlaceholder))]
+    private PaymentMethodType _selectedCreditBalanceRefundMethod = PaymentMethodType.Cash;
+
+    [ObservableProperty]
+    private string _creditBalanceRefundReferenceText = string.Empty;
+
+    [ObservableProperty]
+    private StoreCreditAccountDto? _selectedTargetCreditForBalance;
+
+    [ObservableProperty]
+    private string _reversalReasonText = string.Empty;
 
     [ObservableProperty]
     private string _cancelReasonText = string.Empty;
@@ -141,20 +229,30 @@ public partial class StoreCreditsViewModel : ObservableObject
     /// <summary>Raised whenever credits or installments change so sidebar badges stay synchronized.</summary>
     public event Action? CreditsChanged;
 
+    /// <summary>Raised whenever a payment or settlement confirmation card appears so the view can animate feedback.</summary>
+    public event Action? PaymentConfirmedVisualRequested;
+
     /// <summary>Gets the filtered collection of store credit accounts.</summary>
     public ObservableCollection<StoreCreditAccountDto> Accounts { get; } = new();
 
-    /// <summary>Gets the chronological installment history for the currently selected account.</summary>
+    /// <summary>Gets the chronological installment and compensating history for the currently selected account.</summary>
     public ObservableCollection<StoreCreditPaymentDto> SelectedPayments { get; } = new();
 
-    /// <summary>Gets selectable status filter options.</summary>
+    /// <summary>Gets the persisted financial audit entries for the currently selected account.</summary>
+    public ObservableCollection<StoreCreditAuditEntryDto> SelectedAuditEntries { get; } = new();
+
+    /// <summary>Gets active open accounts eligible to receive a customer's credit balance transfer.</summary>
+    public ObservableCollection<StoreCreditAccountDto> AvailableTargetCreditsForBalance { get; } = new();
+
+    /// <summary>Gets selectable portfolio and history filter options (defaults to Cartera activa).</summary>
     public IReadOnlyList<StoreCreditStatusFilterOption> StatusFilters { get; } =
     [
-        new StoreCreditStatusFilterOption(null, "Estado: Todos"),
-        new StoreCreditStatusFilterOption(StoreCreditStatus.Open, "Pendientes"),
+        new StoreCreditStatusFilterOption(null, "Cartera activa", ActiveOnly: true),
+        new StoreCreditStatusFilterOption(null, "Parciales", PartiallyPaidOnly: true),
         new StoreCreditStatusFilterOption(null, "Vencidos", OverdueOnly: true),
-        new StoreCreditStatusFilterOption(StoreCreditStatus.Paid, "Pagados"),
-        new StoreCreditStatusFilterOption(StoreCreditStatus.Cancelled, "Anulados")
+        new StoreCreditStatusFilterOption(StoreCreditStatus.Paid, "Liquidados"),
+        new StoreCreditStatusFilterOption(StoreCreditStatus.Cancelled, "Anulados"),
+        new StoreCreditStatusFilterOption(null, "Historial completo")
     ];
 
     /// <summary>Gets valid payment methods for collecting an installment (never StoreCredit).</summary>
@@ -162,29 +260,30 @@ public partial class StoreCreditsViewModel : ObservableObject
         .Select(m => new PaymentMethodOption(m, PaymentMethodCatalog.GetLabel(m)))
         .ToList();
 
+    /// <summary>Gets explicit policies for handling payments exceeding the remaining balance.</summary>
+    public IReadOnlyList<OverpaymentHandlingOption> OverpaymentOptions { get; } =
+    [
+        new OverpaymentHandlingOption(OverpaymentHandlingMode.Reject, "Rechazar excedente (estricto)"),
+        new OverpaymentHandlingOption(OverpaymentHandlingMode.ReturnChange, "Devolver excedente como cambio"),
+        new OverpaymentHandlingOption(OverpaymentHandlingMode.CreditBalance, "Dejar excedente como saldo a favor")
+    ];
+
     /// <summary>Gets selectable customer identity document types (CC and PPT).</summary>
     public IReadOnlyList<CustomerDocumentTypeOption> DocumentTypes { get; } =
         CustomerDocumentPickerHelper.CreateOptions();
 
-    /// <summary>Gets the maximum allowed digit length for <see cref="SelectedManualDocumentType"/>.</summary>
     public int ManualDocumentMaxLength => CustomerDocumentId.GetMaxDigits(SelectedManualDocumentType);
-
-    /// <summary>Gets the digit range hint matching <see cref="SelectedManualDocumentType"/>.</summary>
     public string ManualDocumentPlaceholder => CustomerDocumentPickerHelper.GetPlaceholder(SelectedManualDocumentType);
 
-    /// <summary>Gets selectable installment cadences (Mensual up to 12, Quincenal up to 24).</summary>
     public IReadOnlyList<InstallmentFrequencyOption> InstallmentFrequencies { get; } =
         InstallmentPickerHelper.CreateFrequencyOptions();
 
-    /// <summary>Gets selectable installment counts matching <see cref="SelectedManualFrequency"/>.</summary>
     public ObservableCollection<InstallmentCountOption> ManualInstallmentCountOptions { get; } = new();
 
-    /// <summary>Gets the currency-aware placeholder for the manual credit amount input.</summary>
     public string ManualAmountPlaceholder => string.Equals(CurrencyCode, "COP", StringComparison.OrdinalIgnoreCase)
         ? "Mín. 300.000"
         : "Ej. 300.000";
 
-    /// <summary>Gets a live summary of the deferred installment plan and automatic due date.</summary>
     public string ManualInstallmentPreviewText
     {
         get
@@ -200,67 +299,104 @@ public partial class StoreCreditsViewModel : ObservableObject
         }
     }
 
-    /// <summary>Gets whether the current filter returned zero credit accounts.</summary>
+    // Reference input is shown only for non-cash methods (Transfer / Card), never for Cash.
+    public bool ShowPaymentReference => SelectedInstallmentMethod != PaymentMethodType.Cash;
+
+    public string PaymentReferenceLabel => SelectedInstallmentMethod == PaymentMethodType.Transfer
+        ? "Comprobante / Referencia (Nequi, Bancolombia, Daviplata)"
+        : "Nro. de voucher / aprobación (opcional)";
+
+    public string PaymentReferencePlaceholder => SelectedInstallmentMethod == PaymentMethodType.Transfer
+        ? "Ej. Nequi #8841 · Bre-B · Daviplata"
+        : "Ej. Voucher datáfono #4520";
+
+    public bool ShowCreditBalanceRefundReference => SelectedCreditBalanceRefundMethod != PaymentMethodType.Cash;
+
+    public string CreditBalanceRefundReferencePlaceholder => SelectedCreditBalanceRefundMethod == PaymentMethodType.Transfer
+        ? "Ej. Nequi #8841 · Cuenta destino"
+        : "Ej. Voucher reverso #4520";
+
+    public bool IsActivePortfolioFilter => SelectedStatusFilter?.ActiveOnly == true;
+    public bool IsPartiallyPaidFilter => SelectedStatusFilter?.PartiallyPaidOnly == true;
+    public bool IsOverdueFilter => SelectedStatusFilter?.OverdueOnly == true;
+    public bool IsSettledHistoryFilter => SelectedStatusFilter?.Status == StoreCreditStatus.Paid;
+    public bool IsCancelledFilter => SelectedStatusFilter?.Status == StoreCreditStatus.Cancelled;
+    public bool IsFullHistoryFilter => SelectedStatusFilter is { Status: null, ActiveOnly: false, OverdueOnly: false, PartiallyPaidOnly: false };
+
     public bool HasNoAccounts => Accounts.Count == 0;
-
-    /// <summary>Gets whether an account is currently selected in the inspection panel.</summary>
     public bool HasSelectedAccount => SelectedAccount != null;
-
-    /// <summary>Gets whether no account is currently selected.</summary>
     public bool HasNoSelectedAccount => SelectedAccount == null;
-
-    /// <summary>Gets whether the selected account has no installments recorded yet.</summary>
     public bool HasNoSelectedPayments => SelectedPayments.Count == 0;
-
-    /// <summary>Gets whether an installment can be applied to the selected account.</summary>
+    public bool HasSelectedAuditEntries => SelectedAuditEntries.Count > 0;
+    public bool HasAvailableTargetCreditsForBalance => AvailableTargetCreditsForBalance.Count > 0;
     public bool CanReceivePayment => SelectedAccount is { IsOpen: true };
-
-    /// <summary>Gets whether the active user can void the selected open credit account.</summary>
+    public bool IsSelectedSettled => SelectedAccount is { IsSettled: true };
     public bool CanCancelSelected => CanCancelCredits && SelectedAccount is { IsOpen: true };
-
-    /// <summary>Gets whether at least one open credit account is past its due date.</summary>
+    public bool CanReversePayments => CanCancelCredits;
+    public bool CanPrintSelectedReceipt => SelectedSettlementReceipt != null;
+    public bool HasLastSettlementReceipt => LastSettlementReceipt != null;
+    public bool HasRecentPaymentConfirmation => RecentPaymentConfirmation != null;
     public bool HasOverdueAccounts => OverdueAccountsCount > 0;
+    public bool HasTotalCustomerCreditBalance => TotalCustomerCreditBalance > 0m;
+    public bool HasSelectedCustomerCreditBalance => SelectedAccount is { HasCustomerCreditBalance: true };
 
-    /// <summary>Gets a concise overdue indicator badge string.</summary>
+    public string LastSettlementBannerText => LastSettlementReceipt == null
+        ? string.Empty
+        : $"Crédito {LastSettlementReceipt.CreditFolio} ({LastSettlementReceipt.CustomerName}) liquidado el {LastSettlementReceipt.SettledAtShort}. Comprobante {LastSettlementReceipt.ReceiptCode} listo para imprimir.";
+
+    public string EmptyListTitle => IsActivePortfolioFilter
+        ? "No hay créditos activos con saldo pendiente."
+        : "No hay cuentas de crédito propio con estos filtros.";
+
+    public string EmptyListSubtitle => IsActivePortfolioFilter
+        ? "Los créditos liquidados pasan automáticamente a Liquidados e Historial completo."
+        : "Cuando registres una venta, envío o saldo manual a Crédito propio, aparecerá aquí.";
+
+    public string ActiveCreditsSubtitle => PartiallyPaidAccountsCount > 0
+        ? $"{PartiallyPaidAccountsCount} con abono parcial"
+        : "Cuentas abiertas por cobrar";
+
     public string OverdueBadgeText => OverdueAccountsCount == 1
-        ? "1 crédito vencido"
-        : $"{OverdueAccountsCount} créditos vencidos";
+        ? "1 vencido"
+        : $"{OverdueAccountsCount} vencidos";
 
-    /// <summary>Gets the toggle button label for the manual credit form.</summary>
     public string ToggleManualFormButtonText => IsManualCreditFormOpen ? "Ocultar formulario" : "+ Registrar crédito manual";
 
-    /// <summary>Gets the formatted total open receivable balance.</summary>
-    public string TotalReceivableFormatted => CurrencyAmountConverter.Format(TotalReceivableBalance, CurrencyCode);
+    public string TotalReceivableFormatted => CurrencyFormatter.Format(TotalReceivableBalance, CurrencyCode);
+    public string TotalCollectedFormatted => CurrencyFormatter.Format(TotalCollectedAmount, CurrencyCode);
+    public string TotalHistoricalGrantedFormatted => CurrencyFormatter.Format(TotalHistoricalGrantedAmount, CurrencyCode);
+    public string TotalHistoricalRecoveredFormatted => CurrencyFormatter.Format(TotalCollectedAmount, CurrencyCode);
+    public string TotalCustomerCreditBalanceFormatted => CurrencyFormatter.Format(TotalCustomerCreditBalance, CurrencyCode);
 
-    /// <summary>Gets the formatted cumulative amount collected across installments.</summary>
-    public string TotalCollectedFormatted => CurrencyAmountConverter.Format(TotalCollectedAmount, CurrencyCode);
-
-    /// <summary>Gets the formatted original amount of the selected account.</summary>
     public string SelectedOriginalFormatted => SelectedAccount == null
         ? "-"
-        : CurrencyAmountConverter.Format(SelectedAccount.OriginalAmount, CurrencyCode);
+        : CurrencyFormatter.Format(SelectedAccount.OriginalAmount, CurrencyCode);
 
-    /// <summary>Gets the formatted cumulative paid amount of the selected account.</summary>
     public string SelectedPaidFormatted => SelectedAccount == null
         ? "-"
-        : CurrencyAmountConverter.Format(SelectedAccount.PaidAmount, CurrencyCode);
+        : CurrencyFormatter.Format(SelectedAccount.PaidAmount, CurrencyCode);
 
-    /// <summary>Gets the formatted remaining balance of the selected account.</summary>
     public string SelectedRemainingFormatted => SelectedAccount == null
         ? "-"
-        : CurrencyAmountConverter.Format(SelectedAccount.RemainingBalance, CurrencyCode);
+        : CurrencyFormatter.Format(SelectedAccount.RemainingBalance, CurrencyCode);
+
+    public string SelectedCustomerCreditBalanceFormatted => SelectedAccount == null
+        ? "-"
+        : CurrencyFormatter.Format(SelectedAccount.CustomerCreditBalance, CurrencyCode);
 
     /// <summary>Initializes a new instance of <see cref="StoreCreditsViewModel"/>.</summary>
     public StoreCreditsViewModel(
         IStoreCreditService storeCreditService,
         IDialogService dialogService,
         ISettingsService? settingsService = null,
-        IAuthService? authService = null)
+        IAuthService? authService = null,
+        IPrinterService? printerService = null)
     {
         _storeCreditService = storeCreditService;
         _dialogService = dialogService;
         _settingsService = settingsService;
         _authService = authService;
+        _printerService = printerService;
         _selectedStatusFilter = StatusFilters[0];
         _selectedManualInstallmentCount = InstallmentPickerHelper.RefreshCountOptions(
             ManualInstallmentCountOptions,
@@ -282,7 +418,7 @@ public partial class StoreCreditsViewModel : ObservableObject
         LoadData();
     }
 
-    /// <summary>Reloads store credit accounts, KPI totals, and selected account installment history.</summary>
+    /// <summary>Reloads store credit accounts, separated active/historical KPI totals, and selected account history.</summary>
     public void LoadData()
     {
         if (_settingsService != null)
@@ -293,15 +429,21 @@ public partial class StoreCreditsViewModel : ObservableObject
         var summary = _storeCreditService.GetSummary();
         OpenAccountsCount = summary.OpenAccountsCount;
         OverdueAccountsCount = summary.OverdueAccountsCount;
+        PartiallyPaidAccountsCount = summary.PartiallyPaidAccountsCount;
         PaidAccountsCount = summary.PaidAccountsCount;
+        CancelledAccountsCount = summary.CancelledAccountsCount;
         TotalReceivableBalance = summary.TotalReceivableBalance;
-        TotalCollectedAmount = summary.TotalCollectedAmount;
+        TotalCollectedAmount = summary.TotalHistoricalRecoveredAmount;
+        TotalHistoricalGrantedAmount = summary.TotalHistoricalGrantedAmount;
+        TotalCustomerCreditBalance = summary.TotalCustomerCreditBalance;
 
         var previousId = SelectedAccount?.Id;
         var filtered = _storeCreditService.GetAccounts(new StoreCreditFilter(
             Status: SelectedStatusFilter?.Status,
             OverdueOnly: SelectedStatusFilter?.OverdueOnly == true,
-            SearchTerm: SearchText));
+            SearchTerm: SearchText,
+            ActiveOnly: SelectedStatusFilter?.ActiveOnly == true,
+            PartiallyPaidOnly: SelectedStatusFilter?.PartiallyPaidOnly == true));
 
         Accounts.Clear();
         foreach (var account in filtered)
@@ -311,9 +453,27 @@ public partial class StoreCreditsViewModel : ObservableObject
             ? Accounts.FirstOrDefault(a => a.Id == previousId.Value) ?? Accounts.FirstOrDefault()
             : Accounts.FirstOrDefault();
 
-        LoadSelectedPayments();
+        LoadSelectedAccountDetails();
         OnPropertyChanged(nameof(HasNoAccounts));
     }
+
+    [RelayCommand]
+    public void ShowActivePortfolio() => SelectedStatusFilter = StatusFilters[0];
+
+    [RelayCommand]
+    public void ShowPartiallyPaid() => SelectedStatusFilter = StatusFilters[1];
+
+    [RelayCommand]
+    public void ShowOverdueCredits() => SelectedStatusFilter = StatusFilters[2];
+
+    [RelayCommand]
+    public void ShowSettledHistory() => SelectedStatusFilter = StatusFilters[3];
+
+    [RelayCommand]
+    public void ShowCancelledHistory() => SelectedStatusFilter = StatusFilters[4];
+
+    [RelayCommand]
+    public void ShowFullHistory() => SelectedStatusFilter = StatusFilters[5];
 
     /// <summary>Toggles visibility of the manual credit creation panel.</summary>
     [RelayCommand]
@@ -382,7 +542,7 @@ public partial class StoreCreditsViewModel : ObservableObject
             CreditsChanged?.Invoke();
             SetSuccessStatus($"Crédito {created.FolioCode} registrado para {created.CustomerName} ({created.InstallmentPlanLabel}).");
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
         {
             SetErrorStatus(ex.Message);
         }
@@ -398,7 +558,7 @@ public partial class StoreCreditsViewModel : ObservableObject
         PaymentAmountText = MonetaryInputParser.FormatEditableAmount(SelectedAccount.RemainingBalance, CurrencyCode);
     }
 
-    /// <summary>Records an installment against the currently selected store credit account.</summary>
+    /// <summary>Records an installment or final settlement against the currently selected store credit account.</summary>
     [RelayCommand]
     public void RegisterPayment()
     {
@@ -415,30 +575,219 @@ public partial class StoreCreditsViewModel : ObservableObject
         try
         {
             var targetId = SelectedAccount.Id;
+            var targetFolio = SelectedAccount.FolioCode;
             var customerName = SelectedAccount.CustomerName;
+            var resolvedReference = ShowPaymentReference ? PaymentReferenceText : string.Empty;
+
             var payment = _storeCreditService.RegisterPayment(new RegisterStoreCreditPaymentRequest(
-                targetId,
-                amount,
-                SelectedInstallmentMethod,
-                PaymentReferenceText,
-                PaymentNotesText));
+                StoreCreditAccountId: targetId,
+                Amount: amount,
+                PaymentMethod: SelectedInstallmentMethod,
+                ReferenceCode: resolvedReference,
+                Notes: PaymentNotesText,
+                OverpaymentHandling: SelectedOverpaymentMode));
 
             PaymentAmountText = string.Empty;
             PaymentReferenceText = string.Empty;
             PaymentNotesText = string.Empty;
+            SelectedOverpaymentMode = OverpaymentHandlingMode.Reject;
+
+            if (payment.IsSettlement)
+                LastSettlementReceipt = _storeCreditService.GetSettlementReceipt(targetId);
+
+            LoadData();
+            if (!payment.IsSettlement)
+                SelectedAccount = Accounts.FirstOrDefault(a => a.Id == targetId) ?? SelectedAccount;
+
+            var updatedAccount = _storeCreditService.GetAccounts().FirstOrDefault(a => a.Id == targetId);
+            var formattedAmount = CurrencyFormatter.Format(payment.Amount, CurrencyCode);
+            var formattedNewBalance = CurrencyFormatter.Format(updatedAccount?.RemainingBalance ?? 0m, CurrencyCode);
+
+            RecentPaymentConfirmation = new RecentPaymentConfirmationDto(
+                CreditId: targetId,
+                CreditFolio: targetFolio,
+                CustomerName: customerName,
+                AmountFormatted: formattedAmount,
+                PaymentMethodLabel: PaymentMethodCatalog.GetLabel(payment.PaymentMethod),
+                NewBalanceFormatted: formattedNewBalance,
+                TimestampShort: payment.DateShort,
+                IsSettlement: payment.IsSettlement,
+                ReceiptCode: payment.ReceiptCode);
+
+            CreditsChanged?.Invoke();
+            PaymentConfirmedVisualRequested?.Invoke();
+
+            if (payment.IsSettlement)
+            {
+                SetSuccessStatus($"Crédito {targetFolio} liquidado con pago final de {formattedAmount} ({customerName}). Pasó al historial de Liquidados.");
+            }
+            else
+            {
+                SetSuccessStatus($"Pago de {formattedAmount} registrado en {targetFolio}. Nuevo saldo pendiente: {formattedNewBalance}.");
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            SetErrorStatus(ex.Message);
+        }
+    }
+
+    /// <summary>Refunds the full authorized customer credit balance (saldo a favor) on the selected account.</summary>
+    [RelayCommand]
+    public void RefundSelectedCreditBalance()
+    {
+        if (SelectedAccount is not { HasCustomerCreditBalance: true })
+            return;
+
+        ClearStatus();
+        var targetId = SelectedAccount.Id;
+        var amount = SelectedAccount.CustomerCreditBalance;
+        var formatted = CurrencyFormatter.Format(amount, CurrencyCode);
+        var methodLabel = PaymentMethodCatalog.GetLabel(SelectedCreditBalanceRefundMethod);
+
+        if (!_dialogService.Confirm(
+            $"Se devolverá el saldo a favor de {formatted} a {SelectedAccount.CustomerName} por {methodLabel} y quedará registrado en auditoría.",
+            "¿Devolver saldo a favor?"))
+        {
+            return;
+        }
+
+        try
+        {
+            var reference = ShowCreditBalanceRefundReference ? CreditBalanceRefundReferenceText : string.Empty;
+            _storeCreditService.RefundCustomerCreditBalance(new RefundCustomerCreditBalanceRequest(
+                StoreCreditAccountId: targetId,
+                Amount: amount,
+                PaymentMethod: SelectedCreditBalanceRefundMethod,
+                ReferenceCode: reference));
+
+            CreditBalanceRefundReferenceText = string.Empty;
+            LoadData();
+            SelectedAccount = Accounts.FirstOrDefault(a => a.Id == targetId) ?? SelectedAccount;
+            CreditsChanged?.Invoke();
+            SetSuccessStatus($"Saldo a favor de {formatted} devuelto al cliente por {methodLabel}.");
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            SetErrorStatus(ex.Message);
+        }
+    }
+
+    /// <summary>Applies the selected account's customer credit balance atomically toward another open credit.</summary>
+    [RelayCommand]
+    public void ApplySelectedCreditBalanceToTarget()
+    {
+        if (SelectedAccount is not { HasCustomerCreditBalance: true } || SelectedTargetCreditForBalance == null)
+            return;
+
+        ClearStatus();
+        var sourceId = SelectedAccount.Id;
+        var target = SelectedTargetCreditForBalance;
+        var amountToApply = Math.Min(SelectedAccount.CustomerCreditBalance, target.RemainingBalance);
+        var formatted = CurrencyFormatter.Format(amountToApply, CurrencyCode);
+
+        if (!_dialogService.Confirm(
+            $"Se aplicarán {formatted} del saldo a favor de {SelectedAccount.FolioCode} al crédito activo {target.FolioCode} ({target.CustomerName}).",
+            "¿Aplicar saldo a favor?"))
+        {
+            return;
+        }
+
+        try
+        {
+            var payment = _storeCreditService.ApplyCustomerCreditBalanceToCredit(new ApplyCustomerCreditBalanceRequest(
+                SourceAccountId: sourceId,
+                TargetAccountId: target.Id,
+                Amount: amountToApply));
+
+            if (payment.IsSettlement)
+                LastSettlementReceipt = _storeCreditService.GetSettlementReceipt(target.Id);
+
+            LoadData();
+            SelectedAccount = Accounts.FirstOrDefault(a => a.Id == sourceId) ?? SelectedAccount;
+            CreditsChanged?.Invoke();
+            SetSuccessStatus($"Se aplicaron {formatted} de saldo a favor al crédito {target.FolioCode}.");
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            SetErrorStatus(ex.Message);
+        }
+    }
+
+    /// <summary>Reverses a prior installment via a compensating entry, recalculating balances and reactivating if needed.</summary>
+    [RelayCommand]
+    public void ReversePayment(StoreCreditPaymentDto? payment)
+    {
+        if (payment == null || !payment.CanReverse || SelectedAccount == null || !CanReversePayments)
+            return;
+
+        ClearStatus();
+        var reason = ReversalReasonText.Trim();
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            SetErrorStatus("Indique el motivo de reversión antes de revertir un abono.");
+            return;
+        }
+
+        var formattedAmount = CurrencyFormatter.Format(payment.Amount, CurrencyCode);
+        if (!_dialogService.Confirm(
+            $"Se generará un movimiento compensatorio por -{formattedAmount} sobre {SelectedAccount.FolioCode}. Si el crédito estaba liquidado, se reactivará en cartera activa.",
+            "¿Revertir abono registrado?"))
+        {
+            return;
+        }
+
+        try
+        {
+            var targetId = SelectedAccount.Id;
+            var wasSettled = SelectedAccount.IsSettled;
+            _storeCreditService.ReversePayment(new ReverseStoreCreditPaymentRequest(
+                targetId,
+                payment.Id,
+                reason));
+
+            ReversalReasonText = string.Empty;
+            if (LastSettlementReceipt?.CreditId == targetId)
+                LastSettlementReceipt = null;
+            if (RecentPaymentConfirmation?.CreditId == targetId)
+                RecentPaymentConfirmation = null;
 
             LoadData();
             SelectedAccount = Accounts.FirstOrDefault(a => a.Id == targetId) ?? SelectedAccount;
             CreditsChanged?.Invoke();
 
-            var formatted = CurrencyAmountConverter.Format(payment.Amount, CurrencyCode);
-            SetSuccessStatus($"Abono de {formatted} registrado para {customerName} ({payment.PaymentMethodLabel}).");
+            SetSuccessStatus(wasSettled
+                ? $"Abono #{payment.Id:0000} revertido. El crédito fue reactivado en Cartera activa con el saldo recalculado."
+                : $"Abono #{payment.Id:0000} revertido mediante movimiento compensatorio.");
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
         {
             SetErrorStatus(ex.Message);
         }
     }
+
+    [RelayCommand]
+    public void PrintSelectedSettlementReceipt() => PrintReceiptInternal(SelectedSettlementReceipt);
+
+    [RelayCommand]
+    public void PrintLastSettlementReceipt() => PrintReceiptInternal(LastSettlementReceipt);
+
+    [RelayCommand]
+    public void InspectLastSettledCredit()
+    {
+        if (LastSettlementReceipt == null)
+            return;
+
+        var targetId = LastSettlementReceipt.CreditId;
+        ShowSettledHistory();
+        SelectedAccount = Accounts.FirstOrDefault(a => a.Id == targetId) ?? SelectedAccount;
+    }
+
+    [RelayCommand]
+    public void DismissLastSettlementBanner() => LastSettlementReceipt = null;
+
+    [RelayCommand]
+    public void DismissRecentPaymentConfirmation() => RecentPaymentConfirmation = null;
 
     /// <summary>Voids the currently selected open credit account after administrator confirmation.</summary>
     [RelayCommand]
@@ -472,13 +821,13 @@ public partial class StoreCreditsViewModel : ObservableObject
             CreditsChanged?.Invoke();
             SetSuccessStatus($"Crédito {updated.FolioCode} anulado correctamente.");
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
         {
             SetErrorStatus(ex.Message);
         }
     }
 
-    /// <summary>Resets search text and status filter.</summary>
+    /// <summary>Resets search text and returns to the active portfolio view.</summary>
     [RelayCommand]
     public void ResetFilters()
     {
@@ -509,6 +858,18 @@ public partial class StoreCreditsViewModel : ObservableObject
             LoadData();
     }
 
+    partial void OnSelectedInstallmentMethodChanged(PaymentMethodType value)
+    {
+        if (value == PaymentMethodType.Cash)
+            PaymentReferenceText = string.Empty;
+    }
+
+    partial void OnSelectedCreditBalanceRefundMethodChanged(PaymentMethodType value)
+    {
+        if (value == PaymentMethodType.Cash)
+            CreditBalanceRefundReferenceText = string.Empty;
+    }
+
     partial void OnSelectedManualFrequencyChanged(InstallmentFrequency value)
     {
         SelectedManualInstallmentCount = InstallmentPickerHelper.RefreshCountOptions(
@@ -523,20 +884,75 @@ public partial class StoreCreditsViewModel : ObservableObject
         PaymentAmountText = string.Empty;
         PaymentReferenceText = string.Empty;
         PaymentNotesText = string.Empty;
+        SelectedOverpaymentMode = OverpaymentHandlingMode.Reject;
+        SelectedCreditBalanceRefundMethod = PaymentMethodType.Cash;
+        CreditBalanceRefundReferenceText = string.Empty;
+        ReversalReasonText = string.Empty;
         CancelReasonText = string.Empty;
-        LoadSelectedPayments();
+        LoadSelectedAccountDetails();
     }
 
-    private void LoadSelectedPayments()
+    private void PrintReceiptInternal(StoreCreditSettlementReceiptDto? receipt)
+    {
+        if (receipt == null)
+            return;
+
+        ClearStatus();
+        if (_printerService == null)
+        {
+            SetErrorStatus("El servicio de impresión 80 mm no está disponible en esta sesión.");
+            return;
+        }
+
+        try
+        {
+            var printed = _printerService.PrintStoreCreditSettlementReceipt(receipt, currencyCode: CurrencyCode);
+            if (printed)
+                SetSuccessStatus($"Comprobante de liquidación {receipt.ReceiptCode} enviado a impresión 80 mm.");
+        }
+        catch (Exception ex)
+        {
+            SetErrorStatus($"No se pudo imprimir el comprobante de liquidación: {ex.Message}");
+        }
+    }
+
+    private void LoadSelectedAccountDetails()
     {
         SelectedPayments.Clear();
+        SelectedAuditEntries.Clear();
+        AvailableTargetCreditsForBalance.Clear();
+        SelectedTargetCreditForBalance = null;
+        SelectedSettlementReceipt = null;
+
         if (SelectedAccount != null)
         {
             foreach (var item in _storeCreditService.GetPayments(SelectedAccount.Id))
                 SelectedPayments.Add(item);
+
+            foreach (var audit in _storeCreditService.GetAuditHistory(SelectedAccount.Id))
+                SelectedAuditEntries.Add(audit);
+
+            if (SelectedAccount.IsSettled)
+                SelectedSettlementReceipt = _storeCreditService.GetSettlementReceipt(SelectedAccount.Id);
+
+            if (SelectedAccount.HasCustomerCreditBalance)
+            {
+                var openCandidates = _storeCreditService.GetAccounts(new StoreCreditFilter(ActiveOnly: true))
+                    .Where(a => a.Id != SelectedAccount.Id)
+                    .OrderByDescending(a => string.Equals(a.CustomerDocument, SelectedAccount.CustomerDocument, StringComparison.OrdinalIgnoreCase))
+                    .ThenByDescending(a => string.Equals(a.CustomerName, SelectedAccount.CustomerName, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+
+                foreach (var candidate in openCandidates)
+                    AvailableTargetCreditsForBalance.Add(candidate);
+
+                SelectedTargetCreditForBalance = AvailableTargetCreditsForBalance.FirstOrDefault();
+            }
         }
 
         OnPropertyChanged(nameof(HasNoSelectedPayments));
+        OnPropertyChanged(nameof(HasSelectedAuditEntries));
+        OnPropertyChanged(nameof(HasAvailableTargetCreditsForBalance));
     }
 
     private void ClearStatus()

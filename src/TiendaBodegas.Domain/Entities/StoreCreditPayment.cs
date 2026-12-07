@@ -17,6 +17,13 @@ public class StoreCreditPayment
     public Guid? ReceivedByGuid { get; private set; }
     public string ReceivedByName { get; private set; } = "Sistema";
     public string CurrencyCode { get; private set; } = string.Empty;
+    public StoreCreditPaymentKind EntryKind { get; private set; } = StoreCreditPaymentKind.Installment;
+    public string OperationId { get; private set; } = string.Empty;
+    public int? ReversedPaymentId { get; private set; }
+    public string ReceiptCode { get; private set; } = string.Empty;
+    public decimal TenderedAmount { get; private set; }
+    public decimal ExcessAmount { get; private set; }
+    public OverpaymentHandlingMode OverpaymentMode { get; private set; } = OverpaymentHandlingMode.Reject;
 
     /// <summary>Parameterless constructor for serialization and hydration.</summary>
     public StoreCreditPayment() { }
@@ -31,7 +38,13 @@ public class StoreCreditPayment
         Guid? receivedByGuid = null,
         string receivedByName = "Sistema",
         DateTime? date = null,
-        string currencyCode = "")
+        string currencyCode = "",
+        StoreCreditPaymentKind entryKind = StoreCreditPaymentKind.Installment,
+        string operationId = "",
+        string receiptCode = "",
+        decimal? tenderedAmount = null,
+        decimal excessAmount = 0m,
+        OverpaymentHandlingMode overpaymentMode = OverpaymentHandlingMode.Reject)
     {
         if (storeCreditAccountId <= 0)
             throw new ArgumentOutOfRangeException(nameof(storeCreditAccountId), "La cuenta de crédito no es válida.");
@@ -51,6 +64,14 @@ public class StoreCreditPayment
         ReceivedByGuid = receivedByGuid.HasValue && receivedByGuid.Value != Guid.Empty ? receivedByGuid : null;
         ReceivedByName = string.IsNullOrWhiteSpace(receivedByName) ? "Sistema" : receivedByName.Trim();
         CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant();
+        EntryKind = entryKind is StoreCreditPaymentKind.Installment or StoreCreditPaymentKind.Settlement
+            ? entryKind
+            : StoreCreditPaymentKind.Installment;
+        OperationId = (operationId ?? string.Empty).Trim();
+        ReceiptCode = (receiptCode ?? string.Empty).Trim();
+        TenderedAmount = tenderedAmount.HasValue && tenderedAmount.Value > 0m ? tenderedAmount.Value : amount;
+        ExcessAmount = Math.Max(0m, excessAmount);
+        OverpaymentMode = Enum.IsDefined(overpaymentMode) ? overpaymentMode : OverpaymentHandlingMode.Reject;
     }
 
     /// <summary>Creates a signed negative refund/credit-note ledger entry offsetting prior installments.</summary>
@@ -63,7 +84,8 @@ public class StoreCreditPayment
         Guid? receivedByGuid = null,
         string receivedByName = "Sistema",
         DateTime? date = null,
-        string currencyCode = "")
+        string currencyCode = "",
+        string operationId = "")
     {
         if (storeCreditAccountId <= 0)
             throw new ArgumentOutOfRangeException(nameof(storeCreditAccountId), "La cuenta de crédito no es válida.");
@@ -84,7 +106,48 @@ public class StoreCreditPayment
             Notes = (notes ?? string.Empty).Trim(),
             ReceivedByGuid = receivedByGuid.HasValue && receivedByGuid.Value != Guid.Empty ? receivedByGuid : null,
             ReceivedByName = string.IsNullOrWhiteSpace(receivedByName) ? "Sistema" : receivedByName.Trim(),
-            CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant()
+            CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant(),
+            EntryKind = StoreCreditPaymentKind.Refund,
+            OperationId = (operationId ?? string.Empty).Trim(),
+            TenderedAmount = refundAmount
+        };
+    }
+
+    /// <summary>Creates a compensating negative ledger entry reversing a specific prior installment or settlement.</summary>
+    public static StoreCreditPayment CreateReversal(
+        StoreCreditPayment originalPayment,
+        string reason,
+        Guid? receivedByGuid = null,
+        string receivedByName = "Sistema",
+        DateTime? date = null,
+        string operationId = "")
+    {
+        ArgumentNullException.ThrowIfNull(originalPayment);
+
+        if (originalPayment.Id <= 0)
+            throw new ArgumentOutOfRangeException(nameof(originalPayment), "El abono original debe existir en la base de datos.");
+
+        if (originalPayment.Amount <= 0m || originalPayment.EntryKind is StoreCreditPaymentKind.Reversal or StoreCreditPaymentKind.Refund)
+            throw new InvalidOperationException("Solo se pueden revertir abonos positivos originales.");
+
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new ArgumentException("Indique el motivo de la reversión.", nameof(reason));
+
+        return new StoreCreditPayment
+        {
+            StoreCreditAccountId = originalPayment.StoreCreditAccountId,
+            Date = date ?? DateTime.Now,
+            Amount = -originalPayment.Amount,
+            PaymentMethod = originalPayment.PaymentMethod,
+            ReferenceCode = $"REV-{originalPayment.Id:0000}",
+            Notes = $"Reversión de abono #{originalPayment.Id:0000}: {reason.Trim()}",
+            ReceivedByGuid = receivedByGuid.HasValue && receivedByGuid.Value != Guid.Empty ? receivedByGuid : null,
+            ReceivedByName = string.IsNullOrWhiteSpace(receivedByName) ? "Sistema" : receivedByName.Trim(),
+            CurrencyCode = originalPayment.CurrencyCode,
+            EntryKind = StoreCreditPaymentKind.Reversal,
+            OperationId = (operationId ?? string.Empty).Trim(),
+            ReversedPaymentId = originalPayment.Id,
+            TenderedAmount = originalPayment.Amount
         };
     }
 
@@ -99,8 +162,16 @@ public class StoreCreditPayment
         string notes,
         Guid? receivedByGuid,
         string receivedByName,
-        string currencyCode = "")
+        string currencyCode = "",
+        StoreCreditPaymentKind? entryKind = null,
+        string operationId = "",
+        int? reversedPaymentId = null,
+        string receiptCode = "",
+        decimal? tenderedAmount = null,
+        decimal excessAmount = 0m,
+        OverpaymentHandlingMode overpaymentMode = OverpaymentHandlingMode.Reject)
     {
+        var resolvedKind = entryKind ?? (amount < 0m ? StoreCreditPaymentKind.Refund : StoreCreditPaymentKind.Installment);
         return new StoreCreditPayment
         {
             Id = id,
@@ -112,7 +183,14 @@ public class StoreCreditPayment
             Notes = notes,
             ReceivedByGuid = receivedByGuid.HasValue && receivedByGuid.Value != Guid.Empty ? receivedByGuid : null,
             ReceivedByName = string.IsNullOrWhiteSpace(receivedByName) ? "Sistema" : receivedByName.Trim(),
-            CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant()
+            CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant(),
+            EntryKind = Enum.IsDefined(resolvedKind) ? resolvedKind : StoreCreditPaymentKind.Installment,
+            OperationId = operationId ?? string.Empty,
+            ReversedPaymentId = reversedPaymentId,
+            ReceiptCode = receiptCode ?? string.Empty,
+            TenderedAmount = tenderedAmount.HasValue && tenderedAmount.Value > 0m ? tenderedAmount.Value : Math.Abs(amount),
+            ExcessAmount = Math.Max(0m, excessAmount),
+            OverpaymentMode = Enum.IsDefined(overpaymentMode) ? overpaymentMode : OverpaymentHandlingMode.Reject
         };
     }
 

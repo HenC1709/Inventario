@@ -65,6 +65,9 @@ public class ThemeResourcesTests
                 Assert.IsType<Style>(controls["ModernDataGridStyle"]);
                 Assert.IsType<Style>(controls["KpiPrimaryFocusCardStyle"]);
                 Assert.IsType<Style>(controls["KpiAlertCardStyle"]);
+                Assert.IsType<Style>(controls["KpiCardButtonStyle"]);
+                Assert.IsType<Style>(controls["WarmPanelBorderStyle"]);
+                Assert.IsType<Style>(controls["InteractiveCoolPanelBorderStyle"]);
                 Assert.IsType<Style>(controls["TerracottaProgressBarStyle"]);
 
                 var displayFont = Assert.IsType<FontFamily>(colors["DisplayFontFamily"]);

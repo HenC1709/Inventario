@@ -134,6 +134,33 @@ public sealed class QrCoderService : IQrCodeService
     }
 
     /// <inheritdoc />
+    public QrCodeArtifactDto CreateStoreCreditSettlementQr(StoreCreditSettlementReceiptDto receipt)
+    {
+        ArgumentNullException.ThrowIfNull(receipt);
+
+        var (payload, code) = string.IsNullOrWhiteSpace(receipt.QrPayload) || string.IsNullOrWhiteSpace(receipt.VerificationCode)
+            ? QrPayloadBuilder.BuildStoreCreditSettlementPayload(
+                receipt.CreditId,
+                receipt.PaymentId,
+                receipt.ReceiptCode,
+                receipt.TotalPaid,
+                receipt.SettledAt,
+                ResolveHmacKey())
+            : (receipt.QrPayload, receipt.VerificationCode);
+
+        var png = GeneratePng(payload, DefaultPreviewPixelsPerModule, thermalOptimized: true);
+        var safeReceipt = SanitizeFileName($"qr_liquidacion_{receipt.CreditFolio}");
+
+        return new QrCodeArtifactDto(
+            Title: $"Liquidación {receipt.CreditFolio}",
+            Subtitle: $"{receipt.CustomerName} · {receipt.ReceiptCode}",
+            Payload: payload,
+            VerificationCode: code,
+            PngBytes: png,
+            SuggestedFileName: $"{safeReceipt}.png");
+    }
+
+    /// <inheritdoc />
     public QrCodeArtifactDto CreateCustomQr(string title, string content, string? subtitle = null)
     {
         var cleanContent = (content ?? string.Empty).Trim();

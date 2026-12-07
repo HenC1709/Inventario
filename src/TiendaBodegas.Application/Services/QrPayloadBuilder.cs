@@ -21,6 +21,9 @@ public enum QrPayloadKind
     /// <summary>Structured StockFlow sales/movement receipt QR (<c>SF:MOV|#V-XXXX|SKU|Qty|HmacTag</c>).</summary>
     Movement,
 
+    /// <summary>Structured StockFlow store credit settlement receipt QR (<c>SF:LIQ|#CR-XXXX|ReceiptCode|TotalPaid|HmacTag</c>).</summary>
+    CreditSettlement,
+
     /// <summary>Eight-character uppercase hexadecimal HMAC-SHA256 verification code typed from a thermal ticket.</summary>
     ShortVerificationCode,
 
@@ -55,6 +58,9 @@ public static partial class QrPayloadBuilder
 
     /// <summary>Prefix identifying a sales/movement receipt verification QR payload.</summary>
     public const string MovementPrefix = "SF:MOV";
+
+    /// <summary>Prefix identifying a store credit settlement verification QR payload.</summary>
+    public const string CreditSettlementPrefix = "SF:LIQ";
 
     /// <summary>Hexadecimal character length of truncated HMAC-SHA256 authentication tags (32 bits).</summary>
     public const int VerificationCodeLength = 8;
@@ -115,6 +121,27 @@ public static partial class QrPayloadBuilder
         var message = $"MOV|{movement.Id}|{(int)movement.MovementType}|{cleanSku}|{movement.Quantity}|{movement.Date:yyyyMMddHHmm}";
         var code = ComputeVerificationCode(message, hmacKey);
         var payload = $"{MovementPrefix}|{folio}|{cleanSku}|{movement.Quantity.ToString(CultureInfo.InvariantCulture)}|{code}";
+        return (payload, code);
+    }
+
+    /// <summary>
+    /// Builds an authenticated store credit settlement verification QR payload and its matching 8-character HMAC-SHA256 tag.
+    /// </summary>
+    public static (string Payload, string VerificationCode) BuildStoreCreditSettlementPayload(
+        int creditId,
+        int paymentId,
+        string receiptCode,
+        decimal totalPaid,
+        DateTime settledAt,
+        ReadOnlySpan<byte> hmacKey)
+    {
+        var folio = $"#CR-{creditId:0000}";
+        var cleanReceipt = SanitizeSegment(receiptCode);
+        var amountText = totalPaid.ToString("0.##", CultureInfo.InvariantCulture);
+        var timestamp = settledAt.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture);
+        var message = $"LIQ|{creditId}|{paymentId}|{cleanReceipt}|{amountText}|{timestamp}";
+        var code = ComputeVerificationCode(message, hmacKey);
+        var payload = $"{CreditSettlementPrefix}|{folio}|{cleanReceipt}|{amountText}|{code}";
         return (payload, code);
     }
 
@@ -184,6 +211,22 @@ public static partial class QrPayloadBuilder
                 Quantity: qty,
                 VerificationCode: code,
                 IsMovementExit: isExit);
+            return true;
+        }
+
+        if (parts.Length >= 5 && string.Equals(parts[0].Trim(), CreditSettlementPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var folio = parts[1].Trim();
+            var creditId = ParseFolioId(folio, "CR");
+            var receiptCode = parts[2].Trim();
+            var code = NormalizeCodeFormat(parts[4]);
+            parsed = new ParsedQrPayload(
+                QrPayloadKind.CreditSettlement,
+                text,
+                EntityId: creditId,
+                Folio: folio,
+                Sku: receiptCode,
+                VerificationCode: code);
             return true;
         }
 

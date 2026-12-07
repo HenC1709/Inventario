@@ -583,14 +583,17 @@ public class DispatchManager : IDispatchService
         if (account == null || account.Status == StoreCreditStatus.Cancelled)
             return;
 
+        var previousBalance = account.RemainingBalance;
+        var previousStatus = account.Status;
         var refundedAmount = account.RefundAndCancel(reason, order.UpdatedAt);
+        var refundCurrency = string.IsNullOrWhiteSpace(account.CurrencyCode)
+            ? (string.IsNullOrWhiteSpace(order.CurrencyCode) ? _settingsService.GetSettings().CurrencyCode : order.CurrencyCode)
+            : account.CurrencyCode;
+
+        StoreCreditPayment? refundEntry = null;
         if (refundedAmount > 0m)
         {
-            var refundCurrency = string.IsNullOrWhiteSpace(account.CurrencyCode)
-                ? (string.IsNullOrWhiteSpace(order.CurrencyCode) ? _settingsService.GetSettings().CurrencyCode : order.CurrencyCode)
-                : account.CurrencyCode;
-
-            var refundEntry = StoreCreditPayment.CreateRefund(
+            refundEntry = StoreCreditPayment.CreateRefund(
                 storeCreditAccountId: account.Id,
                 refundAmount: refundedAmount,
                 paymentMethod: PaymentMethodType.Cash,
@@ -604,6 +607,23 @@ public class DispatchManager : IDispatchService
         }
 
         _storeCreditRepository.UpdateAccount(account);
+        _storeCreditRepository.AddAuditEntry(new StoreCreditAuditEntry(
+            transactionId: $"OP-ENVREF-{order.Id}-{Guid.NewGuid():N}",
+            storeCreditAccountId: account.Id,
+            paymentId: refundEntry?.Id,
+            eventType: refundedAmount > 0m ? "Refund" : "Cancellation",
+            occurredAt: order.UpdatedAt,
+            actorGuid: actorGuid,
+            actorName: actorName,
+            previousBalance: previousBalance,
+            newBalance: account.RemainingBalance,
+            amount: refundedAmount > 0m ? -refundedAmount : 0m,
+            paymentMethod: refundedAmount > 0m ? PaymentMethodType.Cash : null,
+            previousStatus: previousStatus,
+            newStatus: account.Status,
+            receiptReference: refundEntry?.ReferenceCode ?? $"#ENV-{order.Id:0000}",
+            notes: $"Envío #ENV-{order.Id:0000}: {reason}",
+            currencyCode: refundCurrency));
     }
 
     private DispatchOrder GetRequiredOrder(int dispatchId)

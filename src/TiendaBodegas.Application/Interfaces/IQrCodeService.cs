@@ -34,6 +34,12 @@ public interface IQrCodeService
     QrCodeArtifactDto CreateMovementTicketQr(StockMovementDisplayDto movement);
 
     /// <summary>
+    /// Generates a verification QR code for an 80 mm store credit settlement receipt.
+    /// </summary>
+    QrCodeArtifactDto CreateStoreCreditSettlementQr(StoreCreditSettlementReceiptDto receipt) =>
+        CreateCustomQr($"Liquidación {receipt.CreditFolio}", receipt.QrPayload, receipt.CustomerName);
+
+    /// <summary>
     /// Generates a custom QR code from arbitrary text or URL (for example, store WhatsApp, catalog, or payment link).
     /// </summary>
     QrCodeArtifactDto CreateCustomQr(string title, string content, string? subtitle = null);
