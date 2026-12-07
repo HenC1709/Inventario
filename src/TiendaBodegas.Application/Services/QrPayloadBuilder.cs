@@ -305,8 +305,17 @@ public static partial class QrPayloadBuilder
     private static string NormalizeCodeFormat(string? raw) =>
         (raw ?? string.Empty).Trim().Replace("-", string.Empty).Replace(" ", string.Empty).ToUpperInvariant();
 
-    private static string SanitizeSegment(string? value) =>
+    /// <summary>
+    /// Sanitizes a pipe-delimited QR segment by replacing <c>|</c> with <c>-</c> and trimming whitespace.
+    /// </summary>
+    public static string SanitizeSegment(string? value) =>
         (value ?? string.Empty).Trim().Replace('|', '-');
+
+    /// <summary>
+    /// Compares a scanned QR payload segment against an expected domain value after applying identical segment sanitization.
+    /// </summary>
+    public static bool SegmentMatches(string? scannedSegment, string? expectedValue) =>
+        string.Equals(SanitizeSegment(scannedSegment), SanitizeSegment(expectedValue), StringComparison.OrdinalIgnoreCase);
 
     [GeneratedRegex("^[0-9A-F]{8}$", RegexOptions.CultureInvariant)]
     private static partial Regex ShortHexCodeRegex();

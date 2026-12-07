@@ -27,7 +27,10 @@ public sealed class CurrencyAmountConverter : IMultiValueConverter
             ? s
             : "USD";
 
-        return Format(amount, currency, includeCodePrefix: true);
+        var includeCodePrefix = !(parameter is string param
+            && string.Equals(param.Trim(), "NoPrefix", StringComparison.OrdinalIgnoreCase));
+
+        return Format(amount, currency, includeCodePrefix);
     }
 
     /// <summary>

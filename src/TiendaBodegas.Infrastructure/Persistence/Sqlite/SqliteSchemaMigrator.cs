@@ -397,7 +397,19 @@ public static class SqliteSchemaMigrator
         new SchemaMigration(
             Version: 15,
             Description: "Backfill persistent StoreCreditAuditLogs for legacy pre-v14 store credit accounts and payments",
-            Sql: string.Empty)
+            Sql: string.Empty),
+        new SchemaMigration(
+            Version: 16,
+            Description: "Add immutable ProductSku snapshot to StockMovements for stable receipt QR verification",
+            Sql: """
+                ALTER TABLE StockMovements ADD COLUMN ProductSku TEXT NOT NULL DEFAULT '';
+
+                UPDATE StockMovements
+                SET ProductSku = COALESCE(
+                    (SELECT SKU FROM Products WHERE Products.Id = StockMovements.ProductId),
+                    '')
+                WHERE ProductSku = '';
+                """)
     ];
 
     /// <summary>

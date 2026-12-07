@@ -154,7 +154,8 @@ public class InventoryManager : IInventoryService
                 breakdown.StoreNetAmount,
                 breakdown.AddedToCustomer,
                 unitPrice: product.SalePrice,
-                currencyCode: activeCurrency);
+                currencyCode: activeCurrency,
+                productSku: product.SKU);
 
             _movementRepository.Add(newMovement);
 
@@ -201,7 +202,8 @@ public class InventoryManager : IInventoryService
             actorGuid,
             actorName,
             unitPrice: product.PurchasePrice,
-            currencyCode: ResolveActiveCurrency());
+            currencyCode: ResolveActiveCurrency(),
+            productSku: product.SKU);
 
         _movementRepository.Add(newMovement);
     }
@@ -236,7 +238,8 @@ public class InventoryManager : IInventoryService
                 actorGuid,
                 actorName,
                 unitPrice: product.SalePrice,
-                currencyCode: ResolveActiveCurrency());
+                currencyCode: ResolveActiveCurrency(),
+                productSku: product.SKU);
 
             _movementRepository.Add(newMovement);
         });
@@ -317,7 +320,9 @@ public class InventoryManager : IInventoryService
         {
             var hasProduct = productsById.TryGetValue(m.ProductId, out var product);
             var productName = hasProduct ? product!.Name : $"Producto #{m.ProductId}";
-            var productSku = hasProduct ? product!.SKU : string.Empty;
+            var productSku = !string.IsNullOrWhiteSpace(m.ProductSku)
+                ? m.ProductSku
+                : (hasProduct ? product!.SKU : string.Empty);
             var unitPrice = m.UnitPrice ?? (hasProduct
                 ? (m.MovementType == MovementType.Exit ? product!.SalePrice : product!.PurchasePrice)
                 : 0m);
@@ -606,7 +611,8 @@ public class InventoryManager : IInventoryService
                 actorGuid,
                 actor,
                 unitPrice: product.SalePrice,
-                currencyCode: ResolveActiveCurrency());
+                currencyCode: ResolveActiveCurrency(),
+                productSku: product.SKU);
             _movementRepository.Add(movement);
 
             var newStock = previousStock - quantity;

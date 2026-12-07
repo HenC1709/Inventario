@@ -78,7 +78,9 @@ public sealed class QrScannerManager : IQrScannerService
         var product = (parsed.EntityId.HasValue
                 ? products.FirstOrDefault(p => p.ProductId == parsed.EntityId.Value)
                 : null)
-            ?? products.FirstOrDefault(p => string.Equals(p.ProductSku, parsed.Sku, StringComparison.OrdinalIgnoreCase));
+            ?? products.FirstOrDefault(p =>
+                string.Equals(p.ProductSku, parsed.Sku, StringComparison.OrdinalIgnoreCase)
+                || QrPayloadBuilder.SegmentMatches(parsed.Sku, p.ProductSku));
 
         if (product == null)
         {
@@ -158,7 +160,7 @@ public sealed class QrScannerManager : IQrScannerService
 
         var codeMatches = QrPayloadBuilder.VerifyVerificationCode(codeFromCreated, parsed.VerificationCode)
             || QrPayloadBuilder.VerifyVerificationCode(codeFromUpdated, parsed.VerificationCode);
-        var skuMatches = string.Equals(parsed.Sku, order.ProductSku, StringComparison.OrdinalIgnoreCase);
+        var skuMatches = QrPayloadBuilder.SegmentMatches(parsed.Sku, order.ProductSku);
         var quantityMatches = parsed.Quantity.HasValue && parsed.Quantity.Value == order.Quantity;
 
         if (!codeMatches || !skuMatches || !quantityMatches)
@@ -215,7 +217,7 @@ public sealed class QrScannerManager : IQrScannerService
 
         var (_, expectedCode) = QrPayloadBuilder.BuildMovementPayload(movement, ResolveHmacKey());
         var codeMatches = QrPayloadBuilder.VerifyVerificationCode(expectedCode, parsed.VerificationCode);
-        var skuMatches = string.Equals(parsed.Sku, movement.ProductSku, StringComparison.OrdinalIgnoreCase);
+        var skuMatches = QrPayloadBuilder.SegmentMatches(parsed.Sku, movement.ProductSku);
         var quantityMatches = parsed.Quantity.HasValue && parsed.Quantity.Value == movement.Quantity;
 
         if (!codeMatches || !skuMatches || !quantityMatches)
@@ -283,7 +285,7 @@ public sealed class QrScannerManager : IQrScannerService
         }
 
         var codeMatches = QrPayloadBuilder.VerifyVerificationCode(receipt.VerificationCode, parsed.VerificationCode);
-        var receiptMatches = string.Equals(parsed.Sku, receipt.ReceiptCode, StringComparison.OrdinalIgnoreCase);
+        var receiptMatches = QrPayloadBuilder.SegmentMatches(parsed.Sku, receipt.ReceiptCode);
 
         if (!codeMatches || !receiptMatches)
         {
@@ -357,6 +359,24 @@ public sealed class QrScannerManager : IQrScannerService
                 {
                     return BuildCreditSettlementResolution(receipt, parsed.RawText, currencyCode);
                 }
+            }
+        }
+
+        // Fall back to exact product SKU lookup so 8-char hexadecimal SKUs (e.g., 12345678, ABCD1234) remain scannable,
+        // unless the user explicitly prefixed the input with COD:/CÓD:/COD. to query a ticket verification code.
+        var rawSku = parsed.RawText.Trim();
+        var hasExplicitCodePrefix = rawSku.StartsWith("COD:", StringComparison.OrdinalIgnoreCase)
+            || rawSku.StartsWith("CÓD:", StringComparison.OrdinalIgnoreCase)
+            || rawSku.StartsWith("COD.", StringComparison.OrdinalIgnoreCase);
+        if (!hasExplicitCodePrefix)
+        {
+            var matchingProduct = _inventoryService.GetProductStockSummary()
+                .FirstOrDefault(p =>
+                    string.Equals(p.ProductSku, rawSku, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(p.ProductSku, parsed.VerificationCode, StringComparison.OrdinalIgnoreCase));
+            if (matchingProduct != null)
+            {
+                return BuildProductResolution(matchingProduct, parsed.RawText, currencyCode);
             }
         }
 

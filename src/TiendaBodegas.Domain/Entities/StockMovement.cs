@@ -66,6 +66,10 @@ public class StockMovement
     [JsonInclude]
     public string CurrencyCode { get; private set; } = string.Empty;
 
+    /// <summary>Gets the immutable product SKU snapshot captured when this movement was recorded.</summary>
+    [JsonInclude]
+    public string ProductSku { get; private set; } = string.Empty;
+
     /// <summary>
     /// Parameterless constructor required for JSON deserialization.
     /// </summary>
@@ -99,7 +103,8 @@ public class StockMovement
         decimal netAmount = 0m,
         bool feeAddedToCustomer = false,
         decimal? unitPrice = null,
-        string currencyCode = "")
+        string currencyCode = "",
+        string productSku = "")
     {
         Date = date;
         ProductId = productId;
@@ -117,6 +122,7 @@ public class StockMovement
         FeeAddedToCustomer = feeAddedToCustomer && CommissionAmount > 0m;
         UnitPrice = unitPrice.HasValue ? Math.Max(0m, unitPrice.Value) : null;
         CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant();
+        ProductSku = (productSku ?? string.Empty).Trim();
     }
 
     /// <summary>

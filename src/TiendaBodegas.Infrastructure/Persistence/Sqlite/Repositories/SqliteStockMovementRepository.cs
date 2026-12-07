@@ -14,7 +14,7 @@ public class SqliteStockMovementRepository : IStockMovementRepository
     private const string SelectColumns =
         "Id, Date, ProductId, Quantity, MovementType, Notes, PerformedByGuid, PerformedByName, "
         + "PaymentMethod, PaymentReference, CustomerName, CommissionPercent, CommissionAmount, NetAmount, FeeAddedToCustomer, "
-        + "UnitPrice, CurrencyCode";
+        + "UnitPrice, CurrencyCode, ProductSku";
 
     private readonly SqliteDataContext _context;
 
@@ -120,12 +120,12 @@ public class SqliteStockMovementRepository : IStockMovementRepository
             INSERT INTO StockMovements (
                 Date, ProductId, Quantity, MovementType, Notes, PerformedByGuid, PerformedByName,
                 PaymentMethod, PaymentReference, CustomerName, CommissionPercent, CommissionAmount, NetAmount, FeeAddedToCustomer,
-                UnitPrice, CurrencyCode
+                UnitPrice, CurrencyCode, ProductSku
             )
             VALUES (
                 @Date, @ProductId, @Quantity, @MovementType, @Notes, @PerformedByGuid, @PerformedByName,
                 @PaymentMethod, @PaymentReference, @CustomerName, @CommissionPercent, @CommissionAmount, @NetAmount, @FeeAddedToCustomer,
-                @UnitPrice, @CurrencyCode
+                @UnitPrice, @CurrencyCode, @ProductSku
             );
             SELECT last_insert_rowid();
             """;
@@ -147,6 +147,7 @@ public class SqliteStockMovementRepository : IStockMovementRepository
             "@UnitPrice",
             movement.UnitPrice.HasValue ? movement.UnitPrice.Value.ToString(CultureInfo.InvariantCulture) : DBNull.Value);
         command.Parameters.AddWithValue("@CurrencyCode", movement.CurrencyCode ?? string.Empty);
+        command.Parameters.AddWithValue("@ProductSku", movement.ProductSku ?? string.Empty);
 
         var newId = Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
         movement.AssignId(newId);
@@ -209,6 +210,7 @@ public class SqliteStockMovementRepository : IStockMovementRepository
             ? null
             : decimal.Parse(reader.GetString(15), CultureInfo.InvariantCulture);
         var currencyCode = reader.IsDBNull(16) ? string.Empty : reader.GetString(16);
+        var productSku = reader.IsDBNull(17) ? string.Empty : reader.GetString(17);
 
         var movement = new StockMovement(
             productId,
@@ -226,7 +228,8 @@ public class SqliteStockMovementRepository : IStockMovementRepository
             netAmount,
             feeAddedToCustomer,
             unitPrice,
-            currencyCode);
+            currencyCode,
+            productSku);
         movement.AssignId(id);
         return movement;
     }

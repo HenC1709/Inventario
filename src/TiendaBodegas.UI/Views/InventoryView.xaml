@@ -16,17 +16,23 @@
             <Setter Property="Padding" Value="0" />
             <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
             <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="10" />
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="Transparent">
-                            <ContentPresenter VerticalAlignment="Center" />
+                        <Border x:Name="SortBd" Background="Transparent" CornerRadius="4" Padding="2,2">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="Center" />
                         </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="SortBd" Property="Background" Value="{DynamicResource Cool50Brush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -41,13 +47,36 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
             <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="10" />
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Height" Value="42" />
             <Setter Property="Padding" Value="12,0" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridColumnHeader">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="InventoryDataGridCellStyle" TargetType="DataGridCell" BasedOn="{StaticResource ModernDataGridCellStyle}">
+            <Setter Property="Padding" Value="12,0" />
+        </Style>
+
+        <Style x:Key="InventoryCenteredCellStyle" TargetType="DataGridCell" BasedOn="{StaticResource ModernDataGridCellStyle}">
+            <Setter Property="Padding" Value="6,0" />
         </Style>
 
         <DataTemplate x:Key="StockStatusPillTemplate">
@@ -1276,10 +1305,10 @@
                           IsReadOnly="True"
                           ColumnHeaderStyle="{StaticResource InventoryColumnHeaderStyle}"
                           RowStyle="{StaticResource ModernDataGridRowStyle}"
-                          CellStyle="{StaticResource ModernDataGridCellStyle}">
+                          CellStyle="{StaticResource InventoryDataGridCellStyle}">
                     <DataGrid.Columns>
                         <!-- SKU -->
-                        <DataGridTextColumn Binding="{Binding ProductSku}" Width="96" MinWidth="90">
+                        <DataGridTextColumn Binding="{Binding ProductSku}" Width="92" MinWidth="86">
                             <DataGridTextColumn.Header>
                                 <Button Style="{StaticResource HeaderSortButtonStyle}"
                                         Command="{Binding DataContext.SortByCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -1297,13 +1326,15 @@
                                     <Setter Property="FontFamily" Value="{StaticResource MonoFontFamily}" />
                                     <Setter Property="FontSize" Value="12" />
                                     <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                    <Setter Property="ToolTip" Value="{Binding ProductSku}" />
                                     <Setter Property="VerticalAlignment" Value="Center" />
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
                         <!-- PRODUCTO -->
-                        <DataGridTextColumn Binding="{Binding ProductName}" Width="*" MinWidth="145">
+                        <DataGridTextColumn Binding="{Binding ProductName}" Width="*" MinWidth="136">
                             <DataGridTextColumn.Header>
                                 <Button Style="{StaticResource HeaderSortButtonStyle}"
                                         Command="{Binding DataContext.SortByCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -1321,6 +1352,7 @@
                                     <Setter Property="FontWeight" Value="SemiBold" />
                                     <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                    <Setter Property="ToolTip" Value="{Binding ProductName}" />
                                     <Setter Property="VerticalAlignment" Value="Center" />
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
@@ -1343,34 +1375,41 @@
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                    <Setter Property="ToolTip" Value="{Binding Category}" />
                                     <Setter Property="VerticalAlignment" Value="Center" />
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
                         <!-- PRECIO COMPRA -->
-                        <DataGridTemplateColumn Width="124" MinWidth="112">
+                        <DataGridTemplateColumn Width="155" MinWidth="145">
                             <DataGridTemplateColumn.Header>
                                 <Button Style="{StaticResource HeaderSortButtonStyle}"
                                         HorizontalContentAlignment="Right"
+                                        ToolTip="{Binding DataContext.PurchasePriceHeader, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         Command="{Binding DataContext.SortByCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         CommandParameter="PurchasePrice">
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <TextBlock Text="{Binding DataContext.PurchasePriceHeader, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                        <TextBlock Text="{Binding DataContext.PurchasePriceHeader, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                   TextTrimming="CharacterEllipsis" />
                                         <TextBlock Text="{Binding DataContext.PurchasePriceSortIndicator, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                    Foreground="{DynamicResource TextSubtleBrush}"
-                                                   Margin="4,0,0,0" />
+                                                   Margin="8,0,0,0" />
                                     </StackPanel>
                                 </Button>
                             </DataGridTemplateColumn.Header>
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock HorizontalAlignment="Right"
-                                               Foreground="{DynamicResource Stone600Brush}"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               FontSize="13"
                                                FontWeight="Medium"
+                                               Typography.NumeralAlignment="Tabular"
+                                               TextTrimming="CharacterEllipsis"
                                                VerticalAlignment="Center">
                                         <TextBlock.Text>
-                                            <MultiBinding Converter="{StaticResource CurrencyAmountConverter}">
+                                            <MultiBinding Converter="{StaticResource CurrencyAmountConverter}" ConverterParameter="NoPrefix">
                                                 <Binding Path="PurchasePrice" />
                                                 <Binding Path="DataContext.CurrencyCode" RelativeSource="{RelativeSource AncestorType=UserControl}" />
                                             </MultiBinding>
@@ -1381,17 +1420,19 @@
                         </DataGridTemplateColumn>
 
                         <!-- PRECIO VENTA -->
-                        <DataGridTemplateColumn Width="124" MinWidth="112">
+                        <DataGridTemplateColumn Width="155" MinWidth="145">
                             <DataGridTemplateColumn.Header>
                                 <Button Style="{StaticResource HeaderSortButtonStyle}"
                                         HorizontalContentAlignment="Right"
+                                        ToolTip="{Binding DataContext.SalePriceHeader, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         Command="{Binding DataContext.SortByCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         CommandParameter="SalePrice">
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <TextBlock Text="{Binding DataContext.SalePriceHeader, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                        <TextBlock Text="{Binding DataContext.SalePriceHeader, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                   TextTrimming="CharacterEllipsis" />
                                         <TextBlock Text="{Binding DataContext.SalePriceSortIndicator, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                    Foreground="{DynamicResource TextSubtleBrush}"
-                                                   Margin="4,0,0,0" />
+                                                   Margin="8,0,0,0" />
                                     </StackPanel>
                                 </Button>
                             </DataGridTemplateColumn.Header>
@@ -1399,10 +1440,13 @@
                                 <DataTemplate>
                                     <TextBlock HorizontalAlignment="Right"
                                                Foreground="{DynamicResource TextPrimaryBrush}"
+                                               FontSize="13"
                                                FontWeight="SemiBold"
+                                               Typography.NumeralAlignment="Tabular"
+                                               TextTrimming="CharacterEllipsis"
                                                VerticalAlignment="Center">
                                         <TextBlock.Text>
-                                            <MultiBinding Converter="{StaticResource CurrencyAmountConverter}">
+                                            <MultiBinding Converter="{StaticResource CurrencyAmountConverter}" ConverterParameter="NoPrefix">
                                                 <Binding Path="SalePrice" />
                                                 <Binding Path="DataContext.CurrencyCode" RelativeSource="{RelativeSource AncestorType=UserControl}" />
                                             </MultiBinding>
@@ -1413,7 +1457,10 @@
                         </DataGridTemplateColumn>
 
                         <!-- STOCK CON AJUSTE RÁPIDO EN FILA -->
-                        <DataGridTemplateColumn CellTemplate="{StaticResource StockStepperCellTemplate}" Width="110" MinWidth="104">
+                        <DataGridTemplateColumn CellStyle="{StaticResource InventoryCenteredCellStyle}"
+                                                CellTemplate="{StaticResource StockStepperCellTemplate}"
+                                                Width="106"
+                                                MinWidth="102">
                             <DataGridTemplateColumn.Header>
                                 <Button Style="{StaticResource HeaderSortButtonStyle}"
                                         HorizontalContentAlignment="Center"
@@ -1430,14 +1477,20 @@
                         </DataGridTemplateColumn>
 
                         <!-- ESTADO -->
-                        <DataGridTemplateColumn CellTemplate="{StaticResource StockStatusPillTemplate}" Width="92" MinWidth="88">
+                        <DataGridTemplateColumn CellStyle="{StaticResource InventoryCenteredCellStyle}"
+                                                CellTemplate="{StaticResource StockStatusPillTemplate}"
+                                                Width="96"
+                                                MinWidth="92">
                             <DataGridTemplateColumn.Header>
                                 <TextBlock Text="ESTADO" HorizontalAlignment="Center" />
                             </DataGridTemplateColumn.Header>
                         </DataGridTemplateColumn>
 
                         <!-- ACCIONES -->
-                        <DataGridTemplateColumn CellTemplate="{StaticResource RowActionsTemplate}" Width="220" MinWidth="220">
+                        <DataGridTemplateColumn CellStyle="{StaticResource InventoryCenteredCellStyle}"
+                                                CellTemplate="{StaticResource RowActionsTemplate}"
+                                                Width="206"
+                                                MinWidth="202">
                             <DataGridTemplateColumn.Header>
                                 <TextBlock Text="ACCIONES" HorizontalAlignment="Center" />
                             </DataGridTemplateColumn.Header>
