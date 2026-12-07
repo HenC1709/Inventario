@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -427,7 +428,7 @@ public partial class SettingsViewModel : ValidatableViewModel
             _backupService.CreateBackup(destinationPath);
             SetSuccessStatus("Copia de seguridad creada correctamente.");
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException or DbException)
         {
             _logger?.Error("Error al crear copia de seguridad desde Ajustes.", ex);
             SetErrorStatus($"No se pudo crear la copia de seguridad: {ex.Message}");
@@ -464,7 +465,7 @@ public partial class SettingsViewModel : ValidatableViewModel
             LoadData();
             SetSuccessStatus("Copia de seguridad restaurada correctamente.");
         }
-        catch (Exception ex) when (ex is ArgumentException or FileNotFoundException or InvalidOperationException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is ArgumentException or FileNotFoundException or InvalidOperationException or IOException or UnauthorizedAccessException or DbException)
         {
             _logger?.Error("Error al restaurar copia de seguridad desde Ajustes.", ex);
             SetErrorStatus($"No se pudo restaurar la copia de seguridad: {ex.Message}");

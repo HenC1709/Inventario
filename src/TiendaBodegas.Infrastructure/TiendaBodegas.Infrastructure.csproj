@@ -1,7 +1,8 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\TiendaBodegas.Application\TiendaBodegas.Application.csproj" />
+    <InternalsVisibleTo Include="TiendaBodegas.Tests" />
   </ItemGroup>
 
   <ItemGroup>

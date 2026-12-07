@@ -10,7 +10,7 @@
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel>
+        <StackPanel MaxWidth="760" HorizontalAlignment="Stretch" Margin="0,0,0,24">
             <!-- Cabecera -->
             <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitleTextStyle}" />
             <TextBlock Text="{Binding Subtitle}"
@@ -18,18 +18,14 @@
                        Margin="0,3,0,20" />
 
             <!-- Banner de estado -->
-            <Border Style="{StaticResource StatusBannerBorderStyle}"
-                    MaxWidth="660"
-                    HorizontalAlignment="Left">
+            <Border Style="{StaticResource StatusBannerBorderStyle}">
                 <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource StatusBannerTextStyle}" />
             </Border>
 
             <!-- Tarjeta de Formulario -->
             <Border Style="{StaticResource CardBorderStyle}"
-                    MaxWidth="660"
-                    HorizontalAlignment="Left"
                     Padding="24">
-                <StackPanel Width="612">
+                <StackPanel>
                     <TextBlock Text="Nombre del Negocio / Almacén"
                                FontSize="13"
                                FontWeight="SemiBold"
@@ -315,11 +311,9 @@
 
             <!-- Tarjeta de Almacenamiento Local y Respaldos -->
             <Border Style="{StaticResource CardBorderStyle}"
-                    MaxWidth="660"
-                    HorizontalAlignment="Left"
                     Padding="24"
                     Margin="0,16,0,0">
-                <StackPanel Width="612">
+                <StackPanel>
                     <TextBlock Text="Almacenamiento Local y Copias de Seguridad"
                                Style="{StaticResource SectionHeadingTextStyle}" />
                     <TextBlock Text="Tus datos y registros de diagnóstico se guardan de forma segura en tu carpeta local de usuario."
@@ -370,11 +364,9 @@
             <StackPanel Visibility="{Binding HasUserManagement, Converter={StaticResource BoolToVisibility}}">
                 <Border DataContext="{Binding Users}"
                         Style="{StaticResource CardBorderStyle}"
-                        MaxWidth="660"
-                        HorizontalAlignment="Left"
                         Padding="24"
-                        Margin="0,16,0,24">
-                    <StackPanel Width="612">
+                        Margin="0,16,0,0">
+                    <StackPanel>
                         <TextBlock Text="Gestión de Empleados" Style="{StaticResource SectionHeadingTextStyle}" />
                         <TextBlock Text="La cuenta del empleador tiene control administrativo total. Cada empleado recibe un identificador GUID único para separar su auditoría mientras trabaja sobre el inventario compartido."
                                    FontSize="13"

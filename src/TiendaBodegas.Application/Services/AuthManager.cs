@@ -110,6 +110,24 @@ public sealed partial class AuthManager : IAuthService, IUserService
     }
 
     /// <inheritdoc />
+    public bool RevalidateCurrentSession()
+    {
+        var current = CurrentUser;
+        if (current == null)
+            return true;
+
+        var reloaded = _users.GetAll().FirstOrDefault(u => u.UserGuid == current.UserGuid);
+        if (reloaded == null || !reloaded.IsActive)
+        {
+            Logout();
+            return false;
+        }
+
+        SetCurrent(reloaded);
+        return true;
+    }
+
+    /// <inheritdoc />
     public string? GetRememberedUsername()
     {
         var path = GetRememberedUserPath();

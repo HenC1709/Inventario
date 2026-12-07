@@ -8,7 +8,8 @@ namespace TiendaBodegas.Infrastructure.Persistence.Sqlite;
 
 /// <summary>
 /// SQLite implementation of <see cref="IDatabaseBackupService"/> using SQLite's online backup API,
-/// integrity checks, schema validation, and pre-restore safety copies.
+/// full integrity and foreign-key checks, staged migration verification, automatic pre-restore rollback,
+/// and active-session revalidation.
 /// </summary>
 public class SqliteBackupService : IDatabaseBackupService
 {
@@ -16,11 +17,13 @@ public class SqliteBackupService : IDatabaseBackupService
     private const int RetainedPreRestoreCopies = 5;
 
     private static readonly byte[] SqliteHeaderMagic = Encoding.ASCII.GetBytes("SQLite format 3\0");
-    private static readonly string[] RequiredTables = ["Suppliers", "Products", "StockMovements", "Settings"];
+    private static readonly string[] RequiredBaseTables = ["Suppliers", "Products", "StockMovements", "Settings"];
+    private static readonly string[] RequiredPostMigrationTables = ["Suppliers", "Products", "StockMovements", "Settings", "Users"];
 
     private readonly SqliteDataContext _context;
     private readonly IAppLogger? _logger;
     private readonly IAuthService? _authService;
+    private readonly Action<SqliteConnection>? _liveRestoreHook;
 
     /// <inheritdoc />
     public string ActiveDataDirectory => _context.DataDirectory;
@@ -38,10 +41,20 @@ public class SqliteBackupService : IDatabaseBackupService
         SqliteDataContext context,
         IAppLogger? logger = null,
         IAuthService? authService = null)
+        : this(context, logger, authService, liveRestoreHook: null)
+    {
+    }
+
+    internal SqliteBackupService(
+        SqliteDataContext context,
+        IAppLogger? logger,
+        IAuthService? authService,
+        Action<SqliteConnection>? liveRestoreHook)
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         _logger = logger;
         _authService = authService;
+        _liveRestoreHook = liveRestoreHook;
     }
 
     /// <inheritdoc />
@@ -74,16 +87,17 @@ public class SqliteBackupService : IDatabaseBackupService
                 destinationConnection.Open();
                 sourceConnection.BackupDatabase(destinationConnection);
 
-                using var checkCommand = destinationConnection.CreateCommand();
-                checkCommand.CommandText = "PRAGMA integrity_check;";
-                var result = checkCommand.ExecuteScalar()?.ToString();
-                if (!string.Equals(result, "ok", StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("La verificación de integridad de la copia de seguridad falló.");
+                VerifyIntegrityAndForeignKeys(destinationConnection, "La verificación de integridad de la copia de seguridad falló.");
             }
 
             SqliteConnection.ClearAllPools();
             File.Move(tempDestination, fullDestination, overwrite: true);
             _logger?.Info($"Copia de seguridad creada en {fullDestination}.");
+        }
+        catch (SqliteException ex)
+        {
+            _logger?.Error($"Error de SQLite al crear la copia de seguridad en {fullDestination}.", ex);
+            throw new InvalidOperationException("No se pudo crear la copia de seguridad por un error en SQLite.", ex);
         }
         catch (Exception ex)
         {
@@ -92,17 +106,7 @@ public class SqliteBackupService : IDatabaseBackupService
         }
         finally
         {
-            if (File.Exists(tempDestination))
-            {
-                try
-                {
-                    File.Delete(tempDestination);
-                }
-                catch
-                {
-                    // Ignore best-effort temporary file cleanup failures.
-                }
-            }
+            TryDeleteFile(tempDestination);
         }
     }
 
@@ -124,33 +128,123 @@ public class SqliteBackupService : IDatabaseBackupService
 
         ValidateBackupCandidate(fullSource);
 
-        if (File.Exists(_context.DatabasePath))
-        {
-            var backupsDir = Path.Combine(_context.DataDirectory, "backups");
-            Directory.CreateDirectory(backupsDir);
-            var preRestorePath = Path.Combine(backupsDir, $"pre-restore-{DateTime.Now:yyyyMMdd-HHmmss-fff}.db");
-            CreateBackup(preRestorePath);
-            PruneOldPreRestoreBackups(backupsDir);
-        }
+        var stagingDirectory = Path.Combine(Path.GetTempPath(), $"StockFlow_RestoreStaging_{Guid.NewGuid():N}");
+        string? preRestorePath = null;
 
         try
         {
-            using (var sourceConnection = new SqliteConnection(BuildConnectionString(fullSource, SqliteOpenMode.ReadOnly)))
-            using (var liveConnection = _context.CreateOpenConnection())
+            // Validate migration and full relational integrity in an isolated staging database before touching live data.
+            var stagedDatabasePath = PrepareAndMigrateStagingDatabase(fullSource, stagingDirectory);
+
+            if (File.Exists(_context.DatabasePath))
             {
-                sourceConnection.Open();
-                sourceConnection.BackupDatabase(liveConnection);
+                var backupsDir = Path.Combine(_context.DataDirectory, "backups");
+                Directory.CreateDirectory(backupsDir);
+                preRestorePath = Path.Combine(backupsDir, $"pre-restore-{DateTime.Now:yyyyMMdd-HHmmss-fff}.db");
+                CreateBackup(preRestorePath);
+                PruneOldPreRestoreBackups(backupsDir);
             }
 
-            SqliteConnection.ClearAllPools();
-            SqliteSchemaMigrator.Migrate(_context);
+            try
+            {
+                using (var stagedConnection = new SqliteConnection(BuildConnectionString(stagedDatabasePath, SqliteOpenMode.ReadOnly)))
+                using (var liveConnection = _context.CreateOpenConnection())
+                {
+                    stagedConnection.Open();
+                    stagedConnection.BackupDatabase(liveConnection);
+                    _liveRestoreHook?.Invoke(liveConnection);
+                }
+
+                SqliteConnection.ClearAllPools();
+            }
+            catch (Exception liveEx)
+            {
+                _logger?.Error($"Error al aplicar la base restaurada desde {fullSource}; iniciando rollback automático.", liveEx);
+                TryRollbackFromPreRestore(preRestorePath);
+
+                if (liveEx is SqliteException)
+                    throw new InvalidOperationException("No se pudo aplicar la copia de seguridad sobre la base activa. Se restauró automáticamente el respaldo previo.", liveEx);
+
+                throw;
+            }
+
+            _authService?.RevalidateCurrentSession();
             _logger?.Info($"Base de datos restaurada correctamente desde {fullSource}.");
             DatabaseRestored?.Invoke();
+        }
+        catch (SqliteException ex)
+        {
+            _logger?.Error($"Error de SQLite al restaurar la copia de seguridad desde {fullSource}.", ex);
+            throw new InvalidOperationException("La copia de seguridad no pudo validarse o migrarse correctamente.", ex);
         }
         catch (Exception ex)
         {
             _logger?.Error($"Error al restaurar la copia de seguridad desde {fullSource}.", ex);
             throw;
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            TryDeleteDirectory(stagingDirectory);
+        }
+    }
+
+    private string PrepareAndMigrateStagingDatabase(string fullSource, string stagingDirectory)
+    {
+        Directory.CreateDirectory(stagingDirectory);
+        var stagedDbPath = Path.Combine(stagingDirectory, "tiendabodegas.db");
+
+        try
+        {
+            using (var sourceConnection = new SqliteConnection(BuildConnectionString(fullSource, SqliteOpenMode.ReadOnly)))
+            using (var stagingConnection = new SqliteConnection(BuildConnectionString(stagedDbPath, SqliteOpenMode.ReadWriteCreate)))
+            {
+                sourceConnection.Open();
+                stagingConnection.Open();
+                sourceConnection.BackupDatabase(stagingConnection);
+            }
+
+            SqliteConnection.ClearAllPools();
+
+            using (var stagingContext = new SqliteDataContext(stagingDirectory))
+            {
+                SqliteSchemaMigrator.Migrate(stagingContext);
+
+                using var verifiedConnection = stagingContext.CreateRawOpenConnection();
+                VerifyIntegrityAndForeignKeys(verifiedConnection, "La copia de seguridad presenta errores de integridad tras la migración.");
+                VerifyRequiredTables(verifiedConnection, RequiredPostMigrationTables);
+            }
+
+            SqliteConnection.ClearAllPools();
+            return stagedDbPath;
+        }
+        catch (SqliteException ex)
+        {
+            throw new InvalidOperationException("La copia de seguridad no pudo migrarse de forma segura; la base activa no fue modificada.", ex);
+        }
+    }
+
+    private void TryRollbackFromPreRestore(string? preRestorePath)
+    {
+        if (string.IsNullOrWhiteSpace(preRestorePath) || !File.Exists(preRestorePath))
+            return;
+
+        try
+        {
+            SqliteConnection.ClearAllPools();
+            using (var safetyConnection = new SqliteConnection(BuildConnectionString(preRestorePath, SqliteOpenMode.ReadOnly)))
+            using (var liveConnection = _context.CreateRawOpenConnection())
+            {
+                safetyConnection.Open();
+                safetyConnection.BackupDatabase(liveConnection);
+            }
+
+            SqliteConnection.ClearAllPools();
+            _logger?.Warning($"Rollback automático completado usando el respaldo previo {preRestorePath}.");
+        }
+        catch (Exception rollbackEx)
+        {
+            _logger?.Error($"Error crítico durante el rollback automático desde {preRestorePath}.", rollbackEx);
         }
     }
 
@@ -173,34 +267,49 @@ public class SqliteBackupService : IDatabaseBackupService
             using var connection = new SqliteConnection(BuildConnectionString(candidatePath, SqliteOpenMode.ReadOnly));
             connection.Open();
 
-            using (var checkCommand = connection.CreateCommand())
-            {
-                checkCommand.CommandText = "PRAGMA quick_check;";
-                var checkResult = checkCommand.ExecuteScalar()?.ToString();
-                if (!string.Equals(checkResult, "ok", StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("El archivo de copia de seguridad está dañado o incompleto.");
-            }
-
-            var existingTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            using (var tablesCommand = connection.CreateCommand())
-            {
-                tablesCommand.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table';";
-                using var reader = tablesCommand.ExecuteReader();
-                while (reader.Read())
-                {
-                    existingTables.Add(reader.GetString(0));
-                }
-            }
-
-            foreach (var requiredTable in RequiredTables)
-            {
-                if (!existingTables.Contains(requiredTable))
-                    throw new InvalidOperationException("El archivo seleccionado no contiene un esquema válido de StockFlow.");
-            }
+            VerifyIntegrityAndForeignKeys(connection, "El archivo de copia de seguridad está dañado o tiene referencias rotas.");
+            VerifyRequiredTables(connection, RequiredBaseTables);
         }
         catch (SqliteException ex)
         {
             throw new InvalidOperationException("El archivo seleccionado no es una base de datos SQLite válida de StockFlow.", ex);
+        }
+    }
+
+    private static void VerifyIntegrityAndForeignKeys(SqliteConnection connection, string failureMessage)
+    {
+        using (var integrityCommand = connection.CreateCommand())
+        {
+            integrityCommand.CommandText = "PRAGMA integrity_check;";
+            var result = integrityCommand.ExecuteScalar()?.ToString();
+            if (!string.Equals(result, "ok", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(failureMessage);
+        }
+
+        using (var fkCommand = connection.CreateCommand())
+        {
+            fkCommand.CommandText = "PRAGMA foreign_key_check;";
+            using var reader = fkCommand.ExecuteReader();
+            if (reader.Read())
+                throw new InvalidOperationException("El archivo de copia de seguridad contiene violaciones de integridad referencial.");
+        }
+    }
+
+    private static void VerifyRequiredTables(SqliteConnection connection, IReadOnlyList<string> requiredTables)
+    {
+        var existingTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var tablesCommand = connection.CreateCommand())
+        {
+            tablesCommand.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table';";
+            using var reader = tablesCommand.ExecuteReader();
+            while (reader.Read())
+                existingTables.Add(reader.GetString(0));
+        }
+
+        foreach (var requiredTable in requiredTables)
+        {
+            if (!existingTables.Contains(requiredTable))
+                throw new InvalidOperationException("El archivo seleccionado no contiene un esquema válido de StockFlow.");
         }
     }
 
@@ -214,15 +323,36 @@ public class SqliteBackupService : IDatabaseBackupService
             .ToList();
 
         foreach (var oldFile in preRestoreFiles)
+            TryDeleteFile(oldFile.FullName);
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        if (!File.Exists(path))
+            return;
+
+        try
         {
-            try
-            {
-                oldFile.Delete();
-            }
-            catch
-            {
-                // Ignore best-effort cleanup of old safety backups.
-            }
+            File.Delete(path);
+        }
+        catch
+        {
+            // Ignore best-effort cleanup of temporary or old backup files.
+        }
+    }
+
+    private static void TryDeleteDirectory(string directoryPath)
+    {
+        if (!Directory.Exists(directoryPath))
+            return;
+
+        try
+        {
+            Directory.Delete(directoryPath, recursive: true);
+        }
+        catch
+        {
+            // Ignore best-effort cleanup of temporary staging directories.
         }
     }
 

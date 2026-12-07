@@ -473,6 +473,32 @@ public partial class MainViewModel : ObservableObject
 
     private void OnDatabaseRestored()
     {
+        if (_authService != null)
+        {
+            var sessionValid = _authService.RevalidateCurrentSession();
+            if (!sessionValid || (_authService.HasAnyUser() && _authService.CurrentUser == null))
+            {
+                _toastService?.Show(
+                    "La base de datos restaurada requiere iniciar sesión nuevamente para sincronizar tu usuario.",
+                    ToastKind.Info,
+                    "Sesión");
+                LogoutRequested?.Invoke();
+                return;
+            }
+
+            if (_authService.CurrentUser is { } refreshedUser)
+            {
+                CurrentUserName = refreshedUser.DisplayName;
+                CurrentUserRole = RolePermissions.GetLabel(refreshedUser.Role);
+                CurrentUserShortGuid = refreshedUser.ShortGuid;
+                CurrentUserFullGuid = refreshedUser.UserGuid.ToString("D");
+                CanAccessSuppliers = RolePermissions.IsAuthorized(_authService, RolePermissions.CanAccessSuppliers);
+                CanAccessAudit = RolePermissions.IsAuthorized(_authService, RolePermissions.CanViewEmployeeAudits);
+                CanAccessReports = RolePermissions.IsAuthorized(_authService, RolePermissions.CanViewReports);
+                CanAccessSettings = RolePermissions.IsAuthorized(_authService, RolePermissions.CanManageSettings);
+            }
+        }
+
         if (_settingsService != null)
             SyncFromSettings(_settingsService.GetSettings());
 

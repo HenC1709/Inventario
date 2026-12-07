@@ -38,6 +38,12 @@ public interface IAuthService
     void Logout();
 
     /// <summary>
+    /// Revalidates the active session against the current user store (for example, after restoring a database backup).
+    /// Refreshes <see cref="CurrentUser"/> when still active, or signs out and returns <c>false</c> when missing or inactive.
+    /// </summary>
+    bool RevalidateCurrentSession() => CurrentUser != null;
+
+    /// <summary>
     /// Returns the last remembered login username stored on this device, if any.
     /// </summary>
     string? GetRememberedUsername();
