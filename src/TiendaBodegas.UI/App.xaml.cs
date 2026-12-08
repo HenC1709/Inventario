@@ -52,8 +52,15 @@ public partial class App : System.Windows.Application
         if (_serviceProvider == null)
             return;
 
-        var loginWindow = _serviceProvider.GetRequiredService<LoginWindow>();
-        if (loginWindow.ShowDialog() != true)
+        bool? loginResult;
+        using (var loginScope = _serviceProvider.CreateScope())
+        {
+            // Scope ensures transient IDisposable LoginViewModel is released when login closes, not held by root DI.
+            var loginWindow = loginScope.ServiceProvider.GetRequiredService<LoginWindow>();
+            loginResult = loginWindow.ShowDialog();
+        }
+
+        if (loginResult != true)
         {
             Shutdown();
             return;
@@ -84,7 +91,13 @@ public partial class App : System.Windows.Application
     private void OnMainWindowClosed(object? sender, EventArgs e)
     {
         if (sender is MainWindow window)
+        {
             window.Closed -= OnMainWindowClosed;
+            if (ReferenceEquals(_mainWindow, window))
+                _mainWindow = null;
+            if (ReferenceEquals(MainWindow, window))
+                MainWindow = null;
+        }
 
         if (_logoutRequested)
         {

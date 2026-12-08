@@ -11,15 +11,31 @@ namespace TiendaBodegas.UI;
 /// </summary>
 public partial class MainWindow : Window
 {
+    private readonly MainViewModel _viewModel;
+
     /// <summary>
     /// Initializes a new instance of <see cref="MainWindow"/> with its bound <see cref="MainViewModel"/>.
     /// </summary>
     public MainWindow(MainViewModel viewModel)
     {
         InitializeComponent();
+        _viewModel = viewModel;
         DataContext = viewModel;
-        SourceInitialized += (_, _) => ThemeService.ApplyWindowTitleBarTheme(this, viewModel.IsDarkTheme);
-        viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        SourceInitialized += OnSourceInitialized;
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        SourceInitialized -= OnSourceInitialized;
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        DataContext = null;
+        base.OnClosed(e);
+    }
+
+    private void OnSourceInitialized(object? sender, EventArgs e)
+    {
+        ThemeService.ApplyWindowTitleBarTheme(this, _viewModel.IsDarkTheme);
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)

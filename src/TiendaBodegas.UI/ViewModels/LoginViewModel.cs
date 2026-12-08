@@ -13,11 +13,12 @@ namespace TiendaBodegas.UI.ViewModels;
 /// ViewModel for the split-screen access window hosting first-run employer setup,
 /// employee/employer sign-in, and master-recovery-key password reset for the employer.
 /// </summary>
-public partial class LoginViewModel : ObservableObject
+public partial class LoginViewModel : ObservableObject, IDisposable
 {
     private readonly IAuthService _authService;
     private readonly ISettingsService? _settingsService;
     private readonly IDialogService? _dialogService;
+    private bool _disposed;
 
     [ObservableProperty]
     private string _username = string.Empty;
@@ -352,9 +353,25 @@ public partial class LoginViewModel : ObservableObject
         if (_settingsService != null)
         {
             IsDarkTheme = ThemeService.ResolveIsDark(_settingsService.GetSettings().ThemeMode);
-            _settingsService.SettingsChanged += s => IsDarkTheme = ThemeService.ResolveIsDark(s.ThemeMode);
+            _settingsService.SettingsChanged += OnSettingsChanged;
         }
     }
+
+    /// <summary>
+    /// Detaches from singleton settings notifications so closed login windows can be garbage collected.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        if (_settingsService != null)
+            _settingsService.SettingsChanged -= OnSettingsChanged;
+    }
+
+    private void OnSettingsChanged(AppSettings settings) =>
+        IsDarkTheme = ThemeService.ResolveIsDark(settings.ThemeMode);
 
     /// <summary>
     /// Toggles immediately between light and dark themes from the access window.

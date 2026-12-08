@@ -26,6 +26,9 @@ public class SettingsManager : ISettingsService
     private readonly IDispatchRepository? _dispatchRepository;
     private readonly IStoreCreditRepository? _storeCreditRepository;
     private readonly IAuthService? _authService;
+    private readonly object _restoreSync = new();
+    private CancellationTokenSource _restoreCts = new();
+    private long _restoreGeneration;
 
     /// <summary>
     /// Raised whenever settings are persisted successfully.
@@ -43,7 +46,8 @@ public class SettingsManager : ISettingsService
         IStockMovementRepository? movementRepository = null,
         IDispatchRepository? dispatchRepository = null,
         IStoreCreditRepository? storeCreditRepository = null,
-        IAuthService? authService = null)
+        IAuthService? authService = null,
+        IDatabaseBackupService? backupService = null)
     {
         _settingsRepository = settingsRepository;
         _productRepository = productRepository;
@@ -53,6 +57,29 @@ public class SettingsManager : ISettingsService
         _dispatchRepository = dispatchRepository;
         _storeCreditRepository = storeCreditRepository;
         _authService = authService;
+
+        if (backupService != null)
+            backupService.DatabaseRestored += OnDatabaseRestored;
+    }
+
+    private void OnDatabaseRestored()
+    {
+        Interlocked.Increment(ref _restoreGeneration);
+        CancellationTokenSource previous;
+        lock (_restoreSync)
+        {
+            previous = _restoreCts;
+            _restoreCts = new CancellationTokenSource();
+        }
+
+        previous.Cancel();
+        previous.Dispose();
+    }
+
+    private CancellationToken GetRestoreToken()
+    {
+        lock (_restoreSync)
+            return _restoreCts.Token;
     }
 
     /// <summary>
@@ -68,13 +95,17 @@ public class SettingsManager : ISettingsService
         if (string.IsNullOrWhiteSpace(themeMode) || !ThemeModes.IsValid(themeMode.Trim()))
             throw new ArgumentException("El tema seleccionado no es válido.", nameof(themeMode));
 
-        var settings = _settingsRepository.Get();
-        settings.Update(
-            settings.BusinessName,
-            settings.CurrencyCode,
-            settings.DefaultLowStockThreshold,
-            themeMode.Trim());
-        _settingsRepository.Save(settings);
+        var settings = ExecuteInTransaction(() =>
+        {
+            var current = _settingsRepository.Get();
+            current.Update(
+                current.BusinessName,
+                current.CurrencyCode,
+                current.DefaultLowStockThreshold,
+                themeMode.Trim());
+            _settingsRepository.Save(current);
+            return current;
+        });
 
         SettingsChanged?.Invoke(settings);
         return settings;
@@ -170,7 +201,10 @@ public class SettingsManager : ISettingsService
             addiCommissionPercent,
             sistecreditoCommissionPercent);
 
+        var restoreGenerationBeforeAwait = Volatile.Read(ref _restoreGeneration);
+        var initialUserGuid = _authService?.CurrentUser?.UserGuid;
         var initialSettings = _settingsRepository.Get();
+        var initialThemeMode = initialSettings.ThemeMode;
         var previousCurrency = initialSettings.CurrencyCode.Trim().ToUpperInvariant();
         var targetCurrency = currencyCode.Trim().ToUpperInvariant();
         var currencyChanged = !string.Equals(previousCurrency, targetCurrency, StringComparison.OrdinalIgnoreCase);
@@ -178,15 +212,31 @@ public class SettingsManager : ISettingsService
         ExchangeRateQuote? appliedQuote = null;
         if (currencyChanged && _exchangeRateService != null)
         {
+            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, GetRestoreToken());
             appliedQuote = await _exchangeRateService.GetExchangeRateAsync(
                 previousCurrency,
                 targetCurrency,
-                cancellationToken);
+                linkedCts.Token);
         }
 
         // Persist catalog, historical financial records, shipping fees, and settings inside a single transaction.
         var result = ExecuteInTransaction(() =>
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (Volatile.Read(ref _restoreGeneration) != restoreGenerationBeforeAwait)
+            {
+                throw new OperationCanceledException(
+                    "Se restauró una copia de seguridad mientras se guardaban los ajustes. Operación cancelada para proteger los datos restaurados.");
+            }
+
+            RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanManageSettings, "modificar la configuración del negocio");
+            if (initialUserGuid != _authService?.CurrentUser?.UserGuid)
+            {
+                throw new OperationCanceledException(
+                    "La sesión activa cambió mientras se guardaban los ajustes. Operación cancelada.");
+            }
+
             var settings = _settingsRepository.Get();
             var currentCurrency = settings.CurrencyCode.Trim().ToUpperInvariant();
             if (currencyChanged && !string.Equals(currentCurrency, previousCurrency, StringComparison.OrdinalIgnoreCase))
@@ -194,6 +244,11 @@ public class SettingsManager : ISettingsService
                 throw new InvalidOperationException(
                     "La moneda base cambió mientras se consultaba la tasa de cambio. Intente guardar nuevamente.");
             }
+
+            // Preserve a theme toggle committed concurrently while awaiting the exchange rate.
+            var resolvedThemeMode = !string.Equals(settings.ThemeMode, initialThemeMode, StringComparison.OrdinalIgnoreCase)
+                ? settings.ThemeMode
+                : themeMode;
 
             var convertedProductsCount = 0;
             var resolvedBaseFee = shippingBaseFee;
@@ -273,7 +328,7 @@ public class SettingsManager : ISettingsService
                 businessName,
                 targetCurrency,
                 defaultLowStockThreshold,
-                themeMode,
+                resolvedThemeMode,
                 resolvedBaseFee,
                 resolvedRatePerKm,
                 resolvedRatePerMinute,

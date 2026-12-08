@@ -284,7 +284,11 @@ public partial class MainViewModel : ObservableObject
     /// Requests sign-out of the current session.
     /// </summary>
     [RelayCommand]
-    public void Logout() => LogoutRequested?.Invoke();
+    public void Logout()
+    {
+        _settingsViewModel.CancelPendingOperations();
+        LogoutRequested?.Invoke();
+    }
 
     /// <summary>
     /// Dismisses a floating toast notification immediately.
@@ -473,6 +477,8 @@ public partial class MainViewModel : ObservableObject
 
     private void OnDatabaseRestored()
     {
+        _settingsViewModel.CancelPendingOperations();
+
         if (_authService != null)
         {
             var sessionValid = _authService.RevalidateCurrentSession();

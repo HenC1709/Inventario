@@ -29,6 +29,17 @@ public partial class LoginWindow : Window
         Loaded += OnLoaded;
     }
 
+    protected override void OnClosed(EventArgs e)
+    {
+        Loaded -= OnLoaded;
+        _viewModel.RequestClose -= OnRequestClose;
+        _viewModel.ValidationFailed -= OnValidationFailed;
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _viewModel.Dispose();
+        DataContext = null;
+        base.OnClosed(e);
+    }
+
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         AnimationHelper.PlayScanResultReveal(BrandLogoMark, durationMs: 320);

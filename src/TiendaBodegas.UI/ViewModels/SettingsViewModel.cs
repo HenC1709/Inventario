@@ -43,6 +43,7 @@ public partial class SettingsViewModel : ValidatableViewModel
     private bool _isLoading;
     private string _savedCurrencyCode = "USD";
     private CancellationTokenSource? _previewCts;
+    private CancellationTokenSource? _saveCts;
 
     [ObservableProperty]
     private string _businessName = string.Empty;
@@ -116,7 +117,11 @@ public partial class SettingsViewModel : ValidatableViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
+    [NotifyPropertyChangedFor(nameof(CanUseBackupActions))]
     [NotifyPropertyChangedFor(nameof(SaveButtonText))]
+    [NotifyCanExecuteChangedFor(nameof(SaveSettingsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CreateBackupCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RestoreBackupCommand))]
     private bool _isBusy;
 
     /// <summary>
@@ -194,6 +199,11 @@ public partial class SettingsViewModel : ValidatableViewModel
     public bool HasBackupService => _backupService != null && _dialogService != null;
 
     /// <summary>
+    /// Gets a value indicating whether database backup and restore buttons can currently be invoked.
+    /// </summary>
+    public bool CanUseBackupActions => HasBackupService && IsNotBusy;
+
+    /// <summary>
     /// Gets the application version and persistence summary caption.
     /// </summary>
     public string AppVersionText => "StockFlow v1.1.0 · Persistencia SQLite local · Licencia MIT";
@@ -216,7 +226,18 @@ public partial class SettingsViewModel : ValidatableViewModel
         _dialogService = dialogService;
         _logger = logger;
         _settingsService.SettingsChanged += OnExternalSettingsChanged;
+        if (_backupService != null)
+            _backupService.DatabaseRestored += CancelPendingOperations;
         LoadData();
+    }
+
+    /// <summary>
+    /// Cancels any in-flight exchange-rate preview or settings save operation (for example on restore or sign-out).
+    /// </summary>
+    public void CancelPendingOperations()
+    {
+        CancelPreviewRequest();
+        CancelSaveRequest();
     }
 
     private void OnExternalSettingsChanged(AppSettings updated)
@@ -315,13 +336,20 @@ public partial class SettingsViewModel : ValidatableViewModel
         _ = RefreshExchangeRatePreviewAsync(_savedCurrencyCode, value.Trim().ToUpperInvariant());
     }
 
+    private bool CanSaveSettings() => !IsBusy;
+
+    private bool CanRunBackupActions() => HasBackupService && !IsBusy;
+
     /// <summary>
     /// Validates and persists all modified preferences into local SQLite storage,
     /// converting catalog prices at the daily exchange rate whenever the currency changed.
     /// </summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanSaveSettings))]
     public async Task SaveSettingsAsync()
     {
+        if (IsBusy)
+            return;
+
         ClearStatus();
         ValidateBusinessName();
         ValidateLowStockThreshold();
@@ -342,6 +370,9 @@ public partial class SettingsViewModel : ValidatableViewModel
         var enabledMethodsCsv = BuildEnabledPaymentMethodsCsv();
 
         CancelPreviewRequest();
+        CancelSaveRequest();
+        var saveCts = new CancellationTokenSource();
+        _saveCts = saveCts;
         IsBusy = true;
         try
         {
@@ -350,6 +381,7 @@ public partial class SettingsViewModel : ValidatableViewModel
                 SelectedCurrencyCode,
                 threshold,
                 SelectedThemeMode,
+                cancellationToken: saveCts.Token,
                 shippingBaseFee: baseFee,
                 shippingRatePerKm: perKm,
                 shippingRatePerMinute: perMin,
@@ -357,7 +389,21 @@ public partial class SettingsViewModel : ValidatableViewModel
                 addiCommissionPercent: addiCommission,
                 sistecreditoCommissionPercent: sistecreditoCommission,
                 creditFeeMode: SelectedCreditFeeMode);
+
+            if (saveCts.IsCancellationRequested)
+                return;
+
             _savedCurrencyCode = result.Settings.CurrencyCode;
+            _isLoading = true;
+            try
+            {
+                SelectedThemeMode = result.Settings.ThemeMode;
+            }
+            finally
+            {
+                _isLoading = false;
+            }
+
             ShippingBaseFeeText = result.Settings.ShippingBaseFee.ToString("0.##", CultureInfo.InvariantCulture);
             ShippingRatePerKmText = result.Settings.ShippingRatePerKm.ToString("0.##", CultureInfo.InvariantCulture);
             ShippingRatePerMinuteText = result.Settings.ShippingRatePerMinute.ToString("0.##", CultureInfo.InvariantCulture);
@@ -382,13 +428,23 @@ public partial class SettingsViewModel : ValidatableViewModel
                 SetSuccessStatus("Ajustes guardados correctamente.");
             }
         }
+        catch (OperationCanceledException)
+        {
+            // Cancelled by database restore or session sign-out.
+        }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
             SetErrorStatus(ex.Message);
         }
         finally
         {
-            IsBusy = false;
+            if (ReferenceEquals(_saveCts, saveCts))
+            {
+                _saveCts = null;
+                IsBusy = false;
+            }
+
+            saveCts.Dispose();
         }
     }
 
@@ -406,9 +462,12 @@ public partial class SettingsViewModel : ValidatableViewModel
     /// <summary>
     /// Prompts for a destination file and writes a verified SQLite backup copy.
     /// </summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanRunBackupActions))]
     public void CreateBackup()
     {
+        if (IsBusy)
+            return;
+
         ClearStatus();
         if (_backupService == null || _dialogService == null)
         {
@@ -438,9 +497,12 @@ public partial class SettingsViewModel : ValidatableViewModel
     /// <summary>
     /// Prompts for a SQLite backup file, requests confirmation, and restores it after creating a pre-restore safety copy.
     /// </summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanRunBackupActions))]
     public void RestoreBackup()
     {
+        if (IsBusy)
+            return;
+
         ClearStatus();
         if (_backupService == null || _dialogService == null)
         {
@@ -459,6 +521,7 @@ public partial class SettingsViewModel : ValidatableViewModel
             return;
         }
 
+        CancelPreviewRequest();
         try
         {
             _backupService.RestoreBackup(sourcePath);
@@ -518,6 +581,24 @@ public partial class SettingsViewModel : ValidatableViewModel
         _previewCts.Cancel();
         _previewCts.Dispose();
         _previewCts = null;
+    }
+
+    private void CancelSaveRequest()
+    {
+        var cts = _saveCts;
+        if (cts == null)
+            return;
+
+        _saveCts = null;
+        IsBusy = false;
+        try
+        {
+            cts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Already disposed in SaveSettingsAsync finally.
+        }
     }
 
     private static string FormatRate(decimal rate)
