@@ -176,7 +176,15 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
                 QuantityDelta: isExit ? -movement.Quantity : movement.Quantity,
                 MonetaryAmount: resolvedAmount,
                 Reference: isExit ? $"#V-{movement.Id:0000}" : $"#C-{movement.Id:0000}",
-                Notes: string.Join(" · ", noteParts)));
+                Notes: string.Join(" · ", noteParts))
+            {
+                EventType = isExit ? "Sale" : "Entry",
+                CustomerName = string.IsNullOrWhiteSpace(movement.CustomerName) ? null : movement.CustomerName,
+                PaymentMethodLabel = isExit ? paymentLabel : null,
+                CurrencyCode = string.IsNullOrWhiteSpace(movement.CurrencyCode) ? null : movement.CurrencyCode,
+                ReceiptReference = string.IsNullOrWhiteSpace(movement.PaymentReference) ? null : movement.PaymentReference,
+                RawNotes = string.IsNullOrWhiteSpace(movement.Notes) ? null : movement.Notes
+            });
         }
 
         if (_storeCreditRepository != null)
@@ -239,7 +247,21 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
                     QuantityDelta: 0,
                     MonetaryAmount: audit.Amount,
                     Reference: reference,
-                    Notes: string.Join(" · ", noteParts)));
+                    Notes: string.Join(" · ", noteParts))
+                {
+                    EventType = audit.EventType,
+                    TransactionId = string.IsNullOrWhiteSpace(audit.TransactionId) ? null : audit.TransactionId,
+                    CustomerName = customerLabel,
+                    PaymentMethodLabel = string.IsNullOrWhiteSpace(methodLabel) ? null : methodLabel,
+                    CurrencyCode = string.IsNullOrWhiteSpace(audit.CurrencyCode) ? null : audit.CurrencyCode,
+                    ReceiptReference = string.IsNullOrWhiteSpace(audit.ReceiptReference) ? null : audit.ReceiptReference,
+                    RawNotes = string.IsNullOrWhiteSpace(audit.Notes) ? null : audit.Notes,
+                    PreviousBalance = audit.PreviousBalance,
+                    NewBalance = audit.NewBalance,
+                    PreviousStatus = FormatCreditStatus(audit.PreviousStatus),
+                    NewStatus = FormatCreditStatus(audit.NewStatus),
+                    StoreCreditAccountId = audit.StoreCreditAccountId
+                });
             }
 
             // Include legacy payments created before StoreCreditAuditLogs existed without duplicating audited payments.
@@ -273,7 +295,19 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
                     QuantityDelta: 0,
                     MonetaryAmount: payment.Amount,
                     Reference: isRefund ? $"#REF-{payment.Id:0000}" : $"#ABN-{payment.Id:0000}",
-                    Notes: string.Join(" · ", noteParts)));
+                    Notes: string.Join(" · ", noteParts))
+                {
+                    EventType = isRefund ? "Refund" : "Installment",
+                    TransactionId = string.IsNullOrWhiteSpace(payment.OperationId) ? null : payment.OperationId,
+                    CustomerName = customerLabel,
+                    PaymentMethodLabel = methodLabel,
+                    CurrencyCode = string.IsNullOrWhiteSpace(payment.CurrencyCode) ? null : payment.CurrencyCode,
+                    ReceiptReference = !string.IsNullOrWhiteSpace(payment.ReceiptCode)
+                        ? payment.ReceiptCode
+                        : (string.IsNullOrWhiteSpace(payment.ReferenceCode) ? null : payment.ReferenceCode),
+                    RawNotes = string.IsNullOrWhiteSpace(payment.Notes) ? null : payment.Notes,
+                    StoreCreditAccountId = payment.StoreCreditAccountId
+                });
             }
         }
 
@@ -296,7 +330,13 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
                 QuantityDelta: mod.QuantityDelta,
                 MonetaryAmount: null,
                 Reference: $"#MOD-{mod.Id:0000}",
-                Notes: mod.Notes));
+                Notes: mod.Notes)
+            {
+                EventType = isDispatchMod ? "Dispatch" : "InventoryModification",
+                RawNotes = string.IsNullOrWhiteSpace(mod.Notes) ? null : mod.Notes,
+                PreviousStock = mod.PreviousStock,
+                NewStock = mod.NewStock
+            });
         }
 
         IEnumerable<EmployeeAuditEventDto> filtered = events;

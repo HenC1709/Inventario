@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using TiendaBodegas.UI.Behaviors;
+using TiendaBodegas.UI.Services;
 using TiendaBodegas.UI.ViewModels;
 
 namespace TiendaBodegas.UI;
@@ -17,6 +18,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = viewModel;
+        SourceInitialized += (_, _) => ThemeService.ApplyWindowTitleBarTheme(this, viewModel.IsDarkTheme);
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
     }
 
@@ -24,13 +26,16 @@ public partial class MainWindow : Window
     {
         if (e.PropertyName == nameof(MainViewModel.CurrentViewModel))
         {
-            AnimationHelper.PlayTransition(SectionContentHost, fromOpacity: 0.0, offsetY: 10, durationMs: 220);
-            AnimationHelper.PlayPulse(SectionBreadcrumbBadge, fromScale: 0.93, durationMs: 200);
+            AnimationHelper.PlayTransition(SectionContentHost, fromOpacity: 0.45, offsetY: 5, durationMs: 115);
+            AnimationHelper.PlayPulse(SectionBreadcrumbBadge, fromScale: 0.96, durationMs: 110);
         }
         else if (e.PropertyName == nameof(MainViewModel.IsDarkTheme))
         {
-            AnimationHelper.PlayMicroSwap(ThemeToggleIcon, fromAngle: -140, durationMs: 240);
-            AnimationHelper.PlayTransition(SectionContentHost, fromOpacity: 0.82, offsetY: 5, durationMs: 180);
+            if (DataContext is MainViewModel vm)
+                ThemeService.ApplyWindowTitleBarTheme(this, vm.IsDarkTheme);
+
+            AnimationHelper.PlayMicroSwap(ThemeToggleIcon, fromAngle: -90, durationMs: 130);
+            AnimationHelper.PlayTransition(SectionContentHost, fromOpacity: 0.88, offsetY: 0, durationMs: 85);
         }
     }
 }
