@@ -1,0 +1,307 @@
+<Window x:Class="TiendaBodegas.UI.Views.ManualStoreCreditWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:behaviors="clr-namespace:TiendaBodegas.UI.Behaviors"
+        Title="{Binding Title}"
+        Icon="pack://application:,,,/StockFlow;component/Assets/Inventory.ico"
+        Width="560"
+        MaxHeight="740"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        FontFamily="{StaticResource AppFontFamily}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    </Window.Resources>
+
+    <Grid Margin="16">
+        <Border Background="{DynamicResource SurfaceWhiteBrush}"
+                CornerRadius="16"
+                Effect="{StaticResource ModalShadowEffect}"
+                IsHitTestVisible="False" />
+
+        <Border x:Name="ModalCard"
+                Style="{StaticResource ModalSurfaceBorderStyle}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- Cabecera arrastrable -->
+                <Border Grid.Row="0"
+                        Style="{StaticResource ModalHeaderBorderStyle}"
+                        MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                    <Grid>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,34,0">
+                            <TextBlock Text="{Binding Title}"
+                                       FontFamily="{StaticResource DisplayFontFamily}"
+                                       FontSize="17"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="{Binding Subtitle}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource Stone600Brush}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,2,0,0" />
+                        </StackPanel>
+
+                        <Button Command="{Binding CancelCommand}"
+                                IsCancel="True"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource ModalCloseButtonStyle}"
+                                ToolTip="Cerrar (Esc)"
+                                AutomationProperties.Name="Cerrar ventana de crédito manual">
+                            <Path Data="M 1,1 L 11,11 M 11,1 L 1,11"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.8"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  Width="12"
+                                  Height="12"
+                                  Stretch="Uniform" />
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <!-- Contenido del formulario -->
+                <ScrollViewer Grid.Row="1"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="24,18,24,18">
+
+                        <!-- Aviso de error general -->
+                        <Border x:Name="ErrorBanner"
+                                Background="{DynamicResource DangerBgBrush}"
+                                BorderBrush="{DynamicResource DangerBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="12,9"
+                                Margin="0,0,0,12"
+                                Visibility="{Binding HasGeneralError, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{Binding GeneralError}"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource DangerTextBrush}"
+                                       TextWrapping="Wrap" />
+                        </Border>
+
+                        <!-- Sección 1: Datos del cliente -->
+                        <Border x:Name="CustomerSectionCard"
+                                Background="{DynamicResource Pearl50Brush}"
+                                BorderBrush="{DynamicResource Pearl200Brush}"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="14,12"
+                                Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Datos del cliente"
+                                           FontFamily="{StaticResource DisplayFontFamily}"
+                                           FontSize="13"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           Margin="0,0,0,10" />
+
+                                <StackPanel Margin="0,0,0,10">
+                                    <TextBlock Text="Nombre del cliente *"
+                                               Style="{StaticResource FieldLabelTextStyle}"
+                                               Margin="0,0,0,4" />
+                                    <TextBox x:Name="CustomerNameTextBox"
+                                             Text="{Binding CustomerName, UpdateSourceTrigger=PropertyChanged}"
+                                             Tag="Ej. María Fernanda Torres"
+                                             AutomationProperties.Name="Nombre del cliente para crédito manual"
+                                             Style="{StaticResource ModernTextBoxStyle}" />
+                                    <TextBlock Text="{Binding CustomerNameError}"
+                                               Style="{StaticResource FieldErrorTextStyle}" />
+                                </StackPanel>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1.4*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Cédula o PPT *"
+                                                   Style="{StaticResource FieldLabelTextStyle}"
+                                                   Margin="0,0,0,4" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="74" />
+                                                <ColumnDefinition Width="6" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox Grid.Column="0"
+                                                      ItemsSource="{Binding DocumentTypes}"
+                                                      SelectedValue="{Binding SelectedDocumentType, Mode=TwoWay}"
+                                                      SelectedValuePath="Type"
+                                                      DisplayMemberPath="Code"
+                                                      ToolTip="CC: Cédula de Ciudadanía (6-10 dígitos) | PPT: Permiso por Protección Temporal (6-9 dígitos)"
+                                                      AutomationProperties.Name="Tipo de documento: CC o PPT"
+                                                      Style="{StaticResource ModernComboBoxStyle}" />
+                                            <TextBox Grid.Column="2"
+                                                     Text="{Binding CustomerDocument, UpdateSourceTrigger=PropertyChanged}"
+                                                     MaxLength="{Binding DocumentMaxLength}"
+                                                     behaviors:DigitsOnlyBehavior.EnableDigitsOnly="True"
+                                                     Tag="{Binding DocumentPlaceholder}"
+                                                     AutomationProperties.Name="Número de Cédula o PPT sin letras"
+                                                     Style="{StaticResource ModernTextBoxStyle}" />
+                                        </Grid>
+                                        <TextBlock Text="{Binding CustomerDocumentError}"
+                                                   Style="{StaticResource FieldErrorTextStyle}" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Teléfono (opcional)"
+                                                   Style="{StaticResource FieldLabelTextStyle}"
+                                                   Margin="0,0,0,4" />
+                                        <TextBox Text="{Binding CustomerPhone, UpdateSourceTrigger=PropertyChanged}"
+                                                 Tag="Ej. 312 458 9021"
+                                                 AutomationProperties.Name="Teléfono del cliente"
+                                                 Style="{StaticResource ModernTextBoxStyle}" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Sección 2: Condiciones y plan de cuotas -->
+                        <Border x:Name="TermsSectionCard"
+                                Background="{DynamicResource Pearl50Brush}"
+                                BorderBrush="{DynamicResource Pearl200Brush}"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="14,12">
+                            <StackPanel>
+                                <TextBlock Text="Condiciones y plan de pago"
+                                           FontFamily="{StaticResource DisplayFontFamily}"
+                                           FontSize="13"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           Margin="0,0,0,10" />
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="1.4*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Monto del crédito *"
+                                                   Style="{StaticResource FieldLabelTextStyle}"
+                                                   Margin="0,0,0,4" />
+                                        <TextBox Text="{Binding AmountText, UpdateSourceTrigger=PropertyChanged}"
+                                                 behaviors:NumericGroupingBehavior.EnableDotGrouping="True"
+                                                 Tag="{Binding AmountPlaceholder}"
+                                                 AutomationProperties.Name="Monto inicial del crédito"
+                                                 Style="{StaticResource ModernTextBoxStyle}" />
+                                        <TextBlock Text="{Binding AmountError}"
+                                                   Style="{StaticResource FieldErrorTextStyle}" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Concepto / Productos"
+                                                   Style="{StaticResource FieldLabelTextStyle}"
+                                                   Margin="0,0,0,4" />
+                                        <TextBox Text="{Binding ProductSummary, UpdateSourceTrigger=PropertyChanged}"
+                                                 Tag="Ej. Calzado deportivo + chaqueta"
+                                                 AutomationProperties.Name="Concepto o productos del crédito"
+                                                 Style="{StaticResource ModernTextBoxStyle}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Frecuencia *"
+                                                   Style="{StaticResource FieldLabelTextStyle}"
+                                                   Margin="0,0,0,4" />
+                                        <ComboBox ItemsSource="{Binding InstallmentFrequencies}"
+                                                  SelectedValue="{Binding SelectedFrequency, Mode=TwoWay}"
+                                                  SelectedValuePath="Frequency"
+                                                  DisplayMemberPath="Label"
+                                                  AutomationProperties.Name="Frecuencia de cuotas: mensual o quincenal"
+                                                  Style="{StaticResource ModernComboBoxStyle}" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Cuotas a diferir *"
+                                                   Style="{StaticResource FieldLabelTextStyle}"
+                                                   Margin="0,0,0,4" />
+                                        <ComboBox ItemsSource="{Binding InstallmentCountOptions}"
+                                                  SelectedValue="{Binding SelectedInstallmentCount, Mode=TwoWay}"
+                                                  SelectedValuePath="Count"
+                                                  DisplayMemberPath="Label"
+                                                  AutomationProperties.Name="Número de cuotas a diferir"
+                                                  Style="{StaticResource ModernComboBoxStyle}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <StackPanel Margin="0,0,0,10">
+                                    <TextBlock Text="Notas (opcional)"
+                                               Style="{StaticResource FieldLabelTextStyle}"
+                                               Margin="0,0,0,4" />
+                                    <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
+                                             Tag="Ej. Acuerdo 3 cuotas quincenales sin intereses"
+                                             AutomationProperties.Name="Notas adicionales del crédito"
+                                             Style="{StaticResource ModernTextBoxStyle}" />
+                                </StackPanel>
+
+                                <!-- Resumen dinámico de cuotas -->
+                                <Border x:Name="InstallmentPreviewCard"
+                                        Background="{DynamicResource Cool50Brush}"
+                                        BorderBrush="{DynamicResource Cool200Brush}"
+                                        BorderThickness="1"
+                                        CornerRadius="9"
+                                        Padding="11,8">
+                                    <TextBlock Text="{Binding InstallmentPreviewText}"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Cool800Brush}"
+                                               TextWrapping="Wrap" />
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Pie de acciones -->
+                <Border Grid.Row="2"
+                        Background="{DynamicResource Pearl50Brush}"
+                        BorderBrush="{DynamicResource Pearl200Brush}"
+                        BorderThickness="0,1,0,0"
+                        CornerRadius="0,0,16,16"
+                        Padding="24,14">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="Cancelar"
+                                Command="{Binding CancelCommand}"
+                                IsCancel="True"
+                                Style="{StaticResource NeutralButtonStyle}"
+                                AutomationProperties.Name="Cancelar registro de crédito manual"
+                                Margin="0,0,10,0" />
+                        <Button Content="Guardar crédito"
+                                Command="{Binding SaveCommand}"
+                                IsDefault="True"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                AutomationProperties.Name="Guardar crédito propio manual" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

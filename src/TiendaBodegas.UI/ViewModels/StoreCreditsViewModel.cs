@@ -475,6 +475,22 @@ public partial class StoreCreditsViewModel : ObservableObject
     [RelayCommand]
     public void ShowFullHistory() => SelectedStatusFilter = StatusFilters[5];
 
+    /// <summary>Opens the dedicated modal window for registering a standalone manual store credit.</summary>
+    [RelayCommand]
+    public void OpenManualCreditWindow()
+    {
+        ClearStatus();
+        var formVm = new ManualStoreCreditFormViewModel(_storeCreditService, CurrencyCode);
+        if (!_dialogService.ShowManualStoreCreditForm(formVm) || formVm.CreatedAccount == null)
+            return;
+
+        var created = formVm.CreatedAccount;
+        LoadData();
+        SelectedAccount = Accounts.FirstOrDefault(a => a.Id == created.Id) ?? SelectedAccount;
+        CreditsChanged?.Invoke();
+        SetSuccessStatus($"Crédito {created.FolioCode} registrado para {created.CustomerName} ({created.InstallmentPlanLabel}).");
+    }
+
     /// <summary>Toggles visibility of the manual credit creation panel.</summary>
     [RelayCommand]
     public void ToggleManualCreditForm()

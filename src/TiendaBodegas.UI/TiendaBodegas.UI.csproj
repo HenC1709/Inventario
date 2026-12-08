@@ -19,12 +19,16 @@
     <AssemblyName>StockFlow</AssemblyName>
     <Version>1.1.0</Version>
     <Company>StockFlow</Company>
-    <Copyright>Copyright © 2026 StockFlow · Bajo Licencia MIT</Copyright>
+    <Copyright>Copyright © 2026 StockFlow · Todos los derechos reservados</Copyright>
     <Product>StockFlow</Product>
     <AssemblyTitle>StockFlow</AssemblyTitle>
     <Description>Sistema de gestión de inventario, proveedores, ventas y reportes.</Description>
     <ApplicationIcon>..\..\assets\Inventory.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TiendaBodegas.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <Resource Include="..\..\assets\Inventory.ico" Link="Assets\Inventory.ico" />

@@ -1,0 +1,19 @@
+StockFlow - Licencia de Uso Propietario
+Copyright (c) 2026 StockFlow. Todos los derechos reservados.
+
+Este software, su código fuente, compilados, recursos visuales y documentación
+son propiedad exclusiva del titular de los derechos de autor.
+
+QUEDA ESTRICTAMENTE PROHIBIDO sin autorización previa y por escrito del titular:
+1. Copiar, redistribuir, publicar, sublicenciar o compartir este software o su
+   código fuente de forma libre o comercial.
+2. Vender, alquilar, prestar o distribuir copias totales o parciales del
+   programa a terceros.
+3. Realizar ingeniería inversa, descompilar o extraer componentes con fines de
+   redistribución.
+
+El uso del programa está autorizado únicamente para los equipos y usuarios
+expresamente habilitados por el titular de la licencia.
+
+El software se entrega "tal cual", conforme a los acuerdos comerciales vigentes
+con el titular.

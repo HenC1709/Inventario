@@ -223,14 +223,14 @@ public partial class LoginViewModel : ObservableObject, IDisposable
     public bool CanCompleteRecoveryKeyReveal => RecoveryKeyAcknowledged && IsNotBusy;
 
     /// <summary>
-    /// Gets the primary MIT license copyright caption shown in the footer.
+    /// Gets the primary proprietary copyright caption.
     /// </summary>
-    public string CopyrightPrimaryText => "© 2026 StockFlow · Bajo Licencia MIT";
+    public string CopyrightPrimaryText => "© 2026 StockFlow · Todos los derechos reservados";
 
     /// <summary>
-    /// Gets the secondary license detail caption shown in the footer.
+    /// Gets the secondary license detail caption referencing LICENSE.txt.
     /// </summary>
-    public string CopyrightSecondaryText => "Software de código abierto · Autorizado para uso comercial bajo términos MIT";
+    public string CopyrightSecondaryText => "Software propietario · Prohibida su libre distribución (ver LICENSE.txt)";
 
     /// <summary>
     /// Gets the caption of the primary submit button.

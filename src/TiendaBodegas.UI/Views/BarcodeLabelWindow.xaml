@@ -2,10 +2,11 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:conv="clr-namespace:TiendaBodegas.UI.Converters"
+        xmlns:behaviors="clr-namespace:TiendaBodegas.UI.Behaviors"
         Title="{Binding WindowTitle}"
         Icon="pack://application:,,,/StockFlow;component/Assets/Inventory.ico"
-        Width="580"
-        MaxHeight="800"
+        Width="640"
+        MaxHeight="820"
         SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
@@ -130,6 +131,54 @@
                               HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="24,18,24,22">
 
+                        <!-- Selector de modo en estudio: Etiqueta individual vs Combo de mercado -->
+                        <Border Visibility="{Binding IsCustomMode, Converter={StaticResource BoolToVisibility}}"
+                                Background="{DynamicResource Pearl50Brush}"
+                                BorderBrush="{DynamicResource Pearl200Brush}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="4"
+                                Margin="0,0,0,14">
+                            <UniformGrid Columns="2">
+                                <Button Content="Etiqueta individual"
+                                        Command="{Binding SelectSingleLabelModeCommand}"
+                                        AutomationProperties.Name="Crear etiqueta individual de producto"
+                                        Margin="0,0,4,0">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource SymbologyOptionButtonStyle}">
+                                            <Setter Property="Height" Value="34" />
+                                            <Setter Property="BorderThickness" Value="0" />
+                                            <Setter Property="Background" Value="Transparent" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSingleLabelMode}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource Cool600Brush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+
+                                <Button Content="Combo de mercado"
+                                        Command="{Binding SelectComboModeCommand}"
+                                        AutomationProperties.Name="Crear etiqueta para combo de mercado">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource SymbologyOptionButtonStyle}">
+                                            <Setter Property="Height" Value="34" />
+                                            <Setter Property="BorderThickness" Value="0" />
+                                            <Setter Property="Background" Value="Transparent" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsComboMode}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource PrimaryActionBrush}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                            </UniformGrid>
+                        </Border>
+
                         <!-- Selector de formato de código de barras y copias -->
                         <Grid Margin="0,0,0,14">
                             <Grid.ColumnDefinitions>
@@ -137,7 +186,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
-                            <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
                                 <TextBlock Text="Tipo de código de barras"
                                            FontSize="12"
                                            FontWeight="SemiBold"
@@ -161,7 +210,7 @@
                                         </Button.Style>
                                     </Button>
 
-                                    <Button Content="EAN-13 (13 números)"
+                                    <Button Content="EAN-13 (13 dígitos)"
                                             Command="{Binding SelectEan13Command}"
                                             AutomationProperties.Name="Seleccionar formato EAN-13">
                                         <Button.Style>
@@ -227,8 +276,9 @@
                             </StackPanel>
                         </Grid>
 
-                        <!-- Controles en modo estudio / personalizado -->
-                        <StackPanel Visibility="{Binding IsCustomMode, Converter={StaticResource BoolToVisibility}}"
+                        <!-- Controles en modo estudio individual -->
+                        <StackPanel x:Name="SingleLabelPanel"
+                                    Visibility="{Binding IsSingleLabelMode, Converter={StaticResource BoolToVisibility}}"
                                     Margin="0,0,0,12">
                             <StackPanel Visibility="{Binding HasBatchProducts, Converter={StaticResource BoolToVisibility}}"
                                         Margin="0,0,0,10">
@@ -277,6 +327,197 @@
                             </Grid>
                         </StackPanel>
 
+                        <!-- Controles en modo Combo de mercado -->
+                        <Border x:Name="ComboBuilderPanel"
+                                Visibility="{Binding IsComboMode, Converter={StaticResource BoolToVisibility}}"
+                                Background="{DynamicResource Pearl50Brush}"
+                                BorderBrush="{DynamicResource Pearl200Brush}"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="14,12"
+                                Margin="0,0,0,12">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1.7*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Nombre del combo"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   Margin="0,0,0,5" />
+                                        <TextBox Text="{Binding ComboName, UpdateSourceTrigger=PropertyChanged}"
+                                                 Tag="Ej. Combo Mercado Familiar"
+                                                 AutomationProperties.Name="Nombre del combo de mercado"
+                                                 Style="{StaticResource ModernTextBoxStyle}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Precio del combo"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   Margin="0,0,0,5" />
+                                        <TextBox Text="{Binding ComboPriceText, UpdateSourceTrigger=PropertyChanged}"
+                                                 behaviors:NumericGroupingBehavior.EnableDotGrouping="True"
+                                                 Tag="Ej. 45.000"
+                                                 AutomationProperties.Name="Precio especial del combo"
+                                                 Style="{StaticResource ModernTextBoxStyle}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Agregar producto del inventario al combo -->
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="68" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Agregar producto al combo"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   Margin="0,0,0,5" />
+                                        <ComboBox ItemsSource="{Binding StudioProducts}"
+                                                  SelectedItem="{Binding SelectedComboProduct, Mode=TwoWay}"
+                                                  DisplayMemberPath="ProductName"
+                                                  AutomationProperties.Name="Producto para agregar al combo"
+                                                  Style="{StaticResource ModernComboBoxStyle}" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Cant."
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   Margin="0,0,0,5" />
+                                        <TextBox Text="{Binding ComboItemQuantityText, UpdateSourceTrigger=PropertyChanged}"
+                                                 MaxLength="2"
+                                                 behaviors:DigitsOnlyBehavior.EnableDigitsOnly="True"
+                                                 HorizontalContentAlignment="Center"
+                                                 AutomationProperties.Name="Cantidad de unidades del producto en el combo"
+                                                 Style="{StaticResource ModernTextBoxStyle}" />
+                                    </StackPanel>
+
+                                    <Button Grid.Column="4"
+                                            Content="+ Agregar"
+                                            Command="{Binding AddComboItemCommand}"
+                                            MinHeight="38"
+                                            VerticalAlignment="Bottom"
+                                            AutomationProperties.Name="Agregar producto seleccionado al combo"
+                                            Style="{StaticResource SecondaryCoolButtonStyle}" />
+                                </Grid>
+
+                                <!-- Lista de productos incluidos en el combo -->
+                                <Border Background="{DynamicResource SurfaceWhiteBrush}"
+                                        BorderBrush="{DynamicResource Pearl200Brush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="10,8"
+                                        Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <TextBlock Text="Agrega 1 o más productos del inventario para armar el combo y generar su etiqueta."
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Visibility="{Binding HasNoComboItems, Converter={StaticResource BoolToVisibility}}" />
+
+                                        <ItemsControl ItemsSource="{Binding ComboItems}"
+                                                      Visibility="{Binding HasComboItems, Converter={StaticResource BoolToVisibility}}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,3">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Grid.Column="0"
+                                                                Background="{DynamicResource Cool50Brush}"
+                                                                BorderBrush="{DynamicResource Cool200Brush}"
+                                                                BorderThickness="1"
+                                                                CornerRadius="6"
+                                                                Padding="6,2"
+                                                                Margin="0,0,8,0"
+                                                                VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding QuantityLabel}"
+                                                                       FontSize="11.5"
+                                                                       FontWeight="Bold"
+                                                                       Foreground="{DynamicResource Cool700Brush}" />
+                                                        </Border>
+                                                        <TextBlock Grid.Column="1"
+                                                                   Text="{Binding ProductName}"
+                                                                   FontSize="12.5"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="2"
+                                                                   Text="{Binding LineTotalFormatted}"
+                                                                   FontSize="12"
+                                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                   VerticalAlignment="Center"
+                                                                   Margin="8,0" />
+                                                        <Button Grid.Column="3"
+                                                                Content="Quitar"
+                                                                Command="{Binding DataContext.RemoveComboItemCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                CommandParameter="{Binding}"
+                                                                AutomationProperties.Name="Quitar producto del combo"
+                                                                Style="{StaticResource CopyPresetButtonStyle}"
+                                                                Height="26"
+                                                                Padding="8,0"
+                                                                FontSize="11" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Atajos de descuento y resumen de ahorro -->
+                                <Grid Visibility="{Binding HasComboItems, Converter={StaticResource BoolToVisibility}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="Descuento:"
+                                                   FontSize="11.5"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,6,0" />
+                                        <Button Content="0%" Command="{Binding ApplyComboDiscountCommand}" CommandParameter="0" Style="{StaticResource CopyPresetButtonStyle}" Margin="0,0,4,0" AutomationProperties.Name="Sin descuento en combo" />
+                                        <Button Content="5%" Command="{Binding ApplyComboDiscountCommand}" CommandParameter="5" Style="{StaticResource CopyPresetButtonStyle}" Margin="0,0,4,0" AutomationProperties.Name="Aplicar 5 por ciento de descuento al combo" />
+                                        <Button Content="10%" Command="{Binding ApplyComboDiscountCommand}" CommandParameter="10" Style="{StaticResource CopyPresetButtonStyle}" Margin="0,0,4,0" AutomationProperties.Name="Aplicar 10 por ciento de descuento al combo" />
+                                        <Button Content="15%" Command="{Binding ApplyComboDiscountCommand}" CommandParameter="15" Style="{StaticResource CopyPresetButtonStyle}" AutomationProperties.Name="Aplicar 15 por ciento de descuento al combo" />
+                                    </StackPanel>
+
+                                    <Button Grid.Column="1"
+                                            Content="Limpiar combo"
+                                            Command="{Binding ClearComboCommand}"
+                                            Style="{StaticResource CopyPresetButtonStyle}"
+                                            AutomationProperties.Name="Limpiar todos los productos del combo" />
+                                </Grid>
+
+                                <TextBlock Text="{Binding ComboSavingsText}"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Cool700Brush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,8,0,0"
+                                           Visibility="{Binding HasComboSavings, Converter={StaticResource BoolToVisibility}}" />
+                            </StackPanel>
+                        </Border>
+
                         <!-- Código personalizado / EAN-13 comercial -->
                         <Grid Margin="0,0,0,12">
                             <Grid.ColumnDefinitions>
@@ -285,24 +526,18 @@
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                                <TextBlock FontSize="12"
+                                <TextBlock Text="{Binding CodeInputLabel}"
+                                           FontSize="12"
                                            FontWeight="SemiBold"
                                            Foreground="{DynamicResource TextSecondaryBrush}"
-                                           Margin="0,0,0,5">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Text" Value="Código para la etiqueta (de su tienda o del empaque)" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsProductMode}" Value="True">
-                                                    <Setter Property="Text" Value="Cambiar código o escribir el número del empaque (opcional)" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,5" />
                                 <TextBox x:Name="CodeInputTextBox"
                                          Text="{Binding CustomCodeInput, UpdateSourceTrigger=PropertyChanged}"
                                          Tag="{Binding CodeInputHint}"
+                                         MinHeight="38"
+                                         VerticalContentAlignment="Center"
+                                         HorizontalAlignment="Stretch"
                                          AutomationProperties.Name="Código a codificar en las barras"
                                          Style="{StaticResource ModernTextBoxStyle}"
                                          KeyDown="CodeInputTextBox_KeyDown" />
@@ -311,6 +546,7 @@
                             <Button Grid.Column="1"
                                     Content="Aplicar"
                                     Command="{Binding GenerateBarcodeCommand}"
+                                    MinHeight="38"
                                     AutomationProperties.Name="Aplicar código y regenerar barras"
                                     Style="{StaticResource SecondaryCoolButtonStyle}"
                                     VerticalAlignment="Bottom" />

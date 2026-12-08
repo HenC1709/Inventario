@@ -200,7 +200,7 @@ public class AuthAndThemeTests : IDisposable
         Assert.True(setupVm.IsSetupMode);
         Assert.False(setupVm.IsLoginMode);
         Assert.Equal("Finalizar configuración y crear Empleador", setupVm.SubmitText);
-        Assert.Contains("Licencia MIT", setupVm.CopyrightPrimaryText);
+        Assert.Contains("Todos los derechos reservados", setupVm.CopyrightPrimaryText);
 
         bool? closeResult = null;
         setupVm.RequestClose += result => closeResult = result;

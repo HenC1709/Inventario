@@ -53,6 +53,11 @@ public interface IDialogService
     bool ShowDispatchTicketForm(DispatchTicketFormViewModel viewModel) => false;
 
     /// <summary>
+    /// Opens the manual store credit modal window and returns whether the credit was created.
+    /// </summary>
+    bool ShowManualStoreCreditForm(ManualStoreCreditFormViewModel viewModel) => false;
+
+    /// <summary>
     /// Copies text (such as an employee GUID) to the system clipboard.
     /// </summary>
     void CopyTextToClipboard(string text) { }

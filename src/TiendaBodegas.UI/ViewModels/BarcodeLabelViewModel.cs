@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.DTOs;
@@ -9,6 +11,22 @@ using TiendaBodegas.Application.Services;
 using TiendaBodegas.UI.Services;
 
 namespace TiendaBodegas.UI.ViewModels;
+
+/// <summary>
+/// Line item composing a retail market combo label with product identity, quantity, and unit pricing.
+/// </summary>
+public sealed record MarketComboItemDto(
+    int ProductId,
+    string ProductName,
+    string ProductSku,
+    int Quantity,
+    decimal UnitPrice,
+    string CurrencyCode)
+{
+    public decimal LineTotal => UnitPrice * Quantity;
+    public string LineTotalFormatted => CurrencyFormatter.Format(LineTotal, CurrencyCode);
+    public string QuantityLabel => $"{Quantity}x";
+}
 
 /// <summary>
 /// Modal ViewModel for generating, previewing, exporting (PNG and A4 PDF shelf sheets),
@@ -60,7 +78,13 @@ public partial class BarcodeLabelViewModel : ObservableObject
     private string _businessName = "Almacén Central";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSingleLabelMode))]
     private bool _isCustomMode;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSingleLabelMode))]
+    [NotifyPropertyChangedFor(nameof(CodeInputLabel))]
+    private bool _isComboMode;
 
     [ObservableProperty]
     private string _customTitle = string.Empty;
@@ -70,6 +94,20 @@ public partial class BarcodeLabelViewModel : ObservableObject
 
     [ObservableProperty]
     private string _customPriceText = string.Empty;
+
+    [ObservableProperty]
+    private ProductStockSummaryDto? _selectedComboProduct;
+
+    [ObservableProperty]
+    private string _comboItemQuantityText = "1";
+
+    [ObservableProperty]
+    private string _comboName = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ComboSavingsText))]
+    [NotifyPropertyChangedFor(nameof(HasComboSavings))]
+    private string _comboPriceText = string.Empty;
 
     [ObservableProperty]
     private int _copies = 1;
@@ -86,8 +124,64 @@ public partial class BarcodeLabelViewModel : ObservableObject
     /// <summary>Raised when the modal requests closure.</summary>
     public event Action? RequestClose;
 
+    /// <summary>Raised when switching between single-product and market-combo label modes.</summary>
+    public event Action<bool>? EditorModeChanged;
+
     /// <summary>Gets the selectable inventory products available in studio mode.</summary>
     public ObservableCollection<ProductStockSummaryDto> StudioProducts { get; } = new();
+
+    /// <summary>Gets the products currently included in the market combo builder.</summary>
+    public ObservableCollection<MarketComboItemDto> ComboItems { get; } = new();
+
+    /// <summary>Gets whether the studio is showing the single-product/custom label form.</summary>
+    public bool IsSingleLabelMode => IsCustomMode && !IsComboMode;
+
+    /// <summary>Gets whether the market combo builder has at least one product line.</summary>
+    public bool HasComboItems => ComboItems.Count > 0;
+
+    /// <summary>Gets whether the market combo builder has no items yet.</summary>
+    public bool HasNoComboItems => ComboItems.Count == 0;
+
+    /// <summary>Gets the total unit count across all items in the active market combo.</summary>
+    public int ComboTotalUnits => ComboItems.Sum(i => i.Quantity);
+
+    /// <summary>Gets the undiscounted sum of all items in the active market combo.</summary>
+    public decimal ComboRegularTotal => ComboItems.Sum(i => i.LineTotal);
+
+    /// <summary>Gets the formatted regular total for the active market combo.</summary>
+    public string ComboRegularTotalFormatted => CurrencyFormatter.Format(ComboRegularTotal, _currencyCode);
+
+    /// <summary>Gets whether the entered combo price offers a positive discount over the regular total.</summary>
+    public bool HasComboSavings => !string.IsNullOrWhiteSpace(ComboSavingsText);
+
+    /// <summary>Gets a live savings summary comparing the combo price against the regular sum of its items.</summary>
+    public string ComboSavingsText
+    {
+        get
+        {
+            if (ComboItems.Count == 0 || ComboRegularTotal <= 0m)
+                return string.Empty;
+
+            if (!MonetaryInputParser.TryParsePositive(ComboPriceText, _currencyCode, out var comboPrice))
+                return $"Suma individual ({ComboTotalUnits} u.): {ComboRegularTotalFormatted}";
+
+            var savings = ComboRegularTotal - comboPrice;
+            if (savings > 0m)
+            {
+                var pct = Math.Round((savings / ComboRegularTotal) * 100m, 1, MidpointRounding.AwayFromZero);
+                return $"Suma individual: {ComboRegularTotalFormatted} · Ahorro del cliente: {CurrencyFormatter.Format(savings, _currencyCode)} ({pct:0.#}%)";
+            }
+
+            return $"Suma individual ({ComboTotalUnits} u.): {ComboRegularTotalFormatted}";
+        }
+    }
+
+    /// <summary>Gets the context-aware label above the barcode value input field.</summary>
+    public string CodeInputLabel => IsProductMode
+        ? "Cambiar código o escribir el número del empaque (opcional)"
+        : IsComboMode
+            ? "Código del combo (opcional, se autogenera si se deja vacío)"
+            : "Código para la etiqueta (de su tienda o del empaque)";
 
     /// <summary>Gets whether a generated barcode artifact is ready for preview, export, or printing.</summary>
     public bool HasArtifact => CurrentArtifact != null && CurrentArtifact.PngBytes.Length > 0;
@@ -140,7 +234,7 @@ public partial class BarcodeLabelViewModel : ObservableObject
 
     /// <summary>Gets context-aware placeholder/guidance for the code input field.</summary>
     public string CodeInputHint => SelectedSymbology == BarcodeSymbology.Ean13
-        ? "Ej. 7702004001235 (los 12 o 13 números del empaque)"
+        ? "Ej. 7702004001235 (12 o 13 dígitos)"
         : "Ej. SKU-10482 (letras sin tilde y números)";
 
     /// <summary>Gets whether A4 PDF shelf-label export is available.</summary>
@@ -216,8 +310,268 @@ public partial class BarcodeLabelViewModel : ObservableObject
             if (StudioProducts.Count > 0)
             {
                 SelectedStudioProduct = StudioProducts[0];
+                SelectedComboProduct = StudioProducts[0];
             }
         }
+    }
+
+    /// <summary>Switches studio view to individual product/custom label mode.</summary>
+    [RelayCommand]
+    public void SelectSingleLabelMode()
+    {
+        if (!IsCustomMode || !IsComboMode)
+            return;
+
+        ClearStatus();
+        IsComboMode = false;
+        EditorModeChanged?.Invoke(false);
+
+        if (SelectedStudioProduct != null)
+            OnSelectedStudioProductChanged(SelectedStudioProduct);
+    }
+
+    /// <summary>Switches studio view to the retail market combo builder.</summary>
+    [RelayCommand]
+    public void SelectComboMode()
+    {
+        if (!IsCustomMode || IsComboMode)
+            return;
+
+        ClearStatus();
+        IsComboMode = true;
+        CustomCodeInput = string.Empty;
+        if (SelectedComboProduct == null && StudioProducts.Count > 0)
+            SelectedComboProduct = StudioProducts[0];
+
+        EditorModeChanged?.Invoke(true);
+
+        if (ComboItems.Count > 0)
+            GenerateComboBarcode();
+        else
+            CurrentArtifact = null;
+    }
+
+    /// <summary>Adds the selected inventory product and quantity to the market combo list.</summary>
+    [RelayCommand]
+    public void AddComboItem()
+    {
+        ClearStatus();
+        if (SelectedComboProduct == null)
+        {
+            SetErrorStatus("Seleccione un producto del inventario para agregarlo al combo.");
+            return;
+        }
+
+        if (!int.TryParse(ComboItemQuantityText?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var qty) || qty <= 0 || qty > 99)
+        {
+            SetErrorStatus("Ingrese una cantidad entre 1 y 99 unidades para el producto del combo.");
+            return;
+        }
+
+        var existingIndex = -1;
+        for (var i = 0; i < ComboItems.Count; i++)
+        {
+            if (ComboItems[i].ProductId == SelectedComboProduct.ProductId)
+            {
+                existingIndex = i;
+                break;
+            }
+        }
+
+        if (existingIndex >= 0)
+        {
+            var existing = ComboItems[existingIndex];
+            ComboItems[existingIndex] = existing with { Quantity = Math.Min(99, existing.Quantity + qty) };
+        }
+        else
+        {
+            ComboItems.Add(new MarketComboItemDto(
+                SelectedComboProduct.ProductId,
+                SelectedComboProduct.ProductName,
+                SelectedComboProduct.ProductSku,
+                qty,
+                SelectedComboProduct.SalePrice,
+                _currencyCode));
+        }
+
+        ComboItemQuantityText = "1";
+        SyncComboSummaryAndSuggestedPrice();
+        GenerateComboBarcode();
+    }
+
+    /// <summary>Removes a product line from the active market combo.</summary>
+    [RelayCommand]
+    public void RemoveComboItem(MarketComboItemDto? item)
+    {
+        if (item == null || !ComboItems.Remove(item))
+            return;
+
+        ClearStatus();
+        SyncComboSummaryAndSuggestedPrice();
+        if (ComboItems.Count > 0)
+            GenerateComboBarcode();
+        else
+            CurrentArtifact = null;
+    }
+
+    /// <summary>Applies a percentage discount preset (0%, 5%, 10%, 15%) to the market combo price.</summary>
+    [RelayCommand]
+    public void ApplyComboDiscount(string? percentText)
+    {
+        ClearStatus();
+        if (ComboItems.Count == 0)
+        {
+            SetErrorStatus("Agregue al menos un producto al combo antes de aplicar un descuento.");
+            return;
+        }
+
+        if (!decimal.TryParse(percentText, NumberStyles.Number, CultureInfo.InvariantCulture, out var pct) || pct < 0m || pct > 90m)
+            return;
+
+        var decimals = string.Equals(_currencyCode, "COP", StringComparison.OrdinalIgnoreCase) ? 0 : 2;
+        var discounted = Math.Round(ComboRegularTotal * (1m - (pct / 100m)), decimals, MidpointRounding.AwayFromZero);
+        ComboPriceText = discounted.ToString(decimals == 0 ? "0" : "0.##", CultureInfo.InvariantCulture);
+        GenerateComboBarcode();
+    }
+
+    /// <summary>Clears all products and inputs from the market combo builder.</summary>
+    [RelayCommand]
+    public void ClearCombo()
+    {
+        ClearStatus();
+        ComboItems.Clear();
+        ComboName = string.Empty;
+        ComboPriceText = string.Empty;
+        CustomCodeInput = string.Empty;
+        CurrentArtifact = null;
+        NotifyComboTotalsChanged();
+    }
+
+    /// <summary>Generates a scannable barcode label (Code 128 or GS1 internal EAN-13 prefix 21) for the active market combo.</summary>
+    [RelayCommand]
+    public void GenerateComboBarcode()
+    {
+        ClearStatus();
+        if (ComboItems.Count == 0)
+        {
+            SetErrorStatus("Agregue al menos un producto para crear la etiqueta del combo de mercado.");
+            return;
+        }
+
+        var resolvedName = string.IsNullOrWhiteSpace(ComboName)
+            ? BuildDefaultComboName()
+            : ComboName.Trim();
+
+        decimal resolvedPrice;
+        if (string.IsNullOrWhiteSpace(ComboPriceText))
+        {
+            resolvedPrice = ComboRegularTotal;
+        }
+        else if (!MonetaryInputParser.TryParsePositive(ComboPriceText, _currencyCode, out resolvedPrice))
+        {
+            SetErrorStatus("Ingrese un precio válido mayor a cero para el combo.");
+            return;
+        }
+
+        var formattedPrice = CurrencyFormatter.Format(resolvedPrice, _currencyCode);
+        var resolvedCode = string.IsNullOrWhiteSpace(CustomCodeInput)
+            ? DeriveComboBarcodeValue(SelectedSymbology, resolvedName, ComboItems)
+            : CustomCodeInput.Trim();
+
+        var summary = BuildComboSummarySubtitle(ComboItems);
+
+        try
+        {
+            CurrentArtifact = _barcodeService.CreateCustomBarcode(
+                resolvedName,
+                resolvedCode,
+                SelectedSymbology,
+                subtitle: summary,
+                formattedPrice: formattedPrice);
+            SetSuccessStatus($"Etiqueta de combo {CurrentArtifact.SymbologyLabel} generada: {CurrentArtifact.HumanReadableCode}.");
+        }
+        catch (ArgumentException ex)
+        {
+            SetErrorStatus(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Derives a deterministic Code 128 (<c>CMB-XXXXXXXX</c>) or GS1 internal EAN-13 (prefix <c>21</c>)
+    /// code for a market combo composition.
+    /// </summary>
+    public static string DeriveComboBarcodeValue(
+        BarcodeSymbology symbology,
+        string comboName,
+        IReadOnlyList<MarketComboItemDto> items)
+    {
+        var signatureBuilder = new StringBuilder();
+        signatureBuilder.Append((comboName ?? string.Empty).Trim().ToUpperInvariant());
+        foreach (var item in items.OrderBy(i => i.ProductId).ThenBy(i => i.ProductSku, StringComparer.OrdinalIgnoreCase))
+        {
+            signatureBuilder.Append('|');
+            signatureBuilder.Append(item.ProductId);
+            signatureBuilder.Append(':');
+            signatureBuilder.Append(item.Quantity);
+        }
+
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(signatureBuilder.ToString()));
+
+        if (symbology == BarcodeSymbology.Ean13)
+        {
+            var blockA = BitConverter.ToUInt32(hash, 0) % 100_000u;
+            var blockB = BitConverter.ToUInt32(hash, 4) % 100_000u;
+            var twelveDigits = $"21{blockA:D5}{blockB:D5}";
+            var checkDigit = BarcodeValueHelper.CalculateEan13CheckDigit(twelveDigits);
+            return twelveDigits + checkDigit.ToString(CultureInfo.InvariantCulture);
+        }
+
+        return $"CMB-{Convert.ToHexString(hash, 0, 4)}";
+    }
+
+    private void SyncComboSummaryAndSuggestedPrice()
+    {
+        if (ComboItems.Count == 0)
+        {
+            ComboPriceText = string.Empty;
+        }
+        else
+        {
+            var decimals = string.Equals(_currencyCode, "COP", StringComparison.OrdinalIgnoreCase) ? 0 : 2;
+            var total = Math.Round(ComboRegularTotal, decimals, MidpointRounding.AwayFromZero);
+            ComboPriceText = total.ToString(decimals == 0 ? "0" : "0.##", CultureInfo.InvariantCulture);
+        }
+
+        NotifyComboTotalsChanged();
+    }
+
+    private void NotifyComboTotalsChanged()
+    {
+        OnPropertyChanged(nameof(HasComboItems));
+        OnPropertyChanged(nameof(HasNoComboItems));
+        OnPropertyChanged(nameof(ComboTotalUnits));
+        OnPropertyChanged(nameof(ComboRegularTotal));
+        OnPropertyChanged(nameof(ComboRegularTotalFormatted));
+        OnPropertyChanged(nameof(ComboSavingsText));
+        OnPropertyChanged(nameof(HasComboSavings));
+    }
+
+    private string BuildDefaultComboName()
+    {
+        if (ComboItems.Count == 1)
+            return $"Combo {ComboItems[0].Quantity}x {ComboItems[0].ProductName}";
+
+        return $"Combo Mercado ({ComboItems.Count} productos)";
+    }
+
+    private static string BuildComboSummarySubtitle(IReadOnlyList<MarketComboItemDto> items)
+    {
+        var totalUnits = items.Sum(i => i.Quantity);
+        var parts = items.Take(3).Select(i => $"{i.Quantity}x {i.ProductName}").ToList();
+        if (items.Count > 3)
+            parts.Add($"+{items.Count - 3} más");
+
+        return $"Combo ({totalUnits} u.): {string.Join(" + ", parts)}";
     }
 
     partial void OnSelectedStudioProductChanged(ProductStockSummaryDto? value)
@@ -291,6 +645,12 @@ public partial class BarcodeLabelViewModel : ObservableObject
         ClearStatus();
         try
         {
+            if (IsComboMode)
+            {
+                GenerateComboBarcode();
+                return;
+            }
+
             if (_fixedProduct != null)
             {
                 var overrideCode = string.IsNullOrWhiteSpace(CustomCodeInput) ? null : CustomCodeInput.Trim();
@@ -462,6 +822,14 @@ public partial class BarcodeLabelViewModel : ObservableObject
         {
             CustomCodeInput = string.Empty;
             RegenerateForFixedProduct();
+            return;
+        }
+
+        if (IsComboMode)
+        {
+            CustomCodeInput = string.Empty;
+            if (ComboItems.Count > 0)
+                GenerateComboBarcode();
             return;
         }
 

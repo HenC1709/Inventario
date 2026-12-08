@@ -162,6 +162,19 @@ public class DialogService : IDialogService
     }
 
     /// <summary>
+    /// Opens <see cref="ManualStoreCreditWindow"/> modally over the main window.
+    /// </summary>
+    public bool ShowManualStoreCreditForm(ManualStoreCreditFormViewModel viewModel)
+    {
+        var window = new ManualStoreCreditWindow(viewModel)
+        {
+            Owner = System.Windows.Application.Current?.MainWindow
+        };
+
+        return window.ShowDialog() == true;
+    }
+
+    /// <summary>
     /// Copies the supplied text to the Windows clipboard.
     /// </summary>
     public void CopyTextToClipboard(string text)

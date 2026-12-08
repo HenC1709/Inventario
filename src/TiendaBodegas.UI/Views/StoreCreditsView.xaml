@@ -87,11 +87,11 @@
                            Margin="0,3,0,0" />
             </StackPanel>
             <Button Grid.Column="1"
-                    Content="{Binding ToggleManualFormButtonText}"
-                    Command="{Binding ToggleManualCreditFormCommand}"
+                    Content="+ Registrar crédito manual"
+                    Command="{Binding OpenManualCreditWindowCommand}"
                     Style="{StaticResource PrimaryButtonStyle}"
                     VerticalAlignment="Center"
-                    AutomationProperties.Name="Abrir o cerrar formulario para registrar crédito manual" />
+                    AutomationProperties.Name="Abrir ventana para registrar crédito propio manual" />
         </Grid>
 
         <!-- 5 KPIs diferenciados (borde uniforme en reposo, hover interactivo sin doble selección) -->
@@ -237,143 +237,6 @@
                 </Border>
             </Button>
         </UniformGrid>
-
-        <!-- Formulario desplegable de crédito manual -->
-        <Border Grid.Row="2"
-                Style="{StaticResource CardBorderStyle}"
-                Padding="18,14"
-                Margin="0,0,0,12"
-                Visibility="{Binding IsManualCreditFormOpen, Converter={StaticResource BoolToVisibility}}">
-            <StackPanel>
-                <TextBlock Text="Registrar crédito propio manual"
-                           FontSize="13.5"
-                           FontWeight="Bold"
-                           Foreground="{DynamicResource TextPrimaryBrush}"
-                           Margin="0,0,0,10" />
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.6*" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="1.5*" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0">
-                        <TextBlock Text="Cliente *" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
-                        <TextBox Text="{Binding ManualCustomerName, UpdateSourceTrigger=PropertyChanged}"
-                                 Tag="Ej. María Fernanda Torres"
-                                 AutomationProperties.Name="Nombre del cliente para crédito manual"
-                                 Style="{StaticResource ModernTextBoxStyle}" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="2">
-                        <TextBlock Text="Cédula o PPT *" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="74" />
-                                <ColumnDefinition Width="6" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <ComboBox Grid.Column="0"
-                                      ItemsSource="{Binding DocumentTypes}"
-                                      SelectedValue="{Binding SelectedManualDocumentType, Mode=TwoWay}"
-                                      SelectedValuePath="Type"
-                                      DisplayMemberPath="Code"
-                                      ToolTip="CC: Cédula de Ciudadanía (6-10 dígitos) | PPT: Permiso por Protección Temporal (6-9 dígitos)"
-                                      AutomationProperties.Name="Tipo de documento: CC o PPT"
-                                      Style="{StaticResource ModernComboBoxStyle}" />
-                            <TextBox Grid.Column="2"
-                                     Text="{Binding ManualCustomerDocument, UpdateSourceTrigger=PropertyChanged}"
-                                     MaxLength="{Binding ManualDocumentMaxLength}"
-                                     behaviors:DigitsOnlyBehavior.EnableDigitsOnly="True"
-                                     Tag="{Binding ManualDocumentPlaceholder}"
-                                     AutomationProperties.Name="Número de Cédula o PPT sin letras"
-                                     Style="{StaticResource ModernTextBoxStyle}" />
-                        </Grid>
-                    </StackPanel>
-                    <StackPanel Grid.Column="4">
-                        <TextBlock Text="Teléfono" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
-                        <TextBox Text="{Binding ManualCustomerPhone, UpdateSourceTrigger=PropertyChanged}"
-                                 Tag="Ej. 312 458 9021"
-                                 AutomationProperties.Name="Teléfono del cliente"
-                                 Style="{StaticResource ModernTextBoxStyle}" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="6">
-                        <TextBlock Text="Monto *" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
-                        <TextBox Text="{Binding ManualAmountText, UpdateSourceTrigger=PropertyChanged}"
-                                 behaviors:NumericGroupingBehavior.EnableDotGrouping="True"
-                                 Tag="{Binding ManualAmountPlaceholder}"
-                                 AutomationProperties.Name="Monto inicial del crédito"
-                                 Style="{StaticResource ModernTextBoxStyle}" />
-                    </StackPanel>
-                </Grid>
-
-                <Grid Margin="0,10,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.4*" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="170" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="175" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0">
-                        <TextBlock Text="Concepto / Productos" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
-                        <TextBox Text="{Binding ManualProductSummary, UpdateSourceTrigger=PropertyChanged}"
-                                 Tag="Ej. Calzado deportivo + chaqueta"
-                                 AutomationProperties.Name="Concepto del crédito"
-                                 Style="{StaticResource ModernTextBoxStyle}" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="2">
-                        <TextBlock Text="Frecuencia *" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
-                        <ComboBox ItemsSource="{Binding InstallmentFrequencies}"
-                                  SelectedValue="{Binding SelectedManualFrequency, Mode=TwoWay}"
-                                  SelectedValuePath="Frequency"
-                                  DisplayMemberPath="Label"
-                                  AutomationProperties.Name="Frecuencia de cuotas: mensual o quincenal"
-                                  Style="{StaticResource ModernComboBoxStyle}" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="4">
-                        <TextBlock Text="Cuotas a diferir *" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
-                        <ComboBox ItemsSource="{Binding ManualInstallmentCountOptions}"
-                                  SelectedValue="{Binding SelectedManualInstallmentCount, Mode=TwoWay}"
-                                  SelectedValuePath="Count"
-                                  DisplayMemberPath="Label"
-                                  AutomationProperties.Name="Número de cuotas a diferir"
-                                  Style="{StaticResource ModernComboBoxStyle}" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="6">
-                        <TextBlock Text="Notas" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
-                        <TextBox Text="{Binding ManualNotes, UpdateSourceTrigger=PropertyChanged}"
-                                 Tag="Ej. Acuerdo 3 cuotas quincenales"
-                                 AutomationProperties.Name="Notas del crédito"
-                                 Style="{StaticResource ModernTextBoxStyle}" />
-                    </StackPanel>
-                    <Button Grid.Column="8"
-                            Content="Guardar crédito"
-                            Command="{Binding CreateManualCreditCommand}"
-                            Style="{StaticResource PrimaryButtonStyle}"
-                            VerticalAlignment="Bottom" />
-                </Grid>
-
-                <Border Background="{DynamicResource Cool50Brush}"
-                        BorderBrush="{DynamicResource Cool200Brush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="10,6"
-                        Margin="0,10,0,0">
-                    <TextBlock Text="{Binding ManualInstallmentPreviewText}"
-                               FontSize="12"
-                               FontWeight="SemiBold"
-                               Foreground="{DynamicResource Cool800Brush}"
-                               TextWrapping="Wrap" />
-                </Border>
-            </StackPanel>
-        </Border>
 
         <!-- Barra de búsqueda + pestañas segmentadas de selección estrictamente única -->
         <Border Grid.Row="3"
