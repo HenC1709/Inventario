@@ -15,6 +15,7 @@ namespace TiendaBodegas.Tests;
 /// <summary>
 /// Unit and integration tests covering unified <see cref="InventoryViewModel"/> KPIs, filtering, sorting, pagination, CSV export, and stock synchronization.
 /// </summary>
+[Collection(WpfStaticStateCollection.Name)]
 public class InventoryViewModelTests : IDisposable
 {
     private readonly string _tempDirectory;
@@ -350,10 +351,7 @@ public class InventoryViewModelTests : IDisposable
         {
             try
             {
-                if (!UriParser.IsKnownScheme("pack"))
-                    _ = System.IO.Packaging.PackUriHelper.UriSchemePack;
-
-                System.Windows.Application.ResourceAssembly ??= typeof(TiendaBodegas.UI.App).Assembly;
+                WpfTestResources.EnsurePackAndResourceAssembly();
 
                 var resources = new System.Windows.ResourceDictionary();
                 resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
@@ -405,6 +403,7 @@ public class InventoryViewModelTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddTiendaBodegasServices(_tempDirectory);
+        services.AddOfflineTestExchangeRates();
         var provider = services.BuildServiceProvider();
         DependencyInjection.InitializeDatabase(provider);
         return provider;

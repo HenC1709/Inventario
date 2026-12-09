@@ -516,6 +516,7 @@ public class DashboardReportsSettingsTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddTiendaBodegasServices(_tempDirectory);
+        services.AddOfflineTestExchangeRates();
         if (exchangeRateService != null)
             services.AddSingleton(exchangeRateService);
         return services.BuildServiceProvider();

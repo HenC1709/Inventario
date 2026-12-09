@@ -18,6 +18,7 @@ namespace TiendaBodegas.Tests;
 /// live manual-entry feedback, near-match suggestions, on-the-fly sales and stock adjustments,
 /// QR/barcode reveal animations, and typography/sharpness visual invariants.
 /// </summary>
+[Collection(WpfStaticStateCollection.Name)]
 public class BarcodeReadingTests : IDisposable
 {
     private readonly string _tempDirectory;
@@ -272,10 +273,7 @@ public class BarcodeReadingTests : IDisposable
         {
             try
             {
-                if (!UriParser.IsKnownScheme("pack"))
-                    _ = System.IO.Packaging.PackUriHelper.UriSchemePack;
-
-                System.Windows.Application.ResourceAssembly ??= typeof(App).Assembly;
+                WpfTestResources.EnsurePackAndResourceAssembly();
 
                 var panel = new Border();
                 AnimationHelper.ReducedMotionOverride = false;
@@ -285,7 +283,6 @@ public class BarcodeReadingTests : IDisposable
                 AnimationHelper.ReducedMotionOverride = true;
                 AnimationHelper.PlayScanResultReveal(panel, durationMs: 180);
                 Assert.Equal(1.0, panel.Opacity);
-                AnimationHelper.ReducedMotionOverride = null;
 
                 var resources = new ResourceDictionary();
                 resources.MergedDictionaries.Add(new ResourceDictionary
@@ -310,6 +307,10 @@ public class BarcodeReadingTests : IDisposable
             {
                 staException = ex;
             }
+            finally
+            {
+                AnimationHelper.ReducedMotionOverride = null;
+            }
         });
 
         staThread.SetApartmentState(ApartmentState.STA);
@@ -324,6 +325,7 @@ public class BarcodeReadingTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddTiendaBodegasServices(_tempDirectory);
+        services.AddOfflineTestExchangeRates();
         return services.BuildServiceProvider();
     }
 

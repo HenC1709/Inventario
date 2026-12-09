@@ -12,6 +12,7 @@ namespace TiendaBodegas.Tests;
 /// <summary>
 /// Unit tests verifying that global WPF design tokens and control styles load cleanly via Pack URIs.
 /// </summary>
+[Collection(WpfStaticStateCollection.Name)]
 public class ThemeResourcesTests
 {
     /// <summary>
@@ -26,10 +27,7 @@ public class ThemeResourcesTests
         {
             try
             {
-                if (!UriParser.IsKnownScheme("pack"))
-                    _ = PackUriHelper.UriSchemePack;
-
-                System.Windows.Application.ResourceAssembly ??= typeof(App).Assembly;
+                WpfTestResources.EnsurePackAndResourceAssembly();
 
                 var colors = new ResourceDictionary
                 {
@@ -102,10 +100,7 @@ public class ThemeResourcesTests
         {
             try
             {
-                if (!UriParser.IsKnownScheme("pack"))
-                    _ = PackUriHelper.UriSchemePack;
-
-                System.Windows.Application.ResourceAssembly ??= typeof(App).Assembly;
+                WpfTestResources.EnsurePackAndResourceAssembly();
 
                 var controls = new ResourceDictionary
                 {
@@ -151,10 +146,7 @@ public class ThemeResourcesTests
         {
             try
             {
-                if (!UriParser.IsKnownScheme("pack"))
-                    _ = PackUriHelper.UriSchemePack;
-
-                System.Windows.Application.ResourceAssembly ??= typeof(App).Assembly;
+                WpfTestResources.EnsurePackAndResourceAssembly();
 
                 var iconUri = new Uri("pack://application:,,,/StockFlow;component/Assets/Inventory.ico", UriKind.Absolute);
                 var frame = BitmapFrame.Create(iconUri);

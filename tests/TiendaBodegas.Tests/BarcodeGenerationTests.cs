@@ -23,6 +23,7 @@ namespace TiendaBodegas.Tests;
 /// GS1 check-digit validation, internal EAN-13 derivation, PNG round-trip decoding via ZXing.Net,
 /// A4 PDF shelf-label sheets, 80 mm thermal shelf labels, and modal/Inventory ViewModel integration.
 /// </summary>
+[Collection(WpfStaticStateCollection.Name)]
 public class BarcodeGenerationTests : IDisposable
 {
     private readonly string _tempDirectory;
@@ -261,10 +262,7 @@ public class BarcodeGenerationTests : IDisposable
         // without creating a process-global WPF Application.Current that could deadlock other tests.
         RunOnSta(() =>
         {
-            if (!UriParser.IsKnownScheme("pack"))
-                _ = System.IO.Packaging.PackUriHelper.UriSchemePack;
-
-            System.Windows.Application.ResourceAssembly ??= typeof(App).Assembly;
+            WpfTestResources.EnsurePackAndResourceAssembly();
 
             var resources = new ResourceDictionary();
             resources.MergedDictionaries.Add(new ResourceDictionary
@@ -374,6 +372,7 @@ public class BarcodeGenerationTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddTiendaBodegasServices(_tempDirectory);
+        services.AddOfflineTestExchangeRates();
         return services.BuildServiceProvider();
     }
 

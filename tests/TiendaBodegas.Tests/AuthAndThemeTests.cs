@@ -25,6 +25,7 @@ namespace TiendaBodegas.Tests;
 /// <summary>
 /// Tests for the dark-mode theme (E2) and local authentication, roles, and user management (E4).
 /// </summary>
+[Collection(WpfStaticStateCollection.Name)]
 public class AuthAndThemeTests : IDisposable
 {
     private readonly string _tempDirectory;
@@ -470,10 +471,7 @@ public class AuthAndThemeTests : IDisposable
         {
             try
             {
-                if (!UriParser.IsKnownScheme("pack"))
-                    _ = PackUriHelper.UriSchemePack;
-
-                System.Windows.Application.ResourceAssembly ??= typeof(App).Assembly;
+                WpfTestResources.EnsurePackAndResourceAssembly();
 
                 var selector = new ModernDateSelector { Placeholder = "Seleccionar" };
                 Assert.Null(selector.SelectedDate);
@@ -613,10 +611,7 @@ public class AuthAndThemeTests : IDisposable
         {
             try
             {
-                if (!UriParser.IsKnownScheme("pack"))
-                    _ = PackUriHelper.UriSchemePack;
-
-                System.Windows.Application.ResourceAssembly ??= typeof(App).Assembly;
+                WpfTestResources.EnsurePackAndResourceAssembly();
 
                 using var resourceStream = typeof(App).Assembly.GetManifestResourceStream("StockFlow.g.resources");
                 Assert.NotNull(resourceStream);
@@ -908,10 +903,7 @@ public class AuthAndThemeTests : IDisposable
         {
             try
             {
-                if (!UriParser.IsKnownScheme("pack"))
-                    _ = PackUriHelper.UriSchemePack;
-
-                System.Windows.Application.ResourceAssembly ??= typeof(App).Assembly;
+                WpfTestResources.EnsurePackAndResourceAssembly();
 
                 var resources = new ResourceDictionary();
                 resources.MergedDictionaries.Add(new ResourceDictionary
@@ -974,6 +966,7 @@ public class AuthAndThemeTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddTiendaBodegasServices(_tempDirectory);
+        services.AddOfflineTestExchangeRates();
         return services.BuildServiceProvider();
     }
 

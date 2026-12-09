@@ -20,6 +20,7 @@ namespace TiendaBodegas.Tests;
 /// Verification tests for the refactored Audit module UI, semantic theme tokens,
 /// structured detail drawer projections, tabs, search/date filters, and runtime WPF binding hygiene.
 /// </summary>
+[Collection(WpfStaticStateCollection.Name)]
 public class AuditViewRefactorTests : IDisposable
 {
     private readonly string _tempDirectory;
@@ -38,10 +39,7 @@ public class AuditViewRefactorTests : IDisposable
         {
             try
             {
-                if (!UriParser.IsKnownScheme("pack"))
-                    _ = PackUriHelper.UriSchemePack;
-
-                System.Windows.Application.ResourceAssembly ??= typeof(App).Assembly;
+                WpfTestResources.EnsurePackAndResourceAssembly();
 
                 var colors = new ResourceDictionary
                 {
@@ -265,10 +263,7 @@ public class AuditViewRefactorTests : IDisposable
 
             try
             {
-                if (!UriParser.IsKnownScheme("pack"))
-                    _ = PackUriHelper.UriSchemePack;
-
-                System.Windows.Application.ResourceAssembly ??= typeof(App).Assembly;
+                WpfTestResources.EnsurePackAndResourceAssembly();
 
                 var appResources = new ResourceDictionary();
                 appResources.MergedDictionaries.Add(new ResourceDictionary
@@ -336,6 +331,7 @@ public class AuditViewRefactorTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddTiendaBodegasServices(_tempDirectory);
+        services.AddOfflineTestExchangeRates();
         return services.BuildServiceProvider();
     }
 

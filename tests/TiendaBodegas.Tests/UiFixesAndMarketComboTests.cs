@@ -41,6 +41,7 @@ public class UiFixesAndMarketComboTests : IDisposable
 
         var services = new ServiceCollection();
         services.AddTiendaBodegasServices(_tempDirectory);
+        services.AddOfflineTestExchangeRates();
         using var provider = services.BuildServiceProvider();
         DependencyInjection.InitializeDatabase(provider);
 
@@ -114,6 +115,7 @@ public class UiFixesAndMarketComboTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddTiendaBodegasServices(_tempDirectory);
+        services.AddOfflineTestExchangeRates();
         using var provider = services.BuildServiceProvider();
         DependencyInjection.InitializeDatabase(provider);
 

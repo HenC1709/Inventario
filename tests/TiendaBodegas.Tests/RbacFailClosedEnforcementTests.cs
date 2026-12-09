@@ -208,6 +208,7 @@ public sealed class RbacFailClosedEnforcementTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddTiendaBodegasServices(_tempDirectory);
+        services.AddOfflineTestExchangeRates();
         var provider = services.BuildServiceProvider();
         DependencyInjection.InitializeDatabase(provider);
         return provider;
