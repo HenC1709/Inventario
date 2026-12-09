@@ -14,11 +14,15 @@ namespace TiendaBodegas.Application.Services;
 /// </summary>
 public sealed partial class AuthManager : IAuthService, IUserService
 {
-    private const int MinPasswordLength = 6;
+    /// <summary>Minimum required password length for local user accounts.</summary>
+    public const int MinPasswordLength = 8;
+
+    private const int MaxLoginAttempts = 5;
     private const int MaxRecoveryAttempts = 5;
     private const int RecoveryKeyGroupCount = 7;
     private const int RecoveryKeyGroupLength = 4;
     private const string RecoveryKeyAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    private static readonly TimeSpan LoginLockoutDuration = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan RecoveryLockoutDuration = TimeSpan.FromMinutes(15);
     private const string InvalidCredentialsMessage = "Usuario o contraseña incorrectos.";
     private const string InvalidRecoveryMessage =
@@ -28,7 +32,7 @@ public sealed partial class AuthManager : IAuthService, IUserService
     private readonly IPasswordHasher _hasher;
     private readonly string _dataDirectory;
     private readonly Func<DateTime> _utcNow;
-    private readonly Lazy<string> _dummyHash;
+    private readonly string _dummyHash;
 
     private string? _pendingInitialRecoveryKey;
 
@@ -53,7 +57,9 @@ public sealed partial class AuthManager : IAuthService, IUserService
             ? Path.Combine(Path.GetTempPath(), "StockFlow")
             : dataDirectory;
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
-        _dummyHash = new Lazy<string>(() => _hasher.Hash("stockflow-constant-work-sentinel"));
+        _dummyHash = _hasher is Pbkdf2PasswordHasher pbkdf2
+            ? pbkdf2.CreateConstantWorkDummyHash()
+            : _hasher.Hash("stockflow-constant-work-sentinel");
 
         CleanupLegacyRecoveryFile();
     }
@@ -87,16 +93,45 @@ public sealed partial class AuthManager : IAuthService, IUserService
     /// <inheritdoc />
     public User Login(string username, string password)
     {
+        var now = _utcNow();
         var user = string.IsNullOrWhiteSpace(username) ? null : _users.GetByUsername(username.Trim());
 
-        var hash = user?.PasswordHash ?? _dummyHash.Value;
+        if (user != null && user.IsLoginLocked(now))
+        {
+            _ = _hasher.Verify(password ?? string.Empty, _dummyHash);
+            var remainingMinutes = Math.Max(1, (int)Math.Ceiling((user.LoginLockedUntilUtc!.Value - now).TotalMinutes));
+            throw new InvalidOperationException(
+                $"Demasiados intentos fallidos. Esta cuenta está bloqueada temporalmente; intente nuevamente en {remainingMinutes} minuto(s).");
+        }
+
+        var hash = user?.PasswordHash ?? _dummyHash;
         var valid = _hasher.Verify(password ?? string.Empty, hash);
 
         if (user is null || !valid)
+        {
+            if (user != null)
+            {
+                user.RecordLoginFailure(now, MaxLoginAttempts, LoginLockoutDuration);
+                _users.Update(user);
+
+                if (user.IsLoginLocked(now))
+                {
+                    throw new InvalidOperationException(
+                        $"Demasiados intentos fallidos. Esta cuenta quedó bloqueada temporalmente durante {(int)LoginLockoutDuration.TotalMinutes} minutos.");
+                }
+            }
+
             throw new InvalidOperationException(InvalidCredentialsMessage);
+        }
 
         if (!user.IsActive)
             throw new InvalidOperationException("La cuenta está desactivada. Contacte a un administrador.");
+
+        if (user.FailedLoginAttempts > 0 || user.LoginLockedUntilUtc.HasValue)
+        {
+            user.ResetLoginLockout();
+            _users.Update(user);
+        }
 
         SetCurrent(user);
         return user;
@@ -177,7 +212,7 @@ public sealed partial class AuthManager : IAuthService, IUserService
             && soleAdmin.HasRecoveryKey
             && string.Equals(trimmedUsername, soleAdmin.Username, StringComparison.OrdinalIgnoreCase);
 
-        var candidateHash = isEligibleAdmin ? soleAdmin!.RecoveryKeyHash! : _dummyHash.Value;
+        var candidateHash = isEligibleAdmin ? soleAdmin!.RecoveryKeyHash! : _dummyHash;
         var verified = _hasher.Verify(normalizedKey, candidateHash);
 
         if (!isEligibleAdmin || !verified)
@@ -195,6 +230,7 @@ public sealed partial class AuthManager : IAuthService, IUserService
         var rotatedKey = GenerateMasterRecoveryKey();
         soleAdmin!.SetPasswordHash(_hasher.Hash(newPassword));
         soleAdmin.SetRecoveryKeyHash(_hasher.Hash(NormalizeRecoveryKey(rotatedKey)));
+        soleAdmin.ResetLoginLockout();
         _users.Update(soleAdmin);
 
         return rotatedKey;
@@ -250,6 +286,7 @@ public sealed partial class AuthManager : IAuthService, IUserService
         ValidatePassword(newPassword);
         var user = _users.GetById(userId) ?? throw new InvalidOperationException("El usuario no existe.");
         user.SetPasswordHash(_hasher.Hash(newPassword));
+        user.ResetLoginLockout();
         _users.Update(user);
     }
 
@@ -344,8 +381,14 @@ public sealed partial class AuthManager : IAuthService, IUserService
 
     private static void ValidatePassword(string? password)
     {
-        if (string.IsNullOrWhiteSpace(password) || password.Length < MinPasswordLength)
+        if (string.IsNullOrWhiteSpace(password) || password.Trim().Length < MinPasswordLength)
             throw new InvalidOperationException($"La contraseña debe tener al menos {MinPasswordLength} caracteres.");
+
+        if (!password.Any(char.IsLetter) || !password.Any(char.IsDigit))
+            throw new InvalidOperationException("La contraseña debe incluir al menos una letra y un número.");
+
+        if (password.Trim().Distinct().Count() < 4)
+            throw new InvalidOperationException("La contraseña es demasiado simple. Use una combinación más variada de caracteres.");
     }
 
     private void RequireAdministrator()

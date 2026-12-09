@@ -46,8 +46,14 @@ public class User
     /// <summary>Gets the UTC timestamp until which recovery attempts are locked, if any.</summary>
     public DateTime? RecoveryLockedUntilUtc { get; private set; }
 
+    /// <summary>Gets the count of consecutive failed login attempts persisted across restarts.</summary>
+    public int FailedLoginAttempts { get; private set; }
+
+    /// <summary>Gets the UTC timestamp until which sign-in attempts are locked, if any.</summary>
+    public DateTime? LoginLockedUntilUtc { get; private set; }
+
     /// <summary>
-    /// Initializes a new user with normalized username, display name, persistent GUID, and optional recovery state.
+    /// Initializes a new user with normalized username, display name, persistent GUID, and optional lockout state.
     /// </summary>
     public User(
         string username,
@@ -59,7 +65,9 @@ public class User
         Guid? userGuid = null,
         string? recoveryKeyHash = null,
         int recoveryFailedAttempts = 0,
-        DateTime? recoveryLockedUntilUtc = null)
+        DateTime? recoveryLockedUntilUtc = null,
+        int failedLoginAttempts = 0,
+        DateTime? loginLockedUntilUtc = null)
     {
         UserGuid = userGuid.HasValue && userGuid.Value != Guid.Empty ? userGuid.Value : Guid.NewGuid();
         Username = username.Trim();
@@ -71,6 +79,8 @@ public class User
         RecoveryKeyHash = string.IsNullOrWhiteSpace(recoveryKeyHash) ? null : recoveryKeyHash;
         RecoveryFailedAttempts = Math.Max(0, recoveryFailedAttempts);
         RecoveryLockedUntilUtc = recoveryLockedUntilUtc;
+        FailedLoginAttempts = Math.Max(0, failedLoginAttempts);
+        LoginLockedUntilUtc = loginLockedUntilUtc;
     }
 
     /// <summary>
@@ -143,6 +153,43 @@ public class User
     {
         RecoveryFailedAttempts = 0;
         RecoveryLockedUntilUtc = null;
+    }
+
+    /// <summary>
+    /// Returns whether sign-in attempts are locked at <paramref name="utcNow"/>.
+    /// </summary>
+    public bool IsLoginLocked(DateTime utcNow) =>
+        LoginLockedUntilUtc.HasValue && LoginLockedUntilUtc.Value > utcNow;
+
+    /// <summary>
+    /// Increments failed sign-in attempts and applies a temporary lockout once <paramref name="maxAttempts"/> is reached.
+    /// </summary>
+    public void RecordLoginFailure(DateTime utcNow, int maxAttempts, TimeSpan lockoutDuration)
+    {
+        if (maxAttempts <= 0)
+            throw new ArgumentOutOfRangeException(nameof(maxAttempts));
+
+        if (LoginLockedUntilUtc.HasValue && LoginLockedUntilUtc.Value <= utcNow)
+        {
+            LoginLockedUntilUtc = null;
+            FailedLoginAttempts = 0;
+        }
+
+        FailedLoginAttempts++;
+        if (FailedLoginAttempts >= maxAttempts)
+        {
+            FailedLoginAttempts = 0;
+            LoginLockedUntilUtc = utcNow.Add(lockoutDuration);
+        }
+    }
+
+    /// <summary>
+    /// Clears persisted sign-in failure counters and lockout expiration.
+    /// </summary>
+    public void ResetLoginLockout()
+    {
+        FailedLoginAttempts = 0;
+        LoginLockedUntilUtc = null;
     }
 
     /// <summary>

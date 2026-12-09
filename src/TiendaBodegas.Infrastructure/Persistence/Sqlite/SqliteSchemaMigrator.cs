@@ -409,6 +409,13 @@ public static class SqliteSchemaMigrator
                     (SELECT SKU FROM Products WHERE Products.Id = StockMovements.ProductId),
                     '')
                 WHERE ProductSku = '';
+                """),
+        new SchemaMigration(
+            Version: 17,
+            Description: "Add persistent failed-login counters and temporary login lockout timestamp to Users",
+            Sql: """
+                ALTER TABLE Users ADD COLUMN FailedLoginAttempts INTEGER NOT NULL DEFAULT 0 CHECK (FailedLoginAttempts >= 0);
+                ALTER TABLE Users ADD COLUMN LoginLockedUntilUtc TEXT NULL;
                 """)
     ];
 

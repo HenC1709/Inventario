@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Application.Services;
 using TiendaBodegas.Domain.Entities;
 using TiendaBodegas.UI.Services;
 
@@ -272,23 +273,23 @@ public partial class LoginViewModel : ObservableObject, IDisposable
     public string ConfirmPasswordVisibilityTooltip => IsConfirmPasswordVisible ? "Ocultar confirmación" : "Mostrar confirmación";
 
     /// <summary>
-    /// Gets whether the password meets the minimum 6-character requirement.
+    /// Gets whether the password meets the minimum 8-character requirement.
     /// </summary>
-    public bool HasMinPasswordLength => Password.Length >= 6;
+    public bool HasMinPasswordLength => Password.Trim().Length >= AuthManager.MinPasswordLength;
 
     /// <summary>
     /// Gets the live character counter caption for the setup password field.
     /// </summary>
     public string PasswordLengthCaption => HasMinPasswordLength
         ? $"✓ {Password.Length} car."
-        : $"{Password.Length}/6 mín.";
+        : $"{Password.Length}/{AuthManager.MinPasswordLength} mín.";
 
     /// <summary>
     /// Gets the accessible text description of the current setup password strength.
     /// </summary>
     public string PasswordStrengthLabel => PasswordStrengthScore switch
     {
-        0 => "Mínimo 6 caracteres",
+        0 => "Mínimo 8 caracteres (letras y números)",
         1 => "Fortaleza: débil",
         2 => "Fortaleza: aceptable",
         3 => "Fortaleza: buena",
@@ -296,7 +297,7 @@ public partial class LoginViewModel : ObservableObject, IDisposable
     };
 
     /// <summary>
-    /// Gets the 0–4 password strength score used by the setup meter.
+    /// Gets the 0-4 password strength score used by the setup meter.
     /// </summary>
     public int PasswordStrengthScore
     {
@@ -308,7 +309,7 @@ public partial class LoginViewModel : ObservableObject, IDisposable
             var score = 1;
             if (HasMinPasswordLength)
                 score++;
-            if (HasMinPasswordLength && Regex.IsMatch(Password, @"\d"))
+            if (HasMinPasswordLength && Regex.IsMatch(Password, @"[A-Za-z]") && Regex.IsMatch(Password, @"\d"))
                 score++;
             if (HasMinPasswordLength && Regex.IsMatch(Password, @"\d") && Regex.IsMatch(Password, @"[A-Z!@#$%^&*._\-]"))
                 score++;

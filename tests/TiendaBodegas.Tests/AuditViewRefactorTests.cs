@@ -94,12 +94,12 @@ public class AuditViewRefactorTests : IDisposable
         var storeCredits = provider.GetRequiredService<IStoreCreditService>();
 
         auth.RegisterInitialAdministrator("admin", "Henry", "clave123");
-        var seller = users.CreateUser("camila", "Camila", "emp123", UserRole.Seller);
+        var seller = users.CreateUser("camila", "Camila", "emp12345", UserRole.Seller);
         var product = inventory.GetProductStockSummary().First(p => p.TotalStock >= 15);
 
         // Seller records a sale with customer & reference plus a manual stock adjustment
         auth.Logout();
-        auth.Login("camila", "emp123");
+        auth.Login("camila", "emp12345");
         inventory.RegisterMovement(new StockMovementRequest(
             ProductId: product.ProductId,
             MovementType: MovementType.Exit,

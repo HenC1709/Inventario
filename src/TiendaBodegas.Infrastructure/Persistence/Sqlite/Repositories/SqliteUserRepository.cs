@@ -12,7 +12,8 @@ namespace TiendaBodegas.Infrastructure.Persistence.Sqlite.Repositories;
 public class SqliteUserRepository : IUserRepository
 {
     private const string SelectColumns =
-        "Id, UserGuid, Username, DisplayName, PasswordHash, Role, IsActive, CreatedAtUtc, RecoveryKeyHash, RecoveryFailedAttempts, RecoveryLockedUntilUtc";
+        "Id, UserGuid, Username, DisplayName, PasswordHash, Role, IsActive, CreatedAtUtc, "
+        + "RecoveryKeyHash, RecoveryFailedAttempts, RecoveryLockedUntilUtc, FailedLoginAttempts, LoginLockedUntilUtc";
 
     private readonly SqliteDataContext _context;
 
@@ -91,8 +92,14 @@ public class SqliteUserRepository : IUserRepository
         using var lease = _context.AcquireConnection();
         using var command = lease.CreateCommand();
         command.CommandText = """
-            INSERT INTO Users (UserGuid, Username, DisplayName, PasswordHash, Role, IsActive, CreatedAtUtc, RecoveryKeyHash, RecoveryFailedAttempts, RecoveryLockedUntilUtc)
-            VALUES (@UserGuid, @Username, @DisplayName, @PasswordHash, @Role, @IsActive, @CreatedAtUtc, @RecoveryKeyHash, @RecoveryFailedAttempts, @RecoveryLockedUntilUtc);
+            INSERT INTO Users (
+                UserGuid, Username, DisplayName, PasswordHash, Role, IsActive, CreatedAtUtc,
+                RecoveryKeyHash, RecoveryFailedAttempts, RecoveryLockedUntilUtc, FailedLoginAttempts, LoginLockedUntilUtc
+            )
+            VALUES (
+                @UserGuid, @Username, @DisplayName, @PasswordHash, @Role, @IsActive, @CreatedAtUtc,
+                @RecoveryKeyHash, @RecoveryFailedAttempts, @RecoveryLockedUntilUtc, @FailedLoginAttempts, @LoginLockedUntilUtc
+            );
             SELECT last_insert_rowid();
             """;
         command.Parameters.AddWithValue("@UserGuid", user.UserGuid.ToString("D"));
@@ -108,6 +115,12 @@ public class SqliteUserRepository : IUserRepository
             "@RecoveryLockedUntilUtc",
             user.RecoveryLockedUntilUtc.HasValue
                 ? user.RecoveryLockedUntilUtc.Value.ToString("O", CultureInfo.InvariantCulture)
+                : DBNull.Value);
+        command.Parameters.AddWithValue("@FailedLoginAttempts", user.FailedLoginAttempts);
+        command.Parameters.AddWithValue(
+            "@LoginLockedUntilUtc",
+            user.LoginLockedUntilUtc.HasValue
+                ? user.LoginLockedUntilUtc.Value.ToString("O", CultureInfo.InvariantCulture)
                 : DBNull.Value);
 
         user.AssignId(Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture));
@@ -128,7 +141,9 @@ public class SqliteUserRepository : IUserRepository
                 IsActive = @IsActive,
                 RecoveryKeyHash = @RecoveryKeyHash,
                 RecoveryFailedAttempts = @RecoveryFailedAttempts,
-                RecoveryLockedUntilUtc = @RecoveryLockedUntilUtc
+                RecoveryLockedUntilUtc = @RecoveryLockedUntilUtc,
+                FailedLoginAttempts = @FailedLoginAttempts,
+                LoginLockedUntilUtc = @LoginLockedUntilUtc
             WHERE Id = @Id;
             """;
         command.Parameters.AddWithValue("@Id", user.Id);
@@ -143,6 +158,12 @@ public class SqliteUserRepository : IUserRepository
             user.RecoveryLockedUntilUtc.HasValue
                 ? user.RecoveryLockedUntilUtc.Value.ToString("O", CultureInfo.InvariantCulture)
                 : DBNull.Value);
+        command.Parameters.AddWithValue("@FailedLoginAttempts", user.FailedLoginAttempts);
+        command.Parameters.AddWithValue(
+            "@LoginLockedUntilUtc",
+            user.LoginLockedUntilUtc.HasValue
+                ? user.LoginLockedUntilUtc.Value.ToString("O", CultureInfo.InvariantCulture)
+                : DBNull.Value);
         command.ExecuteNonQuery();
     }
 
@@ -155,6 +176,10 @@ public class SqliteUserRepository : IUserRepository
         DateTime? recoveryLockedUntilUtc = reader.IsDBNull(10)
             ? null
             : DateTime.Parse(reader.GetString(10), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+        var failedLoginAttempts = reader.IsDBNull(11) ? 0 : reader.GetInt32(11);
+        DateTime? loginLockedUntilUtc = reader.IsDBNull(12)
+            ? null
+            : DateTime.Parse(reader.GetString(12), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
         var user = new User(
             reader.GetString(2),
             reader.GetString(3),
@@ -165,7 +190,9 @@ public class SqliteUserRepository : IUserRepository
             parsedGuid,
             recoveryKeyHash,
             recoveryFailedAttempts,
-            recoveryLockedUntilUtc);
+            recoveryLockedUntilUtc,
+            failedLoginAttempts,
+            loginLockedUntilUtc);
         user.AssignId(reader.GetInt32(0));
         return user;
     }

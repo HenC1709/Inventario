@@ -84,7 +84,7 @@ public class AuthAndThemeTests : IDisposable
         var context = provider.GetRequiredService<SqliteDataContext>();
         context.InitializeSchema();
 
-        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 }, SqliteSchemaMigrator.GetAppliedVersions(context));
+        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 }, SqliteSchemaMigrator.GetAppliedVersions(context));
     }
 
     /// <summary>
@@ -158,11 +158,11 @@ public class AuthAndThemeTests : IDisposable
 
         auth.Login("admin", "clave123");
         users.SetActive(seller.Id, true);
-        users.ResetPassword(seller.Id, "nueva-clave");
+        users.ResetPassword(seller.Id, "nueva-clave1");
         auth.Logout();
 
         Assert.Throws<InvalidOperationException>(() => auth.Login("ventas", "venta123"));
-        auth.Login("ventas", "nueva-clave");
+        auth.Login("ventas", "nueva-clave1");
 
         Assert.Throws<InvalidOperationException>(() => users.GetUsers());
         Assert.Throws<InvalidOperationException>(() => users.CreateUser("otro", "Otro", "clave123", UserRole.Seller));
@@ -343,13 +343,13 @@ public class AuthAndThemeTests : IDisposable
         Assert.NotEqual(initialKey, persistedAdmin.RecoveryKeyHash);
         Assert.StartsWith("PBKDF2$", persistedAdmin.RecoveryKeyHash, StringComparison.Ordinal);
 
-        auth.CreateUser("empleado1", "Empleado Uno", "emp123", UserRole.Seller);
+        auth.CreateUser("empleado1", "Empleado Uno", "emp12345", UserRole.Seller);
         auth.Logout();
 
         // Unauthenticated and seller callers cannot inspect or rotate the employer recovery key.
         Assert.Throws<InvalidOperationException>(() => auth.HasAdminRecoveryKey());
         Assert.Throws<InvalidOperationException>(() => auth.RotateAdminRecoveryKey());
-        auth.Login("empleado1", "emp123");
+        auth.Login("empleado1", "emp12345");
         Assert.Throws<InvalidOperationException>(() => auth.HasAdminRecoveryKey());
         Assert.Throws<InvalidOperationException>(() => auth.RotateAdminRecoveryKey());
         auth.Logout();
@@ -691,17 +691,17 @@ public class AuthAndThemeTests : IDisposable
         var setupVm = provider.GetRequiredService<LoginViewModel>();
         Assert.DoesNotContain("—", setupVm.WindowTitle);
         Assert.Equal("Inicialización del sistema", setupVm.WelcomeTitle);
-        Assert.Equal("Mínimo 6 caracteres", setupVm.PasswordStrengthLabel);
+        Assert.Equal("Mínimo 8 caracteres (letras y números)", setupVm.PasswordStrengthLabel);
         Assert.Equal("Mostrar contraseña", setupVm.PasswordVisibilityTooltip);
         Assert.Equal("Mostrar confirmación", setupVm.ConfirmPasswordVisibilityTooltip);
 
         setupVm.Password = "abc";
         Assert.Equal("Fortaleza: débil", setupVm.PasswordStrengthLabel);
-        setupVm.Password = "abcdef";
+        setupVm.Password = "abcdefgh";
         Assert.Equal("Fortaleza: aceptable", setupVm.PasswordStrengthLabel);
-        setupVm.Password = "abcde1";
+        setupVm.Password = "abcdefg1";
         Assert.Equal("Fortaleza: buena", setupVm.PasswordStrengthLabel);
-        setupVm.Password = "Abcde1";
+        setupVm.Password = "Abcdefg1";
         Assert.Equal("Fortaleza: fuerte", setupVm.PasswordStrengthLabel);
 
         setupVm.TogglePasswordVisibilityCommand.Execute(null);
@@ -738,7 +738,7 @@ public class AuthAndThemeTests : IDisposable
         Assert.Equal("Verificación de titularidad", loginVm.WelcomeTitle);
 
         // Verify administrator rotation and hide flow inside UserManagementViewModel.
-        auth.Login("admin", "Abcde1");
+        auth.Login("admin", "Abcdefg1");
         var dialogSpy = new RecoveryDialogSpy { ConfirmResult = true };
         var usersVm = new UserManagementViewModel(
             provider.GetRequiredService<IUserService>(),

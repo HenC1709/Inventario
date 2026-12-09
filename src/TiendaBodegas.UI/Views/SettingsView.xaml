@@ -472,7 +472,7 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
-                                <TextBlock Text="Contraseña inicial (mín. 6 caracteres)"
+                                <TextBlock Text="Contraseña inicial (mín. 8 caracteres, letras y números)"
                                            FontSize="11"
                                            FontWeight="SemiBold"
                                            Foreground="{DynamicResource TextMutedBrush}"

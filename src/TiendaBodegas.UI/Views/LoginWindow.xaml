@@ -1625,7 +1625,7 @@
                                                 <PasswordBox x:Name="RecoveryNewPasswordBox"
                                                              b:PasswordBoxHelper.BoundPassword="{Binding RecoveryNewPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                              IsEnabled="{Binding IsNotBusy}"
-                                                             Tag="Mínimo 6 caracteres"
+                                                             Tag="Mínimo 8 caracteres (letras y números)"
                                                              AutomationProperties.Name="Nueva contraseña"
                                                              Style="{StaticResource LoginPasswordBoxStyle}" />
                                             </StackPanel>

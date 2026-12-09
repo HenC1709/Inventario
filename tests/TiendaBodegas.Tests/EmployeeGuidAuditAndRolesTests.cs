@@ -46,8 +46,8 @@ public class EmployeeGuidAuditAndRolesTests : IDisposable
         var userRepo = provider.GetRequiredService<IUserRepository>();
 
         var admin = auth.RegisterInitialAdministrator("admin", "Henry", "clave123");
-        var emp1 = users.CreateUser("emp1", "Camila", "emp123", UserRole.Seller);
-        var emp2 = users.CreateUser("emp2", "Mateo", "emp123", UserRole.Seller);
+        var emp1 = users.CreateUser("emp1", "Camila", "emp12345", UserRole.Seller);
+        var emp2 = users.CreateUser("emp2", "Mateo", "emp12345", UserRole.Seller);
 
         Assert.NotEqual(Guid.Empty, admin.UserGuid);
         Assert.NotEqual(Guid.Empty, emp1.UserGuid);
@@ -90,15 +90,15 @@ public class EmployeeGuidAuditAndRolesTests : IDisposable
         var auditService = provider.GetRequiredService<IEmployeeAuditService>();
 
         var admin = auth.RegisterInitialAdministrator("admin", "Henry", "clave123");
-        var camila = users.CreateUser("camila", "Camila", "emp123", UserRole.Seller);
-        var mateo = users.CreateUser("mateo", "Mateo", "emp123", UserRole.Seller);
+        var camila = users.CreateUser("camila", "Camila", "emp12345", UserRole.Seller);
+        var mateo = users.CreateUser("mateo", "Mateo", "emp12345", UserRole.Seller);
 
         var target = inventory.GetProductStockSummary().First(p => p.TotalStock >= 20);
         var startingStock = target.TotalStock;
 
         // Employee 1 sells 3 units and adjusts +2 on the shared product.
         auth.Logout();
-        auth.Login("camila", "emp123");
+        auth.Login("camila", "emp12345");
 
         Assert.Throws<InvalidOperationException>(() => catalog.CreateProduct("Bloqueado", "BLK-1", "Hogar", null, 1m, 2m, 1));
         Assert.Throws<InvalidOperationException>(() => catalog.DeleteProduct(target.ProductId));
@@ -109,7 +109,7 @@ public class EmployeeGuidAuditAndRolesTests : IDisposable
 
         // Employee 2 sees the updated shared stock immediately (starting - 3 + 2), sells 4 units, and creates a pending dispatch for 1 unit.
         auth.Logout();
-        auth.Login("mateo", "emp123");
+        auth.Login("mateo", "emp12345");
 
         Assert.Equal(startingStock - 1, inventory.GetTotalStockByProduct(target.ProductId));
         inventory.RegisterExit(target.ProductId, 4, "Venta mostrador turno tarde");
@@ -218,11 +218,11 @@ public class EmployeeGuidAuditAndRolesTests : IDisposable
         var inventory = provider.GetRequiredService<IInventoryService>();
 
         auth.RegisterInitialAdministrator("admin", "Henry", "clave123");
-        var sofia = users.CreateUser("sofia", "Sofía", "emp123", UserRole.Seller);
+        var sofia = users.CreateUser("sofia", "Sofía", "emp12345", UserRole.Seller);
 
         var product = inventory.GetProductStockSummary().First(p => p.TotalStock >= 10);
         auth.Logout();
-        auth.Login("sofia", "emp123");
+        auth.Login("sofia", "emp12345");
         inventory.RegisterExit(product.ProductId, 2, "Venta mostrador");
         inventory.AdjustStockQuick(product.ProductId, 1, "Revisión góndola");
 
@@ -307,11 +307,11 @@ public class EmployeeGuidAuditAndRolesTests : IDisposable
         var inventory = provider.GetRequiredService<IInventoryService>();
 
         auth.RegisterInitialAdministrator("admin", "Henry", "clave123");
-        var lucas = users.CreateUser("lucas", "Lucas", "emp123", UserRole.Seller);
+        var lucas = users.CreateUser("lucas", "Lucas", "emp12345", UserRole.Seller);
 
         var product = inventory.GetProductStockSummary().First(p => p.TotalStock >= 10);
         auth.Logout();
-        auth.Login("lucas", "emp123");
+        auth.Login("lucas", "emp12345");
         inventory.RegisterExit(product.ProductId, 2, "Venta turno tarde");
 
         // Employee cannot navigate to the dedicated Audit tab.
