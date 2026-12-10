@@ -63,4 +63,11 @@ public interface IPdfExportService
         IEnumerable<BarcodeArtifactDto> labels,
         string? businessName = null,
         int copiesPerLabel = 1) => Array.Empty<byte>();
+
+    /// <summary>
+    /// Generates an 80 mm continuous thermal-roll PDF document from rendered receipt page images.
+    /// </summary>
+    byte[] GenerateThermalReceiptPdf(
+        IReadOnlyList<byte[]> pagePngImages,
+        float pageWidthMm = 80f) => Array.Empty<byte>();
 }

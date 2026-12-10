@@ -692,6 +692,40 @@ public class QuestPdfExportService : IPdfExportService
             .PaddingHorizontal(6);
     }
 
+    /// <inheritdoc />
+    public byte[] GenerateThermalReceiptPdf(
+        IReadOnlyList<byte[]> pagePngImages,
+        float pageWidthMm = 80f)
+    {
+        ArgumentNullException.ThrowIfNull(pagePngImages);
+
+        var validPages = pagePngImages.Where(p => p != null && p.Length > 0).ToList();
+        if (validPages.Count == 0)
+            throw new ArgumentException("Se requiere al menos una página renderizada para exportar el ticket a PDF.", nameof(pagePngImages));
+
+        var resolvedWidth = Math.Clamp(pageWidthMm, 50f, 120f);
+        return Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.ContinuousSize(resolvedWidth, Unit.Millimetre);
+                page.Margin(2, Unit.Millimetre);
+                page.PageColor(Colors.White);
+
+                page.Content().Column(column =>
+                {
+                    for (var i = 0; i < validPages.Count; i++)
+                    {
+                        if (i > 0)
+                            column.Item().PaddingVertical(2).LineHorizontal(0.5f).LineColor(BorderLightHex);
+
+                        column.Item().Image(validPages[i]).FitWidth();
+                    }
+                });
+            });
+        }).GeneratePdf();
+    }
+
     private static IContainer StyleSummaryCell(IContainer container)
     {
         return container

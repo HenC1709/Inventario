@@ -10,6 +10,7 @@ using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
 using TiendaBodegas.Application.Services;
 using TiendaBodegas.Domain.Enums;
+using TiendaBodegas.UI.Views;
 
 namespace TiendaBodegas.UI.Services;
 
@@ -32,22 +33,37 @@ public class WpfPrinterService : IPrinterService
     /// <summary>
     /// Minimal page padding in DIPs to maximize usable thermal print head width without clipping.
     /// </summary>
-    public static readonly Thickness ThermalPagePadding = new(8, 10, 8, 12);
+    public static readonly Thickness ThermalPagePadding = new(10, 12, 10, 14);
 
     private const string DefaultBusinessName = "Almacén Central";
-    private const string DividerLine = "----------------------------------------";
+    private static readonly FontFamily ThermalMonoFont = new("Cascadia Mono, Consolas, Segoe UI");
+    private static readonly Brush ThermalMutedInk = CreateFrozenBrush(Color.FromRgb(0x44, 0x40, 0x3C));
+    private static readonly Brush ThermalRuleInk = CreateFrozenBrush(Color.FromRgb(0x78, 0x71, 0x6C));
+    private static readonly Brush ThermalAccentSurface = CreateFrozenBrush(Color.FromRgb(0xF5, 0xF4, 0xF0));
+    private static readonly Brush ThermalQrBorderBrush = CreateFrozenBrush(Color.FromRgb(0xD6, 0xD3, 0xD1));
 
     private readonly ISettingsService? _settingsService;
     private readonly IQrCodeService? _qrCodeService;
-    private readonly Func<FlowDocument, string, bool> _printExecutor;
+    private readonly IPdfExportService? _pdfExportService;
+    private readonly IDialogService? _dialogService;
+    private readonly Func<Func<FlowDocument>, string, bool> _dispatchExecutor;
 
     /// <summary>
-    /// Initializes a new instance of <see cref="WpfPrinterService"/> using the Windows <see cref="PrintDialog"/>.
+    /// Initializes a new instance of <see cref="WpfPrinterService"/> that opens a read-only 80 mm visual preview
+    /// with PDF export and thermal print dispatch.
     /// </summary>
     [ActivatorUtilitiesConstructor]
-    public WpfPrinterService(ISettingsService? settingsService = null, IQrCodeService? qrCodeService = null)
-        : this(settingsService, DefaultPrintWithDialog, qrCodeService)
+    public WpfPrinterService(
+        ISettingsService? settingsService = null,
+        IQrCodeService? qrCodeService = null,
+        IPdfExportService? pdfExportService = null,
+        IDialogService? dialogService = null)
     {
+        _settingsService = settingsService;
+        _qrCodeService = qrCodeService;
+        _pdfExportService = pdfExportService;
+        _dialogService = dialogService;
+        _dispatchExecutor = ShowPreviewAndOptionallyPrint;
     }
 
     /// <summary>
@@ -56,12 +72,16 @@ public class WpfPrinterService : IPrinterService
     public WpfPrinterService(
         ISettingsService? settingsService,
         Func<FlowDocument, string, bool> printExecutor,
-        IQrCodeService? qrCodeService = null)
+        IQrCodeService? qrCodeService = null,
+        IPdfExportService? pdfExportService = null,
+        IDialogService? dialogService = null)
     {
         ArgumentNullException.ThrowIfNull(printExecutor);
         _settingsService = settingsService;
         _qrCodeService = qrCodeService;
-        _printExecutor = printExecutor;
+        _pdfExportService = pdfExportService;
+        _dialogService = dialogService;
+        _dispatchExecutor = (factory, description) => printExecutor(factory(), description);
     }
 
     /// <summary>
@@ -91,36 +111,22 @@ public class WpfPrinterService : IPrinterService
         var ticketHeader = isExit ? "COMPROBANTE DE VENTA" : "COMPROBANTE DE ENTRADA";
         var folioCode = isExit ? $"#V-{movement.Id:0000}" : $"#C-{movement.Id:0000}";
 
-        var document = new FlowDocument
-        {
-            PageWidth = ThermalPrintableWidthDips,
-            PagePadding = ThermalPagePadding,
-            ColumnWidth = ThermalPrintableWidthDips,
-            ColumnGap = 0,
-            FontFamily = new FontFamily("Consolas, Segoe UI"),
-            FontSize = 10.5,
-            Foreground = Brushes.Black,
-            Background = Brushes.White
-        };
+        var document = CreateThermalBaseDocument(fontSize: 10.2);
 
-        document.Blocks.Add(new Paragraph(new Run(resolvedBusinessName))
-        {
-            TextAlignment = TextAlignment.Center,
-            FontSize = 13,
-            FontWeight = FontWeights.Bold,
-            Margin = new Thickness(0, 0, 0, 2)
-        });
+        document.Blocks.Add(CreateStoreHeaderParagraph(resolvedBusinessName));
 
         var headerParagraph = new Paragraph
         {
             TextAlignment = TextAlignment.Center,
-            FontSize = 9.5,
+            FontSize = 9.2,
+            LineHeight = 14.5,
+            Foreground = ThermalMutedInk,
             Margin = new Thickness(0, 0, 0, 4),
             Inlines =
             {
-                new Run(ticketHeader) { FontWeight = FontWeights.SemiBold },
+                new Run(ticketHeader) { FontWeight = FontWeights.Bold, FontSize = 9.8, Foreground = Brushes.Black },
                 new LineBreak(),
-                new Run($"Folio: {folioCode}"),
+                new Run($"Folio: {folioCode}") { FontWeight = FontWeights.SemiBold, Foreground = Brushes.Black },
                 new LineBreak(),
                 new Run($"Fecha: {movement.Date.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)}")
             }
@@ -222,13 +228,7 @@ public class WpfPrinterService : IPrinterService
 
         document.Blocks.Add(CreateDividerParagraph());
 
-        document.Blocks.Add(new Paragraph(new Run($"TOTAL ({resolvedCurrency}): {formattedTotal}"))
-        {
-            TextAlignment = TextAlignment.Right,
-            FontSize = 11.5,
-            FontWeight = FontWeights.Bold,
-            Margin = new Thickness(0, 2, 0, 6)
-        });
+        document.Blocks.Add(CreateTotalHighlightParagraph($"TOTAL ({resolvedCurrency}): {formattedTotal}"));
 
         if (isExit && movement.PaymentMethod == PaymentMethodType.StoreCredit)
         {
@@ -269,12 +269,12 @@ public class WpfPrinterService : IPrinterService
         string? businessName = null,
         string? currencyCode = null)
     {
-        var document = BuildMovementTicketDocument(movement, businessName, currencyCode);
+        ArgumentNullException.ThrowIfNull(movement);
         var jobDescription = movement.MovementType == MovementType.Exit
             ? $"Ticket Venta V-{movement.Id:0000}"
             : $"Ticket Entrada C-{movement.Id:0000}";
 
-        return _printExecutor(document, jobDescription);
+        return _dispatchExecutor(() => BuildMovementTicketDocument(movement, businessName, currencyCode), jobDescription);
     }
 
     /// <summary>
@@ -299,36 +299,22 @@ public class WpfPrinterService : IPrinterService
         var formattedStoreCollectable = CurrencyFormatter.Format(ticket.StoreCollectableAmount, resolvedCurrency);
         var folioCode = $"#ENV-{ticket.MovementId:0000}";
 
-        var document = new FlowDocument
-        {
-            PageWidth = ThermalPrintableWidthDips,
-            PagePadding = ThermalPagePadding,
-            ColumnWidth = ThermalPrintableWidthDips,
-            ColumnGap = 0,
-            FontFamily = new FontFamily("Consolas, Segoe UI"),
-            FontSize = 10.5,
-            Foreground = Brushes.Black,
-            Background = Brushes.White
-        };
+        var document = CreateThermalBaseDocument(fontSize: 10.2);
 
-        document.Blocks.Add(new Paragraph(new Run(resolvedBusinessName))
-        {
-            TextAlignment = TextAlignment.Center,
-            FontSize = 13,
-            FontWeight = FontWeights.Bold,
-            Margin = new Thickness(0, 0, 0, 2)
-        });
+        document.Blocks.Add(CreateStoreHeaderParagraph(resolvedBusinessName));
 
         document.Blocks.Add(new Paragraph
         {
             TextAlignment = TextAlignment.Center,
-            FontSize = 9.5,
+            FontSize = 9.2,
+            LineHeight = 14.5,
+            Foreground = ThermalMutedInk,
             Margin = new Thickness(0, 0, 0, 4),
             Inlines =
             {
-                new Run("TICKET DE ENVÍO") { FontWeight = FontWeights.Bold },
+                new Run("TICKET DE ENVÍO") { FontWeight = FontWeights.Bold, FontSize = 9.8, Foreground = Brushes.Black },
                 new LineBreak(),
-                new Run($"Folio: {folioCode}"),
+                new Run($"Folio: {folioCode}") { FontWeight = FontWeights.SemiBold, Foreground = Brushes.Black },
                 new LineBreak(),
                 new Run($"Fecha: {ticket.Date.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)}"),
                 new LineBreak(),
@@ -507,13 +493,9 @@ public class WpfPrinterService : IPrinterService
             ? $"COBRAR PRODUCTOS ({resolvedCurrency}): {formattedStoreCollectable}"
             : $"VALOR ENVÍO ({resolvedCurrency}): {formattedStoreCollectable}";
 
-        document.Blocks.Add(new Paragraph(new Run(totalCaption))
-        {
-            TextAlignment = TextAlignment.Right,
-            FontSize = 11,
-            FontWeight = FontWeights.Bold,
-            Margin = new Thickness(0, 2, 0, ticket.ShippingPaidByCustomerOnDelivery && ticket.ShippingFee > 0m ? 2 : 8)
-        });
+        document.Blocks.Add(CreateTotalHighlightParagraph(
+            totalCaption,
+            bottomMargin: ticket.ShippingPaidByCustomerOnDelivery && ticket.ShippingFee > 0m ? 3 : 8));
 
         if (ticket.ShippingPaidByCustomerOnDelivery && ticket.ShippingFee > 0m)
         {
@@ -560,8 +542,10 @@ public class WpfPrinterService : IPrinterService
         string? businessName = null,
         string? currencyCode = null)
     {
-        var document = BuildDispatchTicketDocument(ticket, businessName, currencyCode);
-        return _printExecutor(document, $"Ticket Envío ENV-{ticket.MovementId:0000}");
+        ArgumentNullException.ThrowIfNull(ticket);
+        return _dispatchExecutor(
+            () => BuildDispatchTicketDocument(ticket, businessName, currencyCode),
+            $"Ticket Envío ENV-{ticket.MovementId:0000}");
     }
 
     /// <summary>
@@ -576,25 +560,9 @@ public class WpfPrinterService : IPrinterService
             ? (string.IsNullOrWhiteSpace(settings?.BusinessName) ? DefaultBusinessName : settings.BusinessName.Trim())
             : businessName.Trim();
 
-        var document = new FlowDocument
-        {
-            PageWidth = ThermalPrintableWidthDips,
-            PagePadding = ThermalPagePadding,
-            ColumnWidth = ThermalPrintableWidthDips,
-            ColumnGap = 0,
-            FontFamily = new FontFamily("Consolas, Segoe UI"),
-            FontSize = 10,
-            Foreground = Brushes.Black,
-            Background = Brushes.White
-        };
+        var document = CreateThermalBaseDocument(fontSize: 10.0);
 
-        document.Blocks.Add(new Paragraph(new Run(resolvedBusinessName))
-        {
-            TextAlignment = TextAlignment.Center,
-            FontSize = 11,
-            FontWeight = FontWeights.Bold,
-            Margin = new Thickness(0, 0, 0, 2)
-        });
+        document.Blocks.Add(CreateStoreHeaderParagraph(resolvedBusinessName, fontSize: 12.0));
 
         document.Blocks.Add(new Paragraph(new Run(artifact.Title))
         {
@@ -632,8 +600,10 @@ public class WpfPrinterService : IPrinterService
     /// <inheritdoc />
     public bool PrintQrLabel(QrCodeArtifactDto artifact, string? businessName = null)
     {
-        var document = BuildQrLabelDocument(artifact, businessName);
-        return _printExecutor(document, $"Etiqueta QR {artifact.Title}");
+        ArgumentNullException.ThrowIfNull(artifact);
+        return _dispatchExecutor(
+            () => BuildQrLabelDocument(artifact, businessName),
+            $"Etiqueta QR {artifact.Title}");
     }
 
     /// <summary>
@@ -653,17 +623,7 @@ public class WpfPrinterService : IPrinterService
             ? (string.IsNullOrWhiteSpace(settings?.BusinessName) ? DefaultBusinessName : settings.BusinessName.Trim())
             : businessName.Trim();
 
-        var document = new FlowDocument
-        {
-            PageWidth = ThermalPrintableWidthDips,
-            PagePadding = ThermalPagePadding,
-            ColumnWidth = ThermalPrintableWidthDips,
-            ColumnGap = 0,
-            FontFamily = new FontFamily("Consolas, Segoe UI"),
-            FontSize = 10,
-            Foreground = Brushes.Black,
-            Background = Brushes.White
-        };
+        var document = CreateThermalBaseDocument(fontSize: 10.0);
 
         var bitmap = DecodePngToBitmap(artifact.PngBytes);
         var barcodeWidthDips = ThermalPrintableWidthDips - ThermalPagePadding.Left - ThermalPagePadding.Right - 10.0;
@@ -754,8 +714,10 @@ public class WpfPrinterService : IPrinterService
     /// <inheritdoc />
     public bool PrintBarcodeLabel(BarcodeArtifactDto artifact, string? businessName = null, int copies = 1)
     {
-        var document = BuildBarcodeLabelDocument(artifact, businessName, copies);
-        return _printExecutor(document, $"Etiqueta Barras {artifact.ProductSku}");
+        ArgumentNullException.ThrowIfNull(artifact);
+        return _dispatchExecutor(
+            () => BuildBarcodeLabelDocument(artifact, businessName, copies),
+            $"Etiqueta Barras {artifact.ProductSku}");
     }
 
     /// <summary>
@@ -784,40 +746,26 @@ public class WpfPrinterService : IPrinterService
         var formattedTotalPaid = CurrencyFormatter.Format(receipt.TotalPaid, resolvedCurrency);
         var formattedRemaining = CurrencyFormatter.Format(receipt.RemainingBalance, resolvedCurrency);
 
-        var document = new FlowDocument
-        {
-            PageWidth = ThermalPrintableWidthDips,
-            PagePadding = ThermalPagePadding,
-            ColumnWidth = ThermalPrintableWidthDips,
-            ColumnGap = 0,
-            FontFamily = new FontFamily("Consolas, Segoe UI"),
-            FontSize = 10.5,
-            Foreground = Brushes.Black,
-            Background = Brushes.White
-        };
+        var document = CreateThermalBaseDocument(fontSize: 10.2);
 
-        document.Blocks.Add(new Paragraph(new Run(resolvedBusinessName))
-        {
-            TextAlignment = TextAlignment.Center,
-            FontSize = 13,
-            FontWeight = FontWeights.Bold,
-            Margin = new Thickness(0, 0, 0, 2)
-        });
+        document.Blocks.Add(CreateStoreHeaderParagraph(resolvedBusinessName));
 
         var headerParagraph = new Paragraph
         {
             TextAlignment = TextAlignment.Center,
-            FontSize = 9.5,
+            FontSize = 9.2,
+            LineHeight = 14.5,
+            Foreground = ThermalMutedInk,
             Margin = new Thickness(0, 0, 0, 4),
             Inlines =
             {
-                new Run("COMPROBANTE DE LIQUIDACIÓN") { FontWeight = FontWeights.Bold },
+                new Run("COMPROBANTE DE LIQUIDACIÓN") { FontWeight = FontWeights.Bold, FontSize = 9.8, Foreground = Brushes.Black },
                 new LineBreak(),
-                new Run($"Comprobante: {receipt.ReceiptCode}"),
+                new Run($"Comprobante: {receipt.ReceiptCode}") { FontWeight = FontWeights.SemiBold, Foreground = Brushes.Black },
                 new LineBreak(),
-                new Run($"Operación: {receipt.OperationId}") { FontSize = 8.5 },
+                new Run($"Operación: {receipt.OperationId}") { FontSize = 8.4 },
                 new LineBreak(),
-                new Run($"Crédito: {receipt.CreditFolio} · Estado: {receipt.CreditStatusLabel}") { FontWeight = FontWeights.SemiBold },
+                new Run($"Crédito: {receipt.CreditFolio} · Estado: {receipt.CreditStatusLabel}") { FontWeight = FontWeights.SemiBold, Foreground = Brushes.Black },
                 new LineBreak(),
                 new Run($"Fecha: {receipt.SettledAt.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)}"),
                 new LineBreak(),
@@ -888,13 +836,11 @@ public class WpfPrinterService : IPrinterService
         document.Blocks.Add(summaryTable);
         document.Blocks.Add(CreateDividerParagraph());
 
-        document.Blocks.Add(new Paragraph(new Run($"ESTADO: {receipt.CreditStatusLabel.ToUpperInvariant()} ({resolvedCurrency})"))
-        {
-            TextAlignment = TextAlignment.Center,
-            FontSize = 10.5,
-            FontWeight = FontWeights.Bold,
-            Margin = new Thickness(0, 2, 0, 4)
-        });
+        document.Blocks.Add(CreateTotalHighlightParagraph(
+            $"ESTADO: {receipt.CreditStatusLabel.ToUpperInvariant()} ({resolvedCurrency})",
+            alignment: TextAlignment.Center,
+            fontSize: 10.5,
+            bottomMargin: 6));
 
         if (_qrCodeService != null && !string.IsNullOrWhiteSpace(receipt.QrPayload))
         {
@@ -934,8 +880,10 @@ public class WpfPrinterService : IPrinterService
         string? businessName = null,
         string? currencyCode = null)
     {
-        var document = BuildStoreCreditSettlementDocument(receipt, businessName, currencyCode);
-        return _printExecutor(document, $"Comprobante Liquidación {receipt.CreditFolio}");
+        ArgumentNullException.ThrowIfNull(receipt);
+        return _dispatchExecutor(
+            () => BuildStoreCreditSettlementDocument(receipt, businessName, currencyCode),
+            $"Comprobante Liquidación {receipt.CreditFolio}");
     }
 
     private static void AddSummaryRow(TableRowGroup group, string label, string value, bool bold = false)
@@ -980,30 +928,81 @@ public class WpfPrinterService : IPrinterService
         var container = new Border
         {
             Background = Brushes.White,
-            Padding = new Thickness(4),
+            BorderBrush = ThermalQrBorderBrush,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(6),
             HorizontalAlignment = HorizontalAlignment.Center,
             Child = image
         };
 
         document.Blocks.Add(new BlockUIContainer(container)
         {
-            Margin = new Thickness(0, 4, 0, 4)
+            Margin = new Thickness(0, 6, 0, 5)
         });
 
         document.Blocks.Add(new Paragraph
         {
             TextAlignment = TextAlignment.Center,
             FontSize = 8.5,
+            LineHeight = 13.0,
+            Foreground = ThermalMutedInk,
             Margin = new Thickness(0, 0, 0, 6),
             Inlines =
             {
-                new Run(callToAction) { FontWeight = FontWeights.Bold },
+                new Run(callToAction) { FontWeight = FontWeights.Bold, Foreground = Brushes.Black },
                 new LineBreak(),
                 new Run(instructionLine),
                 new LineBreak(),
-                new Run(fallbackLine) { FontWeight = FontWeights.SemiBold }
+                new Run(fallbackLine) { FontWeight = FontWeights.SemiBold, Foreground = Brushes.Black }
             }
         });
+    }
+
+    private static FlowDocument CreateThermalBaseDocument(double fontSize) => new()
+    {
+        PageWidth = ThermalPrintableWidthDips,
+        PagePadding = ThermalPagePadding,
+        ColumnWidth = ThermalPrintableWidthDips,
+        ColumnGap = 0,
+        FontFamily = ThermalMonoFont,
+        FontSize = fontSize,
+        Foreground = Brushes.Black,
+        Background = Brushes.White
+    };
+
+    private static Paragraph CreateStoreHeaderParagraph(string businessName, double fontSize = 13.5) => new(new Run(businessName))
+    {
+        TextAlignment = TextAlignment.Center,
+        FontSize = fontSize,
+        FontWeight = FontWeights.ExtraBold,
+        BorderBrush = Brushes.Black,
+        BorderThickness = new Thickness(0, 0, 0, 1.5),
+        Padding = new Thickness(0, 0, 0, 5),
+        Margin = new Thickness(0, 0, 0, 6)
+    };
+
+    private static Paragraph CreateTotalHighlightParagraph(
+        string text,
+        TextAlignment alignment = TextAlignment.Right,
+        double fontSize = 11.2,
+        double bottomMargin = 6) => new(new Run(text))
+    {
+        TextAlignment = alignment,
+        FontSize = fontSize,
+        FontWeight = FontWeights.ExtraBold,
+        Background = ThermalAccentSurface,
+        BorderBrush = Brushes.Black,
+        BorderThickness = new Thickness(0, 1.2, 0, 1.2),
+        Padding = new Thickness(6, 5, 6, 5),
+        Margin = new Thickness(0, 3, 0, bottomMargin)
+    };
+
+    private static SolidColorBrush CreateFrozenBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
     }
 
     private static BitmapImage DecodePngToBitmap(byte[] pngBytes)
@@ -1018,14 +1017,105 @@ public class WpfPrinterService : IPrinterService
         return bitmap;
     }
 
-    private static Paragraph CreateDividerParagraph()
+    private static Block CreateDividerParagraph()
     {
-        return new Paragraph(new Run(DividerLine))
+        var line = new System.Windows.Shapes.Line
         {
-            TextAlignment = TextAlignment.Center,
-            FontSize = 8.5,
-            Margin = new Thickness(0, 2, 0, 2)
+            X1 = 0,
+            X2 = ThermalPrintableWidthDips - ThermalPagePadding.Left - ThermalPagePadding.Right,
+            Y1 = 0.5,
+            Y2 = 0.5,
+            Stroke = ThermalRuleInk,
+            StrokeThickness = 0.9,
+            StrokeDashArray = new DoubleCollection { 3, 2.5 },
+            SnapsToDevicePixels = true
         };
+
+        return new BlockUIContainer(line)
+        {
+            Margin = new Thickness(0, 5, 0, 5)
+        };
+    }
+
+    /// <summary>
+    /// Renders an 80 mm thermal <see cref="FlowDocument"/> into crisp PNG page images sized to the exact content height.
+    /// </summary>
+    internal static IReadOnlyList<byte[]> RenderFlowDocumentToPngPages(
+        FlowDocument document,
+        double dpi = 240.0)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        const double maxStripHeightDips = 2200.0;
+        document.PageWidth = ThermalPrintableWidthDips;
+        document.PageHeight = maxStripHeightDips;
+        document.ColumnWidth = ThermalPrintableWidthDips;
+        document.ColumnGap = 0;
+
+        var paginator = ((IDocumentPaginatorSource)document).DocumentPaginator;
+        paginator.PageSize = new Size(ThermalPrintableWidthDips, maxStripHeightDips);
+        paginator.ComputePageCount();
+
+        var scale = dpi / 96.0;
+        var pages = new List<byte[]>(Math.Max(1, paginator.PageCount));
+
+        for (var i = 0; i < paginator.PageCount; i++)
+        {
+            using var page = paginator.GetPage(i);
+            if (page == DocumentPage.Missing || page.Visual == null)
+                continue;
+
+            var contentHeight = page.ContentBox.IsEmpty
+                ? page.Size.Height
+                : Math.Min(page.Size.Height, Math.Ceiling(page.ContentBox.Bottom + ThermalPagePadding.Bottom));
+            var renderWidthDips = Math.Max(1.0, page.Size.Width);
+            var renderHeightDips = Math.Max(64.0, contentHeight);
+
+            var pixelWidth = Math.Max(1, (int)Math.Ceiling(renderWidthDips * scale));
+            var pixelHeight = Math.Max(1, (int)Math.Ceiling(renderHeightDips * scale));
+
+            var drawingVisual = new DrawingVisual();
+            using (var ctx = drawingVisual.RenderOpen())
+            {
+                ctx.DrawRectangle(Brushes.White, null, new Rect(0, 0, renderWidthDips, renderHeightDips));
+                var brush = new VisualBrush(page.Visual)
+                {
+                    Stretch = Stretch.None,
+                    AlignmentX = AlignmentX.Left,
+                    AlignmentY = AlignmentY.Top,
+                    Viewbox = new Rect(0, 0, renderWidthDips, renderHeightDips),
+                    ViewboxUnits = BrushMappingMode.Absolute
+                };
+                ctx.DrawRectangle(brush, null, new Rect(0, 0, renderWidthDips, renderHeightDips));
+            }
+
+            var rtb = new RenderTargetBitmap(pixelWidth, pixelHeight, dpi, dpi, PixelFormats.Pbgra32);
+            rtb.Render(drawingVisual);
+
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(rtb));
+            using var ms = new MemoryStream();
+            encoder.Save(ms);
+            pages.Add(ms.ToArray());
+        }
+
+        return pages;
+    }
+
+    private bool ShowPreviewAndOptionallyPrint(Func<FlowDocument> documentFactory, string description)
+    {
+        var previewWindow = new ThermalTicketPreviewWindow(
+            documentFactory,
+            description,
+            _pdfExportService,
+            _dialogService,
+            DefaultPrintWithDialog)
+        {
+            Owner = System.Windows.Application.Current?.MainWindow
+        };
+
+        previewWindow.ShowDialog();
+        return previewWindow.WasPrinted;
     }
 
     private static bool DefaultPrintWithDialog(FlowDocument document, string description)
