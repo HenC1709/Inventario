@@ -133,11 +133,10 @@ public class StoreCreditManager : IStoreCreditService
         ArgumentNullException.ThrowIfNull(request);
         RolePermissions.EnsureAuthenticated(_authService, "registrar abonos de cartera");
 
-        if (request.PaymentMethod == PaymentMethodType.StoreCredit)
-            throw new ArgumentException("No se puede registrar un abono usando Crédito propio como medio de pago.", nameof(request));
+        ValidateInstallmentPaymentMethod(request.PaymentMethod, nameof(request));
 
-        if (!PaymentMethodCatalog.InstallmentMethods.Contains(request.PaymentMethod))
-            throw new ArgumentException("El medio de pago seleccionado no es válido para abonos de cartera.", nameof(request));
+        if (request.Amount <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(request), "El monto del abono debe ser mayor a cero.");
 
         return ExecuteInTransaction(() =>
         {
@@ -149,20 +148,24 @@ public class StoreCreditManager : IStoreCreditService
                 throw new InvalidOperationException("Este pago ya fue registrado anteriormente (operación duplicada).");
 
             var account = GetRequiredAccount(request.StoreCreditAccountId);
+            var paymentCurrency = string.IsNullOrWhiteSpace(account.CurrencyCode)
+                ? ResolveActiveCurrency()
+                : account.CurrencyCode;
+            var normalizedAmount = PaymentMethodCatalog.NormalizeMonetaryAmount(request.Amount, paymentCurrency);
+            if (normalizedAmount <= 0m)
+                throw new ArgumentOutOfRangeException(nameof(request), "El monto del abono debe ser mayor a cero.");
+
             var existingPayments = _creditRepository.GetPaymentsByAccountId(account.Id).ToList();
             var reversedIds = GetReversedPaymentIds(existingPayments);
             var now = DateTime.Now;
 
-            EnsureNotDuplicatePayment(request, existingPayments, reversedIds, explicitOperationId, now);
+            EnsureNotDuplicatePayment(request, normalizedAmount, existingPayments, reversedIds, explicitOperationId, now);
 
             var (actorGuid, actorName) = ResolveCurrentActorIdentity();
             var previousBalance = account.RemainingBalance;
             var previousStatus = account.Status;
 
-            var applied = account.ApplyPayment(request.Amount, request.OverpaymentHandling, now);
-            var paymentCurrency = string.IsNullOrWhiteSpace(account.CurrencyCode)
-                ? ResolveActiveCurrency()
-                : account.CurrencyCode;
+            var applied = account.ApplyPayment(normalizedAmount, request.OverpaymentHandling, now);
 
             var resolvedOperationId = explicitOperationId ?? $"OP-{Guid.NewGuid():N}";
             var receiptCode = applied.SettledNow
@@ -187,7 +190,7 @@ public class StoreCreditManager : IStoreCreditService
                 entryKind: entryKind,
                 operationId: resolvedOperationId,
                 receiptCode: receiptCode,
-                tenderedAmount: request.Amount,
+                tenderedAmount: normalizedAmount,
                 excessAmount: applied.ExcessAmount,
                 overpaymentMode: request.OverpaymentHandling);
 
@@ -361,8 +364,7 @@ public class StoreCreditManager : IStoreCreditService
         ArgumentNullException.ThrowIfNull(request);
         RolePermissions.EnsureAuthenticated(_authService, "devolver saldo a favor de créditos propios");
 
-        if (!PaymentMethodCatalog.InstallmentMethods.Contains(request.PaymentMethod))
-            throw new ArgumentException("El medio de devolución seleccionado no es válido.", nameof(request));
+        ValidateInstallmentPaymentMethod(request.PaymentMethod, nameof(request), isRefund: true);
 
         return ExecuteInTransaction(() =>
         {
@@ -374,16 +376,16 @@ public class StoreCreditManager : IStoreCreditService
                 throw new InvalidOperationException("Esta devolución de saldo a favor ya fue registrada anteriormente.");
 
             var account = GetRequiredAccount(request.StoreCreditAccountId);
+            var currency = string.IsNullOrWhiteSpace(account.CurrencyCode)
+                ? ResolveActiveCurrency()
+                : account.CurrencyCode;
+            var normalizedAmount = PaymentMethodCatalog.NormalizeMonetaryAmount(request.Amount, currency);
             var previousCreditBalance = account.CustomerCreditBalance;
             var now = DateTime.Now;
             var (actorGuid, actorName) = ResolveCurrentActorIdentity();
 
-            account.ConsumeCustomerCreditBalance(request.Amount, now);
+            account.ConsumeCustomerCreditBalance(normalizedAmount, now);
             _creditRepository.UpdateAccount(account);
-
-            var currency = string.IsNullOrWhiteSpace(account.CurrencyCode)
-                ? ResolveActiveCurrency()
-                : account.CurrencyCode;
 
             var noteParts = new List<string> { $"Devolución de saldo a favor ({PaymentMethodCatalog.GetLabel(request.PaymentMethod)})" };
             if (request.PaymentMethod != PaymentMethodType.Cash && !string.IsNullOrWhiteSpace(request.ReferenceCode))
@@ -401,7 +403,7 @@ public class StoreCreditManager : IStoreCreditService
                 actorName: actorName,
                 previousBalance: previousCreditBalance,
                 newBalance: account.CustomerCreditBalance,
-                amount: -request.Amount,
+                amount: -normalizedAmount,
                 paymentMethod: request.PaymentMethod,
                 previousStatus: account.Status,
                 newStatus: account.Status,
@@ -444,7 +446,14 @@ public class StoreCreditManager : IStoreCreditService
             if (target.Status != StoreCreditStatus.Open)
                 throw new InvalidOperationException("Solo se puede aplicar saldo a favor sobre un crédito activo.");
 
-            if (request.Amount > target.RemainingBalance)
+            var targetCurrency = string.IsNullOrWhiteSpace(target.CurrencyCode)
+                ? ResolveActiveCurrency()
+                : target.CurrencyCode;
+            var normalizedAmount = PaymentMethodCatalog.NormalizeMonetaryAmount(request.Amount, targetCurrency);
+            if (normalizedAmount <= 0m)
+                throw new ArgumentOutOfRangeException(nameof(request), "El monto de saldo a favor a aplicar debe ser mayor a cero.");
+
+            if (normalizedAmount > target.RemainingBalance)
                 throw new InvalidOperationException("El monto a aplicar no puede superar el saldo pendiente del crédito destino.");
 
             var now = DateTime.Now;
@@ -453,17 +462,13 @@ public class StoreCreditManager : IStoreCreditService
             var prevTargetBalance = target.RemainingBalance;
             var prevTargetStatus = target.Status;
 
-            source.ConsumeCustomerCreditBalance(request.Amount, now);
-            var applied = target.ApplyPayment(request.Amount, OverpaymentHandlingMode.Reject, now);
+            source.ConsumeCustomerCreditBalance(normalizedAmount, now);
+            var applied = target.ApplyPayment(normalizedAmount, OverpaymentHandlingMode.Reject, now);
 
             var resolvedOpId = explicitOperationId ?? $"OP-FAVAPP-{Guid.NewGuid():N}";
             var receiptCode = applied.SettledNow
                 ? BuildReceiptCode(target.Id, resolvedOpId)
                 : string.Empty;
-
-            var targetCurrency = string.IsNullOrWhiteSpace(target.CurrencyCode)
-                ? ResolveActiveCurrency()
-                : target.CurrencyCode;
 
             var noteParts = new List<string> { $"Aplicado desde saldo a favor de #CR-{source.Id:0000}" };
             if (!string.IsNullOrWhiteSpace(request.Notes))
@@ -506,7 +511,7 @@ public class StoreCreditManager : IStoreCreditService
                 actorName: actorName,
                 previousBalance: prevSourceCredit,
                 newBalance: source.CustomerCreditBalance,
-                amount: -request.Amount,
+                amount: -normalizedAmount,
                 paymentMethod: null,
                 previousStatus: source.Status,
                 newStatus: source.Status,
@@ -730,8 +735,40 @@ public class StoreCreditManager : IStoreCreditService
     public int GetOpenCount() =>
         _creditRepository.GetAllAccounts().Count(a => a.Status == StoreCreditStatus.Open);
 
+    private void ValidateInstallmentPaymentMethod(
+        PaymentMethodType paymentMethod,
+        string paramName,
+        bool isRefund = false)
+    {
+        if (paymentMethod == PaymentMethodType.StoreCredit)
+        {
+            throw new ArgumentException(
+                isRefund
+                    ? "El medio de devolución seleccionado no es válido."
+                    : "No se puede registrar un abono usando Crédito propio como medio de pago.",
+                paramName);
+        }
+
+        if (!PaymentMethodCatalog.IsInstallmentMethod(paymentMethod))
+        {
+            throw new ArgumentException(
+                isRefund
+                    ? "El medio de devolución seleccionado no es válido."
+                    : "El medio de pago seleccionado no es válido para abonos de cartera.",
+                paramName);
+        }
+
+        var settings = _settingsService?.GetSettings();
+        if (settings != null && !settings.IsPaymentMethodEnabled(paymentMethod))
+        {
+            throw new InvalidOperationException(
+                $"El medio de pago {PaymentMethodCatalog.GetLabel(paymentMethod)} está desactivado en Ajustes.");
+        }
+    }
+
     private static void EnsureNotDuplicatePayment(
         RegisterStoreCreditPaymentRequest request,
+        decimal normalizedAmount,
         IReadOnlyList<StoreCreditPayment> existingPayments,
         HashSet<int> reversedIds,
         string? explicitOperationId,
@@ -748,14 +785,14 @@ public class StoreCreditManager : IStoreCreditService
             if (!string.IsNullOrEmpty(normalizedRef)
                 && string.Equals(existing.ReferenceCode, normalizedRef, StringComparison.OrdinalIgnoreCase)
                 && existing.PaymentMethod == request.PaymentMethod
-                && existing.TenderedAmount == request.Amount)
+                && existing.TenderedAmount == normalizedAmount)
             {
                 throw new InvalidOperationException("Ya existe un abono activo con la misma referencia y monto para este crédito (posible pago duplicado).");
             }
 
             if (explicitOperationId == null
                 && existing.PaymentMethod == request.PaymentMethod
-                && existing.TenderedAmount == request.Amount
+                && existing.TenderedAmount == normalizedAmount
                 && string.Equals(existing.ReferenceCode, normalizedRef, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(existing.Notes, normalizedNotes, StringComparison.OrdinalIgnoreCase)
                 && Math.Abs((now - existing.Date).TotalSeconds) <= ImmediateDuplicateWindow.TotalSeconds)

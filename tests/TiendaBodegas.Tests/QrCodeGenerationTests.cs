@@ -50,7 +50,8 @@ public class QrCodeGenerationTests : IDisposable
         AssertValidPng(productQr.PngBytes);
 
         var dispatchTicket = new DispatchTicketDto(
-            MovementId: 14,
+            DispatchId: 14,
+            MovementId: 1014,
             Date: new DateTime(2026, 11, 30, 14, 30, 0),
             ProductId: product.ProductId,
             ProductSku: product.ProductSku,
@@ -103,7 +104,8 @@ public class QrCodeGenerationTests : IDisposable
         var product = inventory.GetProductStockSummary().First();
 
         var dispatchTicket = new DispatchTicketDto(
-            MovementId: 7,
+            DispatchId: 7,
+            MovementId: 1007,
             Date: new DateTime(2026, 11, 30, 15, 0, 0),
             ProductId: product.ProductId,
             ProductSku: product.ProductSku,

@@ -10,6 +10,8 @@ namespace TiendaBodegas.Infrastructure.Persistence.Sqlite.Repositories;
 /// </summary>
 public class SqliteProductRepository : IProductRepository
 {
+    private const int SqliteConstraintErrorCode = 19;
+
     private readonly SqliteDataContext _context;
 
     /// <summary>
@@ -199,7 +201,16 @@ public class SqliteProductRepository : IProductRepository
         using var command = lease.CreateCommand();
         command.CommandText = "DELETE FROM Products WHERE Id = @Id;";
         command.Parameters.AddWithValue("@Id", id);
-        command.ExecuteNonQuery();
+        try
+        {
+            command.ExecuteNonQuery();
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == SqliteConstraintErrorCode)
+        {
+            throw new InvalidOperationException(
+                "No se puede eliminar un producto que tiene movimientos, envíos o registros asociados.",
+                ex);
+        }
     }
 
     private static void BindProductParameters(SqliteCommand command, Product product)

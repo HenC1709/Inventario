@@ -587,7 +587,15 @@ public partial class BarcodeLabelViewModel : ObservableObject
                 : BarcodeValueHelper.DeriveInternalEan13(value.ProductId, value.ProductSku))
             : value.ProductSku;
         CustomPriceText = CurrencyFormatter.Format(value.SalePrice, _currencyCode);
-        CurrentArtifact = _barcodeService.CreateProductBarcode(value, SelectedSymbology, _currencyCode);
+        try
+        {
+            CurrentArtifact = _barcodeService.CreateProductBarcode(value, SelectedSymbology, _currencyCode);
+        }
+        catch (ArgumentException ex)
+        {
+            CurrentArtifact = null;
+            SetErrorStatus(ex.Message);
+        }
     }
 
     /// <summary>Switches active symbology to Code 128 and regenerates the preview.</summary>
@@ -807,8 +815,15 @@ public partial class BarcodeLabelViewModel : ObservableObject
         if (CurrentArtifact == null)
             return;
 
-        _dialogService.CopyTextToClipboard(CurrentArtifact.EncodedValue);
-        SetSuccessStatus($"Código {CurrentArtifact.EncodedValue} copiado al portapapeles.");
+        try
+        {
+            _dialogService.CopyTextToClipboard(CurrentArtifact.EncodedValue);
+            SetSuccessStatus($"Código {CurrentArtifact.EncodedValue} copiado al portapapeles.");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.ExternalException)
+        {
+            SetErrorStatus(ex.Message);
+        }
     }
 
     /// <summary>Closes the barcode label modal dialog.</summary>

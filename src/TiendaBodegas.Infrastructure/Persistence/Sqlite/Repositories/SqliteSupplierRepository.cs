@@ -179,7 +179,16 @@ public class SqliteSupplierRepository : ISupplierRepository
         using var command = lease.CreateCommand();
         command.CommandText = "DELETE FROM Suppliers WHERE Id = @Id;";
         command.Parameters.AddWithValue("@Id", id);
-        command.ExecuteNonQuery();
+        try
+        {
+            command.ExecuteNonQuery();
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == SqliteConstraintErrorCode)
+        {
+            throw new InvalidOperationException(
+                "No se puede eliminar un proveedor que tiene productos asociados.",
+                ex);
+        }
     }
 
     private static string ResolveNextAvailableCode(SqliteConnectionLease lease)

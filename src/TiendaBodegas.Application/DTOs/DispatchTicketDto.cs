@@ -4,6 +4,7 @@ namespace TiendaBodegas.Application.DTOs;
 /// Projection representing a recorded stock dispatch ready for 80 mm shipping ticket printing.
 /// </summary>
 public sealed record DispatchTicketDto(
+    int DispatchId,
     int MovementId,
     DateTime Date,
     int ProductId,

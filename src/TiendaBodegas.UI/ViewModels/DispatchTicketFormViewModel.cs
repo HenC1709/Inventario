@@ -21,9 +21,7 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
     private const string UnspecifiedChannelOption = "Sin especificar";
     private const string ProofFileFilter = ProofFileValidator.ProofFileDialogFilter;
 
-    private readonly IInventoryService _inventoryService;
-    private readonly IDispatchService? _dispatchService;
-    private readonly IPrinterService? _printerService;
+    private readonly IDispatchService _dispatchService;
     private readonly ISettingsService? _settingsService;
     private readonly IDialogService? _dialogService;
     private bool _isUpdatingCalculatedFee;
@@ -135,9 +133,6 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
 
     [ObservableProperty]
     private string _notes = string.Empty;
-
-    [ObservableProperty]
-    private bool _printImmediately = true;
 
     [ObservableProperty]
     private string _quantityError = string.Empty;
@@ -289,12 +284,6 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
     /// <summary>Gets the active currency code.</summary>
     public string CurrencyCode { get; }
 
-    /// <summary>Gets whether this modal uses the managed E2.5 pending-review workflow.</summary>
-    public bool IsManagedDispatchFlow => _dispatchService != null;
-
-    /// <summary>Gets whether legacy immediate printing checkbox is shown.</summary>
-    public bool ShowLegacyPrintOption => _dispatchService == null;
-
     /// <summary>Gets whether Prepaid (transferencia) payment modality is selected.</summary>
     public bool IsPrepaid => !IsCashOnDelivery;
 
@@ -313,13 +302,10 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
     public bool CanAttachProof => _dialogService != null;
 
     /// <summary>Gets the modal title.</summary>
-    public string Title => IsManagedDispatchFlow ? "Registrar envío (pendiente revisión)" : "Ticket de envío";
+    public string Title => "Registrar envío (pendiente revisión)";
 
     /// <summary>Gets the submit button caption.</summary>
-    public string SubmitButtonText => IsManagedDispatchFlow ? "Crear envío pendiente" : "Registrar envío";
-
-    /// <summary>Gets whether thermal printing is available in legacy direct-print mode.</summary>
-    public bool CanPrintTicket => _printerService != null;
+    public string SubmitButtonText => "Crear envío pendiente";
 
     /// <summary>Gets the formatted product subtotal for the currently entered dispatch quantity.</summary>
     public string EstimatedTotalText => CurrencyFormatter.Format(CalculateSubtotal(), CurrencyCode);
@@ -378,14 +364,8 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
     /// <summary>Gets whether <see cref="CollectionSummaryFootnote"/> should be displayed.</summary>
     public bool HasCollectionFootnote => !string.IsNullOrWhiteSpace(CollectionSummaryFootnote);
 
-    /// <summary>Gets the created managed dispatch order when using the E2.5 workflow.</summary>
+    /// <summary>Gets the created managed dispatch order.</summary>
     public DispatchOrderDto? CreatedOrder { get; private set; }
-
-    /// <summary>Gets the created dispatch ticket projection when using legacy direct mode.</summary>
-    public DispatchTicketDto? CreatedTicket { get; private set; }
-
-    /// <summary>Gets whether the 80 mm thermal shipping ticket was sent to print directly.</summary>
-    public bool TicketPrinted { get; private set; }
 
     /// <summary>Raised when the dialog requests closing with its outcome.</summary>
     public event Action<bool>? RequestClose;
@@ -400,21 +380,17 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
     /// Initializes a new instance of <see cref="DispatchTicketFormViewModel"/>.
     /// </summary>
     public DispatchTicketFormViewModel(
-        IInventoryService inventoryService,
+        IDispatchService dispatchService,
         ProductStockSummaryDto item,
-        IPrinterService? printerService = null,
         ISettingsService? settingsService = null,
         string? currencyCode = null,
-        IDispatchService? dispatchService = null,
         IEnumerable<ProductStockSummaryDto>? availableProducts = null,
         IDialogService? dialogService = null)
     {
-        ArgumentNullException.ThrowIfNull(inventoryService);
+        ArgumentNullException.ThrowIfNull(dispatchService);
         ArgumentNullException.ThrowIfNull(item);
 
-        _inventoryService = inventoryService;
         _dispatchService = dispatchService;
-        _printerService = printerService;
         _settingsService = settingsService;
         _dialogService = dialogService;
         _selectedProduct = item;
@@ -596,8 +572,7 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
     public void ClearProof() => ProofFilePath = string.Empty;
 
     /// <summary>
-    /// Validates all dispatch fields and creates either a managed pending dispatch (E2.5)
-    /// or a direct dispatch exit (legacy fallback when no <see cref="IDispatchService"/> is injected).
+    /// Validates all dispatch fields and creates a managed pending dispatch order.
     /// </summary>
     [RelayCommand]
     public void Save()
@@ -620,8 +595,7 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
             return;
         }
 
-        if (IsManagedDispatchFlow
-            && IsPrepaid
+        if (IsPrepaid
             && IsPrepaidStoreCredit
             && string.Equals(CurrencyCode, "COP", StringComparison.OrdinalIgnoreCase)
             && (UnitPrice * quantity) + shippingFee < StoreCreditAccount.MinimumCopAmount)
@@ -633,66 +607,44 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
 
         try
         {
-            if (_dispatchService != null)
-            {
-                var paymentMethod = IsCashOnDelivery
-                    ? DispatchPaymentMethod.CashOnDelivery
-                    : DispatchPaymentMethod.Prepaid;
+            var paymentMethod = IsCashOnDelivery
+                ? DispatchPaymentMethod.CashOnDelivery
+                : DispatchPaymentMethod.Prepaid;
 
-                var normalizedChannel = string.Equals(SelectedOriginChannel, UnspecifiedChannelOption, StringComparison.OrdinalIgnoreCase)
-                    ? string.Empty
-                    : (SelectedOriginChannel ?? string.Empty).Trim();
+            var normalizedChannel = string.Equals(SelectedOriginChannel, UnspecifiedChannelOption, StringComparison.OrdinalIgnoreCase)
+                ? string.Empty
+                : (SelectedOriginChannel ?? string.Empty).Trim();
 
-                var resolvedPlatform = IsPrepaid
-                    ? (SelectedPrepaidMethod == PaymentMethodType.Transfer
-                        ? PaymentPlatform
-                        : PaymentMethodCatalog.GetLabel(SelectedPrepaidMethod))
-                    : string.Empty;
+            var resolvedPlatform = IsPrepaid
+                ? (SelectedPrepaidMethod == PaymentMethodType.Transfer
+                    ? PaymentPlatform
+                    : PaymentMethodCatalog.GetLabel(SelectedPrepaidMethod))
+                : string.Empty;
 
-                CreatedOrder = _dispatchService.CreatePendingDispatch(new CreateDispatchRequest(
-                    ProductId,
-                    quantity,
-                    RecipientName,
-                    DestinationAddress,
-                    paymentMethod,
-                    distanceKm,
-                    estimatedMinutes,
-                    _hasManualFeeOverride ? shippingFee : null,
-                    IsPrepaid ? ReferenceCode : string.Empty,
-                    Notes,
-                    normalizedChannel,
-                    resolvedPlatform,
-                    IsPrepaid ? ProofFilePath : string.Empty,
-                    IsCashOnDelivery ? CourierName : string.Empty,
-                    IsCashOnDelivery && ShippingPaidByCustomerOnDelivery,
-                    IsCashOnDelivery ? PaymentMethodType.Cash : SelectedPrepaidMethod,
-                    IsPrepaid && IsPrepaidStoreCredit
-                        ? CustomerDocumentId.Create(SelectedCustomerDocumentType, CustomerDocument).CanonicalValue
-                        : string.Empty,
-                    IsPrepaid && IsPrepaidStoreCredit ? CustomerPhone : string.Empty,
-                    null,
-                    IsPrepaid && IsPrepaidStoreCredit ? SelectedCreditInstallmentCount : 1,
-                    IsPrepaid && IsPrepaidStoreCredit ? SelectedCreditFrequency : InstallmentFrequency.Monthly));
-
-                RequestClose?.Invoke(true);
-                return;
-            }
-
-            var ticket = _inventoryService.RegisterDispatch(
+            CreatedOrder = _dispatchService.CreatePendingDispatch(new CreateDispatchRequest(
                 ProductId,
                 quantity,
                 RecipientName,
                 DestinationAddress,
-                ReferenceCode,
-                Notes);
-
-            CreatedTicket = ticket;
-
-            if (PrintImmediately && _printerService != null)
-            {
-                var settings = _settingsService?.GetSettings();
-                TicketPrinted = _printerService.PrintDispatchTicket(ticket, settings?.BusinessName, CurrencyCode);
-            }
+                paymentMethod,
+                distanceKm,
+                estimatedMinutes,
+                _hasManualFeeOverride ? shippingFee : null,
+                IsPrepaid ? ReferenceCode : string.Empty,
+                Notes,
+                normalizedChannel,
+                resolvedPlatform,
+                IsPrepaid ? ProofFilePath : string.Empty,
+                IsCashOnDelivery ? CourierName : string.Empty,
+                IsCashOnDelivery && ShippingPaidByCustomerOnDelivery,
+                IsCashOnDelivery ? PaymentMethodType.Cash : SelectedPrepaidMethod,
+                IsPrepaid && IsPrepaidStoreCredit
+                    ? CustomerDocumentId.Create(SelectedCustomerDocumentType, CustomerDocument).CanonicalValue
+                    : string.Empty,
+                IsPrepaid && IsPrepaidStoreCredit ? CustomerPhone : string.Empty,
+                null,
+                IsPrepaid && IsPrepaidStoreCredit ? SelectedCreditInstallmentCount : 1,
+                IsPrepaid && IsPrepaidStoreCredit ? SelectedCreditFrequency : InstallmentFrequency.Monthly));
 
             RequestClose?.Invoke(true);
         }
@@ -720,7 +672,7 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
 
     private void RecalculateSuggestedShippingFee()
     {
-        if (_dispatchService == null || _hasManualFeeOverride)
+        if (_hasManualFeeOverride)
             return;
 
         if (!TryParseNonNegativeDecimal(DistanceKmText, out var distanceKm)
@@ -788,7 +740,7 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
 
     private void ValidateReferenceCode()
     {
-        var error = IsManagedDispatchFlow && IsPrepaidReferenceRequired && string.IsNullOrWhiteSpace(ReferenceCode)
+        var error = IsPrepaidReferenceRequired && string.IsNullOrWhiteSpace(ReferenceCode)
             ? (PaymentMethodCatalog.RequiresApprovalReference(SelectedPrepaidMethod)
                 ? $"El código de aprobación de {PaymentMethodCatalog.GetLabel(SelectedPrepaidMethod)} es obligatorio."
                 : "El número de referencia o comprobante es obligatorio en pago previo.")
@@ -800,7 +752,7 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
 
     private void ValidateCustomerDocument()
     {
-        var error = IsManagedDispatchFlow && IsPrepaid && IsPrepaidStoreCredit
+        var error = IsPrepaid && IsPrepaidStoreCredit
             && !CustomerDocumentId.TryCreate(SelectedCustomerDocumentType, CustomerDocument, out _, out var docError)
             ? docError
             : string.Empty;

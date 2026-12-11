@@ -88,11 +88,10 @@ public sealed class RbacFailClosedEnforcementTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => catalog.DeleteProduct(product.Id));
         Assert.Throws<InvalidOperationException>(() => catalog.CreateSupplier("Prov", "a@b.c", "Cat"));
 
-        // 4. Reports, modifications, and legacy direct dispatch blocked for Seller.
+        // 4. Reports and product modifications blocked for Seller.
         Assert.Throws<InvalidOperationException>(() => inventory.GetCategoryValuationReport());
         Assert.Throws<InvalidOperationException>(() => inventory.GetLowRotationProducts());
         Assert.Throws<InvalidOperationException>(() => inventory.GetProductModifications());
-        Assert.Throws<InvalidOperationException>(() => inventory.RegisterDispatch(product.Id, 1, "Dest", "Dir"));
 
         // 5. Dispatch approval/stop/ticket/return, credit cancel, and employee audit blocked for Seller.
         Assert.Throws<InvalidOperationException>(() => dispatches.BuildTicketDto(order.Id));

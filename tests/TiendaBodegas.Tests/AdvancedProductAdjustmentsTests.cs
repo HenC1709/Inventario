@@ -83,7 +83,8 @@ public class AdvancedProductAdjustmentsTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies product dispatch registration reduces stock, records an audit entry, and formats an 80 mm thermal dispatch ticket.
+    /// Verifies managed dispatch registration reserves stock, emits tickets with separate DispatchId and MovementId,
+    /// verifies ticket QR payloads cleanly, avoids duplicate POS sale auditing, and builds an 80 mm thermal document.
     /// </summary>
     [Fact]
     public void DispatchTicket_RegistersExitLogsAuditAndBuilds80mmThermalDocument()
@@ -96,38 +97,66 @@ public class AdvancedProductAdjustmentsTests : IDisposable
 
         var catalog = provider.GetRequiredService<ICatalogService>();
         var inventory = provider.GetRequiredService<IInventoryService>();
+        var dispatchService = provider.GetRequiredService<IDispatchService>();
+        var qrCodeService = provider.GetRequiredService<IQrCodeService>();
+        var qrScanner = provider.GetRequiredService<IQrScannerService>();
+        var employeeAudit = provider.GetRequiredService<IEmployeeAuditService>();
         var export = provider.GetRequiredService<IInventoryExportService>();
         var settings = provider.GetRequiredService<ISettingsService>();
-        var printerSpy = new DispatchPrinterSpy { ReturnValue = true };
+        DispatchOrderDto? createdOrder = null;
         var dialogStub = new AdvancedDialogStub
         {
             OnDispatch = form =>
             {
+                form.SelectPrepaidCommand.Execute(null);
                 form.QuantityText = "2";
                 form.RecipientName = "Cliente Norte";
                 form.DestinationAddress = "Av. 15 #40-22";
                 form.ReferenceCode = "GUIA-901";
                 form.Notes = "Entregar en recepción";
-                form.PrintImmediately = true;
                 form.SaveCommand.Execute(null);
-                return form.CreatedTicket != null;
+                createdOrder = form.CreatedOrder;
+                return createdOrder != null;
             }
         };
 
-        var vm = new InventoryViewModel(catalog, inventory, export, dialogStub, settings, printerService: printerSpy);
+        var vm = new InventoryViewModel(catalog, inventory, export, dialogStub, settings, dispatchService: dispatchService);
         var target = vm.PagedItems.First(i => i.TotalStock >= 5);
         var beforeStock = target.TotalStock;
 
         vm.OpenDispatchTicketCommand.Execute(target);
 
+        Assert.NotNull(createdOrder);
         Assert.Equal(beforeStock - 2, inventory.GetTotalStockByProduct(target.ProductId));
         Assert.False(vm.IsErrorMessage);
-        Assert.Contains("ticket 80 mm", vm.StatusMessage);
-        Assert.NotNull(printerSpy.LastTicket);
-        Assert.Equal("Cliente Norte", printerSpy.LastTicket!.RecipientName);
-        Assert.Equal("GUIA-901", printerSpy.LastTicket.ReferenceCode);
+        Assert.Contains(createdOrder!.FolioCode, vm.StatusMessage);
 
-        var dispatchAudit = inventory.GetProductModifications(new ProductModificationFilter(ActionType: "Envío")).ToList();
+        var approved = dispatchService.ApproveDispatch(createdOrder.Id, "Aprobado para salida");
+        var ticket = dispatchService.BuildTicketDto(approved.Id);
+
+        // DispatchId and MovementId must remain distinct so QR and folio always bind to DispatchOrder.Id.
+        Assert.Equal(approved.Id, ticket.DispatchId);
+        Assert.Equal(approved.MovementId, ticket.MovementId);
+        Assert.NotEqual(ticket.DispatchId, ticket.MovementId);
+        Assert.Equal("Cliente Norte", ticket.RecipientName);
+        Assert.Equal("GUIA-901", ticket.ReferenceCode);
+
+        var ticketQr = qrCodeService.CreateDispatchConfirmationQr(ticket);
+        var orderQr = qrCodeService.CreateDispatchConfirmationQr(approved);
+        Assert.Equal(orderQr.Payload, ticketQr.Payload);
+        Assert.Equal(orderQr.VerificationCode, ticketQr.VerificationCode);
+
+        var scanResult = qrScanner.ResolveScannedText(ticketQr.Payload);
+        Assert.Equal(QrScanResultKind.Dispatch, scanResult.Kind);
+        Assert.True(scanResult.IsAuthentic);
+        Assert.Equal(approved.Id, scanResult.DispatchId);
+
+        // Employee audit must count the dispatch once and never double-count its movement as a POS sale.
+        var summary = Assert.Single(employeeAudit.GetEmployeeAuditSummaries());
+        Assert.Equal(1, summary.DispatchesCount);
+        Assert.Equal(0, summary.SalesCount);
+
+        var dispatchAudit = inventory.GetProductModifications(new ProductModificationFilter(ActionType: "Envío pendiente")).ToList();
         Assert.Single(dispatchAudit);
         Assert.Equal(-2, dispatchAudit[0].QuantityDelta);
         Assert.Equal("Henry", dispatchAudit[0].PerformedBy);
@@ -137,18 +166,20 @@ public class AdvancedProductAdjustmentsTests : IDisposable
         {
             try
             {
-                var wpfPrinter = new WpfPrinterService(settings, (_, _) => true);
-                var doc = wpfPrinter.BuildDispatchTicketDocument(printerSpy.LastTicket!, "Bodega Norte", "USD");
+                var wpfPrinter = new WpfPrinterService(settings, (_, _) => true, qrCodeService);
+                var doc = wpfPrinter.BuildDispatchTicketDocument(ticket, "Bodega Norte", "USD");
 
                 Assert.Equal(WpfPrinterService.ThermalPrintableWidthDips, doc.PageWidth);
                 Assert.Equal(doc.PageWidth, doc.ColumnWidth);
 
                 var text = new TextRange(doc.ContentStart, doc.ContentEnd).Text;
                 Assert.Contains("TICKET DE ENVÍO", text);
+                Assert.Contains(approved.FolioCode, text);
                 Assert.Contains("Cliente Norte", text);
                 Assert.Contains("Av. 15 #40-22", text);
                 Assert.Contains("GUIA-901", text);
                 Assert.Contains(target.ProductSku, text);
+                Assert.Contains(ticketQr.VerificationCode, text);
             }
             catch (Exception ex)
             {

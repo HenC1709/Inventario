@@ -321,6 +321,89 @@ public class BarcodeReadingTests : IDisposable
             throw staException;
     }
 
+    /// <summary>
+    /// Regression tests for AUD-027: accented SKU in BarcodeLabelViewModel studio mode, FileFormatException in image
+    /// scanners, int32 overflow in ZXing BGRA32 decoders, and oversized QR payloads in QrCoderService.
+    /// </summary>
+    [Fact]
+    public void Aud027_BarcodeAndQrHandlers_HandleInvalidInputsCorruptImagesAndOverflowsSafely()
+    {
+        using var provider = BuildProvider();
+        DependencyInjection.InitializeDatabase(provider);
+
+        var barcodeService = provider.GetRequiredService<IBarcodeService>();
+        var barcodeScanner = provider.GetRequiredService<IBarcodeScannerService>();
+        var qrCodeService = provider.GetRequiredService<IQrCodeService>();
+        var qrScanner = provider.GetRequiredService<IQrScannerService>();
+        var inventory = provider.GetRequiredService<IInventoryService>();
+
+        // 1. Accented SKU in studio mode must not crash constructor or product switching.
+        var accentedProduct = new ProductStockSummaryDto(
+            ProductId: 99,
+            ProductSku: "CAFÉ-001",
+            ProductName: "Café Molido",
+            Category: "Bebidas",
+            SupplierId: null,
+            SupplierName: "Sin proveedor",
+            PurchasePrice: 10m,
+            SalePrice: 15m,
+            MinStock: 5,
+            TotalStock: 10,
+            IsLowStock: false,
+            IsOutOfStock: false,
+            StockStatusLabel: "En Stock");
+
+        var labelDialog = new BarcodeScannerDialogStub();
+        var labelVm = new BarcodeLabelViewModel(
+            barcodeService,
+            labelDialog,
+            product: null,
+            batchProducts: new[] { accentedProduct });
+
+        Assert.Null(labelVm.CurrentArtifact);
+        Assert.True(labelVm.IsErrorMessage);
+        Assert.False(string.IsNullOrWhiteSpace(labelVm.StatusMessage));
+
+        // 2. Corrupt/truncated PNG triggering FileFormatException is handled in both image scanners.
+        var corruptPath = Path.Combine(_tempDirectory, "corrupt.png");
+        File.WriteAllBytes(corruptPath, new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x00 });
+        var imageDialog = new BarcodeScannerDialogStub { NextOpenFilePath = corruptPath };
+
+        var barcodeScanVm = new BarcodeScannerViewModel(
+            barcodeScanner,
+            inventory,
+            imageDialog,
+            new ThrowingFormatBarcodeImageReader());
+        barcodeScanVm.ScanImageFileCommand.Execute(null);
+        Assert.True(barcodeScanVm.IsErrorMessage);
+        Assert.Contains("No se pudo leer la imagen", barcodeScanVm.StatusMessage);
+
+        var qrScanVm = new QrScannerViewModel(
+            qrScanner,
+            imageDialog,
+            new ThrowingFormatQrImageReader());
+        qrScanVm.ScanImageFileCommand.Execute(null);
+        Assert.True(qrScanVm.IsErrorMessage);
+        Assert.Contains("No se pudo leer la imagen", qrScanVm.StatusMessage);
+
+        // 3. Large dimensions that overflow 32-bit int (32768 * 32768 * 4 == 0) must return null safely.
+        var zxingBarcode = new TiendaBodegas.Infrastructure.Services.ZXingBarcodeDecoder();
+        var zxingQr = new TiendaBodegas.Infrastructure.Services.ZXingQrDecoder();
+        Assert.Null(zxingBarcode.DecodeBarcodeFromBgra32(new byte[16], 32768, 32768));
+        Assert.Null(zxingQr.DecodeQrFromBgra32(new byte[16], 32768, 32768));
+
+        // 4. Oversized QR payload must throw ArgumentException instead of QRCoder.DataTooLongException.
+        Assert.Throws<ArgumentException>(() => qrCodeService.CreateCustomQr("Texto largo", new string('A', 3000)));
+        Assert.Throws<ArgumentException>(() => qrCodeService.GeneratePng(new string('A', 2000), thermalOptimized: true));
+
+        var previewVm = new QrCodePreviewViewModel(qrCodeService, labelDialog);
+        previewVm.CustomTitle = "Demasiado largo";
+        previewVm.CustomContent = new string('A', 3000);
+        previewVm.GenerateCustomQrCommand.Execute(null);
+        Assert.True(previewVm.IsErrorMessage);
+        Assert.Contains("capacidad máxima", previewVm.StatusMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
     private ServiceProvider BuildProvider()
     {
         var services = new ServiceCollection();
@@ -342,12 +425,26 @@ public class BarcodeReadingTests : IDisposable
     private sealed class BarcodeScannerDialogStub : IDialogService
     {
         public Action<BarcodeScannerViewModel>? OnShowBarcodeScanner { get; set; }
+        public string? NextOpenFilePath { get; set; }
 
         public bool ShowProductForm(ProductFormViewModel viewModel) => false;
         public bool ShowSupplierForm(SupplierFormViewModel viewModel) => false;
         public bool ShowMovementForm(MovementFormViewModel viewModel) => false;
         public bool Confirm(string message, string title) => true;
         public string? ShowSaveFileDialog(string defaultFileName, string filter) => null;
+        public string? ShowOpenFileDialog(string filter) => NextOpenFilePath;
         public void ShowBarcodeScanner(BarcodeScannerViewModel viewModel) => OnShowBarcodeScanner?.Invoke(viewModel);
+    }
+
+    private sealed class ThrowingFormatBarcodeImageReader : IBarcodeImageReader
+    {
+        public string? DecodeBarcodeFromImageFile(string imagePath) =>
+            throw new FileFormatException("Imagen PNG corrupta o truncada.");
+    }
+
+    private sealed class ThrowingFormatQrImageReader : IQrImageReader
+    {
+        public string? DecodeQrFromImageFile(string imagePath) =>
+            throw new FileFormatException("Imagen PNG corrupta o truncada.");
     }
 }

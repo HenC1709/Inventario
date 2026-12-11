@@ -255,8 +255,15 @@ public partial class QrCodePreviewViewModel : ObservableObject
         if (CurrentArtifact == null)
             return;
 
-        _dialogService.CopyTextToClipboard(CurrentArtifact.Payload);
-        SetSuccessStatus("Contenido del QR copiado al portapapeles.");
+        try
+        {
+            _dialogService.CopyTextToClipboard(CurrentArtifact.Payload);
+            SetSuccessStatus("Contenido del QR copiado al portapapeles.");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.ExternalException)
+        {
+            SetErrorStatus(ex.Message);
+        }
     }
 
     /// <summary>

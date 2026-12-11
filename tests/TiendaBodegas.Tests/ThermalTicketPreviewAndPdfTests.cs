@@ -43,7 +43,8 @@ public class ThermalTicketPreviewAndPdfTests
             PaymentMethod: PaymentMethodType.Cash);
 
         var dispatch = new DispatchTicketDto(
-            MovementId: 7,
+            DispatchId: 7,
+            MovementId: 107,
             Date: new DateTime(2026, 12, 9, 15, 0, 0),
             ProductId: 1,
             ProductSku: "CAF-500",

@@ -197,9 +197,17 @@ public partial class UserManagementViewModel : ObservableObject
         if (item is null || string.IsNullOrWhiteSpace(item.FullGuidText))
             return;
 
-        _dialogService?.CopyTextToClipboard(item.FullGuidText);
-        IsErrorMessage = false;
-        StatusMessage = $"GUID de «{item.DisplayName}» copiado ({item.ShortGuid}).";
+        try
+        {
+            _dialogService?.CopyTextToClipboard(item.FullGuidText);
+            IsErrorMessage = false;
+            StatusMessage = $"GUID de «{item.DisplayName}» copiado ({item.ShortGuid}).";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.ExternalException)
+        {
+            IsErrorMessage = true;
+            StatusMessage = ex.Message;
+        }
     }
 
     /// <summary>
@@ -233,9 +241,17 @@ public partial class UserManagementViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(GeneratedRecoveryKey))
             return;
 
-        _dialogService?.CopyTextToClipboard(GeneratedRecoveryKey);
-        IsErrorMessage = false;
-        StatusMessage = "Clave maestra copiada al portapapeles.";
+        try
+        {
+            _dialogService?.CopyTextToClipboard(GeneratedRecoveryKey);
+            IsErrorMessage = false;
+            StatusMessage = "Clave maestra copiada al portapapeles.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.ExternalException)
+        {
+            IsErrorMessage = true;
+            StatusMessage = ex.Message;
+        }
     }
 
     /// <summary>

@@ -122,9 +122,8 @@ public class ProofSecurityAndCreditRulesTests : IDisposable
         var spoofed = Path.Combine(_tempDirectory, "spoofed.png");
         File.WriteAllText(spoofed, "not-a-png");
         var form = new DispatchTicketFormViewModel(
-            inventory,
+            dispatchService,
             target,
-            dispatchService: dispatchService,
             dialogService: new StubDialogService(spoofed));
         form.SelectPrepaidCommand.Execute(null);
         form.AttachProofCommand.Execute(null);

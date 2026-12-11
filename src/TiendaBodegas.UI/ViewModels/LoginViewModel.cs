@@ -571,8 +571,15 @@ public partial class LoginViewModel : ObservableObject, IDisposable
             return;
 
         ErrorMessage = string.Empty;
-        _dialogService?.CopyTextToClipboard(GeneratedRecoveryKey);
-        InfoMessage = "Clave maestra copiada al portapapeles. Guárdala fuera de este equipo.";
+        try
+        {
+            _dialogService?.CopyTextToClipboard(GeneratedRecoveryKey);
+            InfoMessage = "Clave maestra copiada al portapapeles. Guárdala fuera de este equipo.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.ExternalException)
+        {
+            ErrorMessage = ex.Message;
+        }
     }
 
     /// <summary>

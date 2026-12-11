@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using TiendaBodegas.Application.Services;
 using TiendaBodegas.UI.ViewModels;
@@ -175,12 +176,47 @@ public class DialogService : IDialogService
     }
 
     /// <summary>
-    /// Copies the supplied text to the Windows clipboard.
+    /// Copies the supplied text to the Windows clipboard, retrying briefly when another process locks it.
     /// </summary>
     public void CopyTextToClipboard(string text)
     {
-        if (!string.IsNullOrEmpty(text))
-            System.Windows.Clipboard.SetText(text);
+        if (string.IsNullOrEmpty(text))
+            return;
+
+        SetClipboardTextWithRetry(text, System.Windows.Clipboard.SetText);
+    }
+
+    /// <summary>
+    /// Attempts to write text using the supplied clipboard setter, retrying transient <see cref="COMException"/> locks.
+    /// </summary>
+    public static void SetClipboardTextWithRetry(
+        string text,
+        Action<string> setter,
+        int maxAttempts = 5,
+        int retryDelayMs = 25)
+    {
+        ArgumentNullException.ThrowIfNull(setter);
+        var attempts = Math.Max(1, maxAttempts);
+        COMException? lastError = null;
+
+        for (var i = 0; i < attempts; i++)
+        {
+            try
+            {
+                setter(text);
+                return;
+            }
+            catch (COMException ex)
+            {
+                lastError = ex;
+                if (i + 1 < attempts && retryDelayMs > 0)
+                    Thread.Sleep(retryDelayMs);
+            }
+        }
+
+        throw new InvalidOperationException(
+            "No se pudo copiar al portapapeles porque otra aplicación lo está usando. Intente nuevamente.",
+            lastError);
     }
 
     /// <summary>
@@ -246,10 +282,19 @@ public class DialogService : IDialogService
         if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
             return;
 
-        Process.Start(new ProcessStartInfo
+        try
         {
-            FileName = uri.AbsoluteUri,
-            UseShellExecute = true
-        });
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = uri.AbsoluteUri,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            throw new InvalidOperationException(
+                "No se pudo abrir el enlace en el navegador predeterminado de este equipo.",
+                ex);
+        }
     }
 }

@@ -11,12 +11,18 @@ using TiendaBodegas.UI.Services;
 namespace TiendaBodegas.UI.ViewModels;
 
 /// <summary>
+/// Preset date filter option for the Movements toolbar dropdown.
+/// </summary>
+public sealed record MovementDatePresetOption(string Key, string Label);
+
+/// <summary>
 /// ViewModel managing the filterable inventory movement history, per-employee GUID scoping/filtering,
-/// and entry/exit registration actions.
+/// daily KPIs, pagination, and entry/exit registration actions.
 /// </summary>
 public partial class MovementsViewModel : ObservableObject
 {
     private const string InvalidDateRangeMessage = "La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.";
+    private const int DefaultPageSize = 10;
 
     private readonly IInventoryService _inventoryService;
     private readonly ICatalogService _catalogService;
@@ -35,6 +41,7 @@ public partial class MovementsViewModel : ObservableObject
     private string _activeEmployeeShortGuid = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TodaySalesAmountFormatted))]
     private string _currencyCode = "USD";
 
     [ObservableProperty]
@@ -47,19 +54,58 @@ public partial class MovementsViewModel : ObservableObject
     private bool _isErrorMessage;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSearchText))]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    private string _searchText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCustomDateRangeSelected))]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
+    private MovementDatePresetOption _selectedDatePreset;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
     private DateTime? _fromDate;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
     private DateTime? _toDate;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
     private MovementTypeFilterOption _selectedMovementTypeFilter;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
     private PaymentMethodFilterOption _selectedPaymentMethodFilter;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFilters))]
     private EmployeeFilterOption? _selectedEmployeeFilter;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TodaySalesAmountFormatted))]
+    private decimal _todaySalesAmount;
+
+    [ObservableProperty]
+    private int _entriesCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ExitsUnitsLabel))]
+    private int _exitsUnitsCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PageIndicatorText))]
+    [NotifyPropertyChangedFor(nameof(PaginationInfoText))]
+    [NotifyPropertyChangedFor(nameof(CanGoPreviousPage))]
+    [NotifyPropertyChangedFor(nameof(CanGoNextPage))]
+    private int _currentPage = 1;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PageIndicatorText))]
+    [NotifyPropertyChangedFor(nameof(CanGoPreviousPage))]
+    [NotifyPropertyChangedFor(nameof(CanGoNextPage))]
+    private int _totalPages = 1;
 
     /// <summary>Raised whenever a sale or entry is recorded so sidebar badges (such as Cartera) refresh.</summary>
     public event Action? MovementRecorded;
@@ -70,25 +116,72 @@ public partial class MovementsViewModel : ObservableObject
 
     /// <summary>Gets the contextual subtitle clarifying shared inventory vs. personal employee GUID history.</summary>
     public string PageSubtitle => _activeEmployeeScopeGuid.HasValue
-        ? $"Tus ventas y movimientos registrados sobre el inventario compartido (ID: {_activeEmployeeShortGuid})"
-        : "Historial reciente de movimientos de inventario";
+        ? $"Tus operaciones registradas sobre el inventario compartido (ID: {_activeEmployeeShortGuid})"
+        : "Gestiona las operaciones del negocio";
+
+    /// <summary>Gets the formatted daily sales total shown in the primary KPI card.</summary>
+    public string TodaySalesAmountFormatted => CurrencyFormatter.Format(TodaySalesAmount, CurrencyCode);
+
+    /// <summary>Gets the formatted exited units label shown in the Salidas KPI card.</summary>
+    public string ExitsUnitsLabel => ExitsUnitsCount == 1 ? "1 ud." : $"{ExitsUnitsCount} uds.";
+
+    /// <summary>Gets whether the search input contains text.</summary>
+    public bool HasSearchText => !string.IsNullOrWhiteSpace(SearchText);
+
+    /// <summary>Gets whether the custom date range row should be displayed.</summary>
+    public bool IsCustomDateRangeSelected => SelectedDatePreset?.Key == "Custom";
+
+    /// <summary>Gets whether any toolbar filter is actively narrowing results.</summary>
+    public bool HasActiveFilters =>
+        HasSearchText
+        || SelectedDatePreset?.Key != "All"
+        || FromDate.HasValue
+        || ToDate.HasValue
+        || SelectedMovementTypeFilter?.Type != null
+        || SelectedPaymentMethodFilter?.Method != null
+        || (CanFilterByEmployee && SelectedEmployeeFilter?.UserGuid != null);
+
+    /// <summary>Gets the footer counter text (e.g. "Mostrando 5 de 140 movimientos").</summary>
+    public string PaginationInfoText => Movements.Count == 0
+        ? "Mostrando 0 movimientos"
+        : $"Mostrando {PagedMovements.Count} de {Movements.Count} movimientos";
+
+    /// <summary>Gets the compact page indicator text (e.g. "1 / 28").</summary>
+    public string PageIndicatorText => $"{CurrentPage} / {TotalPages}";
+
+    /// <summary>Gets whether navigating to a previous page is possible.</summary>
+    public bool CanGoPreviousPage => CurrentPage > 1;
+
+    /// <summary>Gets whether navigating to a next page is possible.</summary>
+    public bool CanGoNextPage => CurrentPage < TotalPages;
+
+    /// <summary>Gets the quick date presets available in the Fecha dropdown.</summary>
+    public IReadOnlyList<MovementDatePresetOption> DateFilterPresets { get; } = new[]
+    {
+        new MovementDatePresetOption("All", "Fecha"),
+        new MovementDatePresetOption("Today", "Hoy"),
+        new MovementDatePresetOption("Last7Days", "Últimos 7 días"),
+        new MovementDatePresetOption("Last30Days", "Últimos 30 días"),
+        new MovementDatePresetOption("ThisMonth", "Este mes"),
+        new MovementDatePresetOption("Custom", "Rango personalizado")
+    };
 
     /// <summary>
-    /// Gets the selectable movement type filter options including "Todos".
+    /// Gets the selectable movement type filter options including "Tipo".
     /// </summary>
     public IReadOnlyList<MovementTypeFilterOption> MovementTypeFilters { get; } = new[]
     {
-        new MovementTypeFilterOption(null, "Todos"),
+        new MovementTypeFilterOption(null, "Tipo"),
         new MovementTypeFilterOption(MovementType.Entry, "Entrada"),
         new MovementTypeFilterOption(MovementType.Exit, "Salida")
     };
 
     /// <summary>
-    /// Gets the selectable POS payment method filter options including "Todos".
+    /// Gets the selectable POS payment method filter options including "Método de pago".
     /// </summary>
     public IReadOnlyList<PaymentMethodFilterOption> PaymentMethodFilters { get; } = new[]
     {
-        new PaymentMethodFilterOption(null, "Pago: Todos"),
+        new PaymentMethodFilterOption(null, "Método de pago"),
         new PaymentMethodFilterOption(PaymentMethodType.Cash, "Efectivo"),
         new PaymentMethodFilterOption(PaymentMethodType.Transfer, "Transferencia"),
         new PaymentMethodFilterOption(PaymentMethodType.Card, "Tarjeta"),
@@ -102,9 +195,14 @@ public partial class MovementsViewModel : ObservableObject
     public ObservableCollection<EmployeeFilterOption> EmployeeFilters { get; } = new();
 
     /// <summary>
-    /// Gets the observable collection of enriched stock movements bound to the UI.
+    /// Gets the full filtered collection of enriched stock movements.
     /// </summary>
     public ObservableCollection<StockMovementDisplayDto> Movements { get; } = new();
+
+    /// <summary>
+    /// Gets the current page slice of filtered movements displayed in the table.
+    /// </summary>
+    public ObservableCollection<StockMovementDisplayDto> PagedMovements { get; } = new();
 
     /// <summary>
     /// Initializes a new instance of <see cref="MovementsViewModel"/> and loads initial data.
@@ -135,6 +233,7 @@ public partial class MovementsViewModel : ObservableObject
         _qrImageReader = qrImageReader;
         _barcodeScannerService = barcodeScannerService;
         _barcodeImageReader = barcodeImageReader;
+        _selectedDatePreset = DateFilterPresets[0];
         _selectedMovementTypeFilter = MovementTypeFilters[0];
         _selectedPaymentMethodFilter = PaymentMethodFilters[0];
 
@@ -174,12 +273,15 @@ public partial class MovementsViewModel : ObservableObject
         _isUpdatingFilters = true;
         try
         {
+            SearchText = string.Empty;
+            SelectedDatePreset = DateFilterPresets[0];
             FromDate = null;
             ToDate = null;
             SelectedMovementTypeFilter = MovementTypeFilters[0];
             SelectedPaymentMethodFilter = PaymentMethodFilters[0];
             if (EmployeeFilters.Count > 0)
                 SelectedEmployeeFilter = EmployeeFilters[0];
+            CurrentPage = 1;
         }
         finally
         {
@@ -187,6 +289,53 @@ public partial class MovementsViewModel : ObservableObject
         }
 
         ApplyFilters();
+    }
+
+    /// <summary>Clears only the free-text search query.</summary>
+    [RelayCommand]
+    public void ClearSearch() => SearchText = string.Empty;
+
+    /// <summary>Moves to the previous page of movements.</summary>
+    [RelayCommand]
+    public void PreviousPage()
+    {
+        if (CurrentPage <= 1)
+            return;
+
+        CurrentPage--;
+        RebuildPagedMovements();
+    }
+
+    /// <summary>Moves to the next page of movements.</summary>
+    [RelayCommand]
+    public void NextPage()
+    {
+        if (CurrentPage >= TotalPages)
+            return;
+
+        CurrentPage++;
+        RebuildPagedMovements();
+    }
+
+    /// <summary>Copies a concise movement summary to the system clipboard.</summary>
+    [RelayCommand]
+    public void CopyMovementSummary(StockMovementDisplayDto? movement)
+    {
+        if (movement == null)
+            return;
+
+        ClearStatus();
+        var formattedAmount = CurrencyFormatter.Format(movement.TotalAmount, CurrencyCode);
+        var summary = $"{movement.FolioCode} · {movement.OperationKindLabel} · {movement.ProductName} ×{movement.Quantity} · {formattedAmount} · {movement.PerformedByName} · {movement.Date:dd/MM/yyyy HH:mm}";
+        try
+        {
+            _dialogService.CopyTextToClipboard(summary);
+            SetSuccessStatus($"Resumen de {movement.FolioCode} copiado al portapapeles.");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.ExternalException)
+        {
+            SetErrorStatus(ex.Message);
+        }
     }
 
     /// <summary>
@@ -321,13 +470,71 @@ public partial class MovementsViewModel : ObservableObject
         }
     }
 
+    partial void OnSearchTextChanged(string value)
+    {
+        if (_isUpdatingFilters)
+            return;
+
+        CurrentPage = 1;
+        ApplyFilters();
+    }
+
+    partial void OnSelectedDatePresetChanged(MovementDatePresetOption value)
+    {
+        if (_isUpdatingFilters || value == null)
+            return;
+
+        _isUpdatingFilters = true;
+        try
+        {
+            var today = DateTime.Today;
+            switch (value.Key)
+            {
+                case "All":
+                    FromDate = null;
+                    ToDate = null;
+                    break;
+                case "Today":
+                    FromDate = today;
+                    ToDate = today;
+                    break;
+                case "Last7Days":
+                    FromDate = today.AddDays(-6);
+                    ToDate = today;
+                    break;
+                case "Last30Days":
+                    FromDate = today.AddDays(-29);
+                    ToDate = today;
+                    break;
+                case "ThisMonth":
+                    FromDate = new DateTime(today.Year, today.Month, 1);
+                    ToDate = today;
+                    break;
+                case "Custom":
+                    FromDate ??= today.AddDays(-6);
+                    ToDate ??= today;
+                    break;
+            }
+            CurrentPage = 1;
+        }
+        finally
+        {
+            _isUpdatingFilters = false;
+        }
+
+        ApplyFilters();
+    }
+
     /// <summary>
     /// Reapplies history filters when the start date changes.
     /// </summary>
     partial void OnFromDateChanged(DateTime? value)
     {
         if (!_isUpdatingFilters)
+        {
+            CurrentPage = 1;
             ApplyFilters();
+        }
     }
 
     /// <summary>
@@ -336,7 +543,10 @@ public partial class MovementsViewModel : ObservableObject
     partial void OnToDateChanged(DateTime? value)
     {
         if (!_isUpdatingFilters)
+        {
+            CurrentPage = 1;
             ApplyFilters();
+        }
     }
 
     /// <summary>
@@ -345,19 +555,28 @@ public partial class MovementsViewModel : ObservableObject
     partial void OnSelectedMovementTypeFilterChanged(MovementTypeFilterOption value)
     {
         if (!_isUpdatingFilters)
+        {
+            CurrentPage = 1;
             ApplyFilters();
+        }
     }
 
     partial void OnSelectedPaymentMethodFilterChanged(PaymentMethodFilterOption value)
     {
         if (!_isUpdatingFilters)
+        {
+            CurrentPage = 1;
             ApplyFilters();
+        }
     }
 
     partial void OnSelectedEmployeeFilterChanged(EmployeeFilterOption? value)
     {
         if (!_isUpdatingFilters)
+        {
+            CurrentPage = 1;
             ApplyFilters();
+        }
     }
 
     /// <summary>
@@ -368,6 +587,9 @@ public partial class MovementsViewModel : ObservableObject
         if (FromDate.HasValue && ToDate.HasValue && FromDate.Value.Date > ToDate.Value.Date)
         {
             Movements.Clear();
+            PagedMovements.Clear();
+            UpdateKpis(Array.Empty<StockMovementDisplayDto>());
+            RebuildPagedMovements();
             OnPropertyChanged(nameof(HasNoMovements));
             SetErrorStatus(InvalidDateRangeMessage);
             return;
@@ -391,16 +613,82 @@ public partial class MovementsViewModel : ObservableObject
         Movements.Clear();
         if (!RolePermissions.IsAuthenticatedOrUnconfigured(_authService))
         {
+            PagedMovements.Clear();
+            UpdateKpis(Array.Empty<StockMovementDisplayDto>());
+            RebuildPagedMovements();
             OnPropertyChanged(nameof(HasNoMovements));
             return;
         }
 
-        foreach (var movement in _inventoryService.GetMovementDetails(filter))
+        var query = _inventoryService.GetMovementDetails(filter);
+        if (!string.IsNullOrWhiteSpace(SearchText))
         {
-            Movements.Add(movement);
+            var term = SearchText.Trim();
+            query = query.Where(m =>
+                m.FolioCode.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || m.ProductName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || m.ProductSku.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || m.PerformedByName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || m.OperationKindLabel.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || m.PaymentMethodLabel.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || m.PaymentReference.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || m.Notes.Contains(term, StringComparison.OrdinalIgnoreCase));
         }
 
+        var items = query.ToList();
+        foreach (var movement in items)
+            Movements.Add(movement);
+
+        UpdateKpis(items);
+        RebuildPagedMovements();
         OnPropertyChanged(nameof(HasNoMovements));
+        OnPropertyChanged(nameof(HasActiveFilters));
+    }
+
+    private void UpdateKpis(IReadOnlyList<StockMovementDisplayDto> visibleItems)
+    {
+        var today = DateTime.Today;
+        var todayActorGuid = _activeEmployeeScopeGuid
+            ?? (CanFilterByEmployee ? SelectedEmployeeFilter?.UserGuid : null);
+
+        if (RolePermissions.IsAuthenticatedOrUnconfigured(_authService))
+        {
+            var todaySales = _inventoryService.GetMovementDetails(new StockMovementFilter(
+                FromDate: today,
+                ToDate: today,
+                MovementType: MovementType.Exit,
+                PerformedByGuid: todayActorGuid))
+                .Where(m => m.OriginType != MovementOriginType.QuickAdjustment);
+            TodaySalesAmount = todaySales.Sum(m => m.TotalAmount);
+        }
+        else
+        {
+            TodaySalesAmount = 0m;
+        }
+
+        EntriesCount = visibleItems.Count(m => m.MovementType == MovementType.Entry);
+        ExitsUnitsCount = visibleItems
+            .Where(m => m.MovementType == MovementType.Exit)
+            .Sum(m => m.Quantity);
+    }
+
+    private void RebuildPagedMovements()
+    {
+        TotalPages = Math.Max(1, (int)Math.Ceiling(Movements.Count / (double)DefaultPageSize));
+        if (CurrentPage > TotalPages)
+            CurrentPage = TotalPages;
+        if (CurrentPage < 1)
+            CurrentPage = 1;
+
+        PagedMovements.Clear();
+        var skip = (CurrentPage - 1) * DefaultPageSize;
+        foreach (var item in Movements.Skip(skip).Take(DefaultPageSize))
+            PagedMovements.Add(item);
+
+        OnPropertyChanged(nameof(PaginationInfoText));
+        OnPropertyChanged(nameof(PageIndicatorText));
+        OnPropertyChanged(nameof(CanGoPreviousPage));
+        OnPropertyChanged(nameof(CanGoNextPage));
     }
 
     private void RefreshEmployeeScope()
@@ -430,7 +718,7 @@ public partial class MovementsViewModel : ObservableObject
         {
             var previousGuid = SelectedEmployeeFilter?.UserGuid;
             EmployeeFilters.Clear();
-            EmployeeFilters.Add(new EmployeeFilterOption(null, "Empleado: Todos"));
+            EmployeeFilters.Add(new EmployeeFilterOption(null, "Empleado"));
             foreach (var user in _userService.GetUsers())
             {
                 EmployeeFilters.Add(new EmployeeFilterOption(user.UserGuid, $"{user.DisplayName} ({user.ShortGuid})"));
@@ -509,6 +797,7 @@ public partial class MovementsViewModel : ObservableObject
     {
         CurrencyCode = settings.CurrencyCode;
         CurrencySymbol = settings.CurrencySymbol;
+        OnPropertyChanged(nameof(TodaySalesAmountFormatted));
         LoadData();
     }
 }

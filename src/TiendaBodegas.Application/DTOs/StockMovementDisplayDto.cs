@@ -46,6 +46,55 @@ public sealed record StockMovementDisplayDto(
     /// <summary>Gets whether this movement is a sale/exit.</summary>
     public bool IsExit => MovementType == MovementType.Exit;
 
+    /// <summary>Gets the compact visual folio code for the movement row (#V-XXXX, #C-XXXX, or #CR-XXXX).</summary>
+    public string FolioCode
+    {
+        get
+        {
+            if (PaymentMethod == PaymentMethodType.StoreCredit)
+            {
+                return !string.IsNullOrWhiteSpace(PaymentReference) && PaymentReference.StartsWith("#CR-", StringComparison.OrdinalIgnoreCase)
+                    ? PaymentReference.Trim()
+                    : $"#CR-{Id:0000}";
+            }
+
+            return MovementType == MovementType.Entry ? $"#C-{Id:0000}" : $"#V-{Id:0000}";
+        }
+    }
+
+    /// <summary>Gets the concise Spanish operation label shown in the movement table Type column.</summary>
+    public string OperationKindLabel => MovementType == MovementType.Entry
+        ? (OriginType == MovementOriginType.DispatchRestore ? "Reintegro" : "Entrada")
+        : OriginType switch
+        {
+            MovementOriginType.QuickAdjustment => "Ajuste",
+            MovementOriginType.Dispatch => "Envío",
+            _ => PaymentMethod == PaymentMethodType.StoreCredit ? "Crédito" : "Venta"
+        };
+
+    /// <summary>Gets the compact product and quantity subtitle line for the movement row.</summary>
+    public string ProductQuantityLine => $"{ProductName} · ×{Quantity}";
+
+    /// <summary>Gets a single-line tooltip summary with date, payment method, reference, and notes.</summary>
+    public string RowDetailTooltip
+    {
+        get
+        {
+            var parts = new List<string>
+            {
+                $"{Date:dd/MM/yyyy HH:mm}",
+                PaymentMethodLabel
+            };
+            if (HasPaymentReference)
+                parts.Add($"Ref: {PaymentReference}");
+            if (HasCustomerName)
+                parts.Add($"Cliente: {CustomerName}");
+            if (!string.IsNullOrWhiteSpace(Notes))
+                parts.Add(Notes.Trim());
+            return string.Join(" · ", parts);
+        }
+    }
+
     /// <summary>Gets the localized Spanish label of the payment method or non-sale movement origin.</summary>
     public string PaymentMethodLabel => OriginType switch
     {

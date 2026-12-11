@@ -11,12 +11,12 @@ Aplicación de escritorio para Windows (`.NET 10` / `WPF`) orientada a la gesti�
 - **Inventario unificado:** 4 tarjetas KPI interactivas, barra de herramientas compacta con buscador siempre visible, panel desplegable de filtros (categoría, estado de stock y proveedor) con contador activo y limpieza rápida, menús agrupados de **Exportar** (`CSV` RFC-4180 y `Excel .xlsx`) y **Códigos** (`QR` y `códigos de barras`), ordenamiento multipágina y paginación adaptativa al alto de ventana.
 - **Códigos QR y códigos de barras:** generación e impresión de etiquetas `Code 128` y `EAN-13` (hojas PDF y etiquetas térmicas) y códigos QR autenticados con `HMAC-SHA256` (`QRCoder`), además de lectura por lector USB, entrada manual o imagen `PNG`/`JPG` (`ZXing.Net`).
 - **Directorio de proveedores:** códigos `PRV-XX`, estados (`Activo` / `En revisión`), formularios validados con `INotifyDataErrorInfo` y bloqueo de eliminación cuando existen productos vinculados.
-- **Ventas, movimientos y medios de pago:** entradas, salidas y ajustes rápidos de stock; soporte para Efectivo, Transferencia, Tarjeta, Addi, Sistecrédito y Crédito Propio; cálculo configurable de comisiones e impresión de comprobantes térmicos de **80 mm** (`FlowDocument`).
+- **Ventas, movimientos y medios de pago:** vista renovada de `Movimientos de inventario` con 3 tarjetas KPI (`Ventas del día`, `Entradas`, `Salidas`), buscador en vivo, filtros por fecha/tipo/método de pago/empleado, tabla paginada con acciones rápidas (`QR`, impresión 80 mm y menú de fila) y menú compacto de acciones secundarias; soporte para Efectivo, Transferencia, Tarjeta, Addi, Sistecrédito y Crédito Propio con cálculo configurable de comisiones.
 - **Envíos y rectificación:** flujo de envío pendiente de revisión, aprobación administrativa, despacho, detención o devolución con reintegro automático de stock, validación segura y copia aislada de comprobantes en `%LOCALAPPDATA%\StockFlow\proofs\` con visor interno de imágenes (`AUD-004`), y separación explícita del domicilio pagado al repartidor en ingresos netos y tickets térmicos (`AUD-008`).
 - **Cartera de Crédito Propio:** identificación obligatoria estructurada (`CC` o `PPT`), monto mínimo de `$300.000 COP`, plan de cuotas seleccionable (`Mensual` 1 a 12 o `Quincenal` 1 a 24) con vencimiento automático, formateo de miles con punto (`NumericGroupingBehavior` + `MonetaryInputParser`), abonos, reembolsos automáticos y sincronización estricta con envíos (`AUD-006`, `AUD-007`).
 - **Reportes y auditoría por empleado:** valoración por categoría (`CSV`, `PDF` y `Excel`), inventario general (`PDF` y `Excel`), auditoría de baja rotación a 30 días y seguimiento por empleado con `UserGuid` inmutable (`QuestPDF`, `ClosedXML` y paquete `JSON`).
 - **Multimoneda con tasa diaria e integridad contable:** conversión atómica entre `USD`, `COP` y `EUR` mediante `DailyExchangeRateService` (API primaria, respaldo secundario, caché diario y modo sin conexión), con snapshot de `UnitPrice` y `CurrencyCode` en tablas financieras (`AUD-003`).
-- **Persistencia SQLite, transacciones y diagnósticos:** base de datos local en `%LOCALAPPDATA%\StockFlow\tiendabodegas.db` (esquema versionado `v13`), unidad de trabajo `SqliteUnitOfWork` con transacciones `BEGIN IMMEDIATE` multi-repositorio (`AUD-002`), migración automática desde JSON legado, copias de seguridad/restauración (`backups/pre-restore-*.db`), logging diario UTF-8 con `Serilog` (`logs/stockflow-*.log`) y captura global de excepciones.
+- **Persistencia SQLite, transacciones y diagnósticos:** base de datos local en `%LOCALAPPDATA%\StockFlow\tiendabodegas.db` (esquema versionado `v15` en modo `WAL`), unidad de trabajo `SqliteUnitOfWork` con transacciones `BEGIN IMMEDIATE` multi-repositorio (`AUD-002`), migración automática desde JSON legado, copias de seguridad/restauración en *staging* (`backups/pre-restore-*.db`), logging diario UTF-8 con `Serilog` (`logs/stockflow-*.log`) y captura global de excepciones.
 
 ---
 
@@ -48,9 +48,9 @@ Aplicación de escritorio para Windows (`.NET 10` / `WPF`) orientada a la gesti�
 
 - `src/TiendaBodegas.Domain`: entidades (`AppSettings`, `DispatchOrder`, `Inventory`, `Product`, `ProductModification`, `StockMovement`, `StoreCreditAccount`, `StoreCreditPayment`, `Supplier`, `User`), value objects (`CustomerDocumentId`, `InstallmentScheduleCatalog`), enumeraciones e interfaces de repositorio y `IUnitOfWork`.
 - `src/TiendaBodegas.Application`: servicios de negocio (`AuthManager`, `CatalogManager`, `DispatchManager`, `EmployeeAuditManager`, `InventoryManager`, `QrScannerManager`, `SettingsManager`, `StoreCreditManager`, `UserManager`), validadores y utilidades (`MonetaryInputParser`, `PaymentMethodCatalog`, `ProofFileValidator`, `QrPayloadBuilder`, `RolePermissions`, `InventoryCsvExporter`), DTOs e interfaces.
-- `src/TiendaBodegas.Infrastructure`: resolución de rutas de usuario (`AppDataPaths`), SQLite (`SqliteDataContext`, `SqliteSchemaMigrator` v13, `SqliteUnitOfWork`, repositorios SQLite, `SqliteBackupService`, `JsonToSqliteMigrator`), almacenamiento aislado de comprobantes (`LocalProofStorageService`), códigos QR/barras (`QrCoderService`, `ZxingQrImageReader`, `ZxingBarcodeService`), exportación PDF (`QuestPdfExportService`), exportación Excel (`ClosedXmlExcelExportService`), tasa de cambio (`DailyExchangeRateService`) y logging (`SerilogAppLogger`).
+- `src/TiendaBodegas.Infrastructure`: resolución de rutas de usuario (`AppDataPaths`), SQLite (`SqliteDataContext`, `SqliteSchemaMigrator` v15, `SqliteUnitOfWork`, repositorios SQLite, `SqliteBackupService`, `JsonToSqliteMigrator`), almacenamiento aislado de comprobantes (`LocalProofStorageService`), códigos QR/barras (`QrCoderService`, `ZxingQrImageReader`, `ZxingBarcodeService`), exportación PDF (`QuestPdfExportService`), exportación Excel (`ClosedXmlExcelExportService`), tasa de cambio (`DailyExchangeRateService`) y logging (`SerilogAppLogger`).
 - `src/TiendaBodegas.UI`: proyecto WPF (`StockFlow.exe`, `net10.0-windows`, v`1.1.0`) con temas Claro/Oscuro (`Themes/`), comportamientos (`Behaviors/`), convertidores (`Converters/`), impresión térmica (`WpfPrinterService`), visor interno de comprobantes (`ImagePreviewWindow`), manejo global de errores (`App.xaml.cs`), ViewModels y vistas XAML.
-- `tests/TiendaBodegas.Tests`: suite automatizada `xUnit` (`142/142` pruebas en `27` clases, `0` advertencias y `0` errores).
+- `tests/TiendaBodegas.Tests`: suite automatizada `xUnit` (`241/241` pruebas en `39` clases, `0` advertencias y `0` errores).
 - `installer/StockFlow.iss` y `scripts/publish-release.ps1`: automatización de publicación Release, paquete portable `.zip` e instalador Windows con Inno Setup 6.
 - `AUDIT_REPORT.md`: informe completo de la auditoría técnica (35 hallazgos confirmados, 3 potenciales y 11 controles conformes).
 
@@ -58,7 +58,7 @@ Aplicación de escritorio para Windows (`.NET 10` / `WPF`) orientada a la gesti�
 
 ## Almacenamiento local y respaldos
 
-- **Base de datos activa:** `%LOCALAPPDATA%\StockFlow\tiendabodegas.db` (esquema relacional versionado en `SchemaVersions` **v13** con claves foráneas activas).
+- **Base de datos activa:** `%LOCALAPPDATA%\StockFlow\tiendabodegas.db` (esquema relacional versionado en `SchemaVersions` **v15** en modo `WAL` con claves foráneas activas).
 - **Comprobantes aislados:** `%LOCALAPPDATA%\StockFlow\proofs\` (copia validada por extensión y *magic bytes* para archivos `PNG`, `JPG` y `PDF`).
 - **Promoción automática:** si `%LOCALAPPDATA%\StockFlow` está vacío al iniciar y existen datos previos en `bin/.../data/` o `%LOCALAPPDATA%\TiendaBodegas`, los archivos se copian automáticamente conservando el origen como respaldo; los `.json` heredados se importan mediante `JsonToSqliteMigrator`.
 - **Copias de seguridad:** desde **Ajustes → Almacenamiento Local y Copias de Seguridad** (solo Administrador) se pueden crear y restaurar respaldos `.db`, con copia preventiva automática en `%LOCALAPPDATA%\StockFlow\backups\`.
@@ -77,7 +77,7 @@ dotnet build TiendaBodegas.slnx
 # Ejecutar la aplicación WPF (StockFlow)
 dotnet run --project src/TiendaBodegas.UI
 
-# Ejecutar todas las pruebas automatizadas (142/142)
+# Ejecutar todas las pruebas automatizadas (241/241)
 dotnet test TiendaBodegas.slnx
 ```
 
@@ -127,31 +127,48 @@ En diciembre de 2026 se realizó una auditoría técnica estática con cinco rev
 - **Aplicabilidad de skills AWS:** se confirmó que StockFlow es una aplicación Windows 100 % local sin SDKs, recursos ni infraestructura en AWS (0 referencias en el código). Las cinco skills de nube quedaron documentadas como no aplicables en `AUDIT_REPORT.md`, aplicando en su lugar controles equivalentes de seguridad local, integridad transaccional, arquitectura Clean/MVVM y calidad de pruebas.
 - **Resultado del diagnóstico:** **35 hallazgos confirmados** (`3` Críticos, `13` Altos, `15` Medios, `4` Bajos), `3` potenciales y `11` controles conformes.
 
-### Avance de remediación (8 de 35 confirmados resueltos)
+### Avance de remediación (28 de 35 confirmados resueltos)
 
 #### Críticos (`3 / 3` completados)
 - [x] **AUD-001:** Clave maestra de recuperación con hash `PBKDF2`, anti-enumeración de usuarios, bloqueo progresivo y rotación de un solo uso (Migración `v11`).
 - [x] **AUD-002:** Transacciones atómicas multi-repositorio mediante `IUnitOfWork` / `SqliteUnitOfWork` (`BEGIN IMMEDIATE`) en operaciones compuestas de inventario, envíos, cartera y moneda.
 - [x] **AUD-003:** Integridad contable multimoneda con snapshot de `UnitPrice` y `CurrencyCode` en tablas financieras y conversión atómica en cambio de divisa (Migración `v12`).
 
-#### Altos (`5 / 13` completados)
+#### Altos (`13 / 13` completados)
 - [x] **AUD-004:** Validación de comprobantes por extensión + *magic bytes*, bloqueo de rutas UNC, copia aislada en `proofs/` y visor interno `ImagePreviewWindow`.
 - [x] **AUD-005:** Control de acceso `RBAC` *fail-closed* en servicios y ViewModels, resolución diferida de `MainViewModel` tras autenticación y persistencia separada de tema.
 - [x] **AUD-006:** Parser monetario unificado (`MonetaryInputParser`) + formateo en vivo con punto de miles (`NumericGroupingBehavior`) sin pérdida `1000×` en `COP`/`USD`/`EUR`.
 - [x] **AUD-007:** Sincronización transaccional entre envíos y Crédito Propio con reembolsos/notas crédito automáticas al detener o devolver envíos y bloqueo de anulaciones manuales inconsistentes.
 - [x] **AUD-008:** Exclusión del domicilio pagado al repartidor (`ShippingPaidByCustomerOnDelivery`) en `NetAmount` de `DispatchOrder`/`StockMovement` y separación explícita en el ticket térmico de 80 mm (`COBRAR PRODUCTOS` vs. `Domicilio ref.`).
-- [ ] **AUD-009:** Colisión `UNIQUE(Code)` en autogeneración `PRV-XX` de `SqliteSupplierRepository.Add` y mutación previa a `Commit`.
-- [ ] **AUD-010:** Restauración segura de respaldos en *staging* antes de sobrescribir la BD viva y sincronización/cierre de sesión de `AuthManager`.
-- [ ] **AUD-011:** Falsos positivos `Tampered` en verificación QR (SKUs con `|` o editados) y fallback para SKUs hexadecimales de 8 caracteres.
-- [ ] **AUD-012:** Migración completa de columnas, validación de nulos y `Trim()` de `SKU` en `JsonToSqliteMigrator`.
-- [ ] **AUD-013:** Prevención de condición de carrera entre `SettingsViewModel.SaveSettingsAsync()` y respaldo/restauración/cambio de tema.
-- [ ] **AUD-014:** Eliminación de fugas de memoria WPF en ciclos login/logout (`MainWindow` y cadena `SettingsManager` → `LoginViewModel` → `LoginWindow`).
-- [ ] **AUD-015:** Corrección de `App.OnDispatcherUnhandledException` bajo `OnExplicitShutdown` y cierre controlado de `Serilog`.
-- [ ] **AUD-016:** Aislamiento de llamadas HTTP externas y estado estático compartido en pruebas unitarias.
+- [x] **AUD-009:** Generación transaccional de código `PRV-XX` en `SqliteSupplierRepository.Add` sin colisiones ni mutación previa al `Commit`.
+- [x] **AUD-010:** Restauración segura de respaldos en *staging* antes de sobrescribir la BD viva y sincronización/cierre de sesión de `AuthManager`.
+- [x] **AUD-011:** Corrección de falsos positivos `Tampered` en verificación QR (SKUs con `|` o editados) y fallback para SKUs hexadecimales de 8 caracteres.
+- [x] **AUD-012:** Migración completa de columnas, validación de nulos y `Trim()` de `SKU` en `JsonToSqliteMigrator`.
+- [x] **AUD-013:** Serialización de operaciones críticas en `SettingsViewModel.SaveSettingsAsync()` frente a respaldo, restauración y cambio de tema.
+- [x] **AUD-014:** Eliminación de fugas de memoria WPF en ciclos login/logout (`MainWindow` y cadena `SettingsManager` → `LoginViewModel` → `LoginWindow`).
+- [x] **AUD-015:** Corrección de `App.OnDispatcherUnhandledException` bajo `OnExplicitShutdown` y cierre controlado de `Serilog`.
+- [x] **AUD-016:** Aislamiento de llamadas HTTP externas y estado estático compartido en pruebas unitarias.
 
-#### Medios y Bajos (`0 / 19` confirmados pendientes)
-- [ ] **Medios (`AUD-017`–`AUD-031`):** 15 hallazgos pendientes (bloqueo de login, saneamiento CSV contra inyección de fórmulas, protección de clave HMAC QR, modo WAL + instancia única, migración v10/FKs, auditoría de empleados, manejo de excepciones y ciclo de vida de ViewModels).
-- [ ] **Bajos (`AUD-032`–`AUD-035`) y Potenciales (`AUD-036`–`AUD-038`):** 4 confirmados y 3 potenciales pendientes (optimización de filtros, limpieza de código legado, firma/checksums de release y actualización final de capturas de pantalla).
+#### Medios (`12 / 15` completados)
+- [x] **AUD-017:** Bloqueo progresivo en login, política reforzada de contraseñas y mitigación de *timing side-channel*.
+- [x] **AUD-018:** Saneamiento contra inyección de fórmulas CSV/DDE (`=`, `+`, `-`, `@`) en todas las exportaciones CSV.
+- [x] **AUD-019:** Protección de clave HMAC-SHA256 de QR (DPAPI/aislamiento), endurecimiento de verificación y parseo seguro.
+- [x] **AUD-020:** Límite de tamaño en respuestas HTTP, cotas de sanidad en tasas de cambio y retiro de dependencias `@latest`.
+- [x] **AUD-021:** Modo `WAL` en SQLite, `Mutex` de instancia única y arranque/seed serializado.
+- [x] **AUD-022:** Preservación de comisiones `0%` válidas y endurecimiento de FKs, `UNIQUE`, `CHECK` e índices en migraciones SQLite (`v15`).
+- [x] **AUD-023:** Persistencia de `ShippingFee` y `MovementOriginType` en `StockMovement` para evitar distorsión de `NetAmount` y filtrado de mermas como Efectivo.
+- [x] **AUD-024:** Columna `MONTO` en auditoría Excel/PDF, contabilización de cobros de cartera en resumen por empleado y filtrado por `OriginType`.
+- [x] **AUD-025:** Validación de `Enum.IsDefined`, `InstallmentMethods` y medios habilitados en `Settings` para abonos de cartera, normalización de decimales por moneda y liquidación limpia de saldos extendidos desde UI.
+- [x] **AUD-026:** Retiro de la ruta heredada `InventoryManager.RegisterDispatch` y su fallback en UI, y separación de `DispatchId` y `MovementId` en `DispatchTicketDto` (QR, ticket 80 mm y auditoría consistentes).
+- [x] **AUD-027:** Manejo controlado de `ArgumentException` en `BarcodeLabelViewModel`, `FormatException`/`FileFormatException` en escáneres de imagen, protección contra overflow de 32 bits en decodificadores ZXing y validación UTF-8 / captura de `DataTooLongException` en `QrCoderService`.
+- [x] **AUD-028:** Manejo controlado de fallos de impresión (`ReportsViewModel`, `DispatchesViewModel`), reintento breve en portapapeles ante `COMException` y captura de `Win32Exception` en `DialogService`/ViewModels, traducción de violaciones FK (SQLite Error 19) en repositorios de catálogo y promoción atómica `.promoting` en `AppDataPaths`.
+- [ ] **AUD-029:** Mutación cross-thread de `ObservableCollection<ToastItem>` al cerrar y bloqueo permanente en `LoginViewModel` tras error parcial en Setup.
+- [ ] **AUD-030:** Retención de estado/contraseñas en ViewModels Singleton entre sesiones y guardado no atómico en `ProductFormViewModel`.
+- [ ] **AUD-031:** Brechas de cobertura y fragilidad en la suite de pruebas (JSON legado, migraciones, WAL, cultura y `Dispose` consistente).
+
+#### Bajos y Potenciales (`0 / 4` confirmados y `3` potenciales pendientes)
+- [ ] **Bajos (`AUD-032` a `AUD-035`):** 4 confirmados pendientes (coerción silenciosa en envíos, escaneos completos y GUIDs efímeros, limpieza de código muerto/MVVM y firma/checksums de release + métricas).
+- [ ] **Potenciales (`AUD-036` a `AUD-038`):** 3 pendientes (cota de imágenes y carrera TOCTOU en admin inicial, consistencia `DateTimeKind`/sidecars WAL y `PooledConnectionLifetime`/`try-catch` en reportes).
 
 ---
 

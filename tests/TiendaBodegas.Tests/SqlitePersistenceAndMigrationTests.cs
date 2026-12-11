@@ -93,9 +93,11 @@ public class SqlitePersistenceAndMigrationTests : IDisposable
         Assert.Equal(explicitDate, loadedMovement.Date);
         Assert.Equal(25, loadedMovement.Quantity);
 
-        // Foreign keys must block deleting parents referenced by children
-        Assert.Throws<SqliteException>(() => supplierRepo.Delete(supplier.Id));
-        Assert.Throws<SqliteException>(() => productRepo.Delete(p1.Id));
+        // Foreign keys must block deleting parents referenced by children (translated from SQLite Error 19).
+        var supplierFkEx = Assert.Throws<InvalidOperationException>(() => supplierRepo.Delete(supplier.Id));
+        Assert.IsType<SqliteException>(supplierFkEx.InnerException);
+        var productFkEx = Assert.Throws<InvalidOperationException>(() => productRepo.Delete(p1.Id));
+        Assert.IsType<SqliteException>(productFkEx.InnerException);
 
         productRepo.Delete(p2.Id);
         Assert.Null(productRepo.GetById(p2.Id));

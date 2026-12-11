@@ -892,17 +892,28 @@ public partial class ReportsViewModel : ObservableObject
             return;
         }
 
-        var latestMovement = _inventoryService.GetMovementDetails().FirstOrDefault();
-        if (latestMovement == null)
+        try
         {
-            SetErrorStatus("No hay movimientos registrados para imprimir.");
-            return;
-        }
+            var latestMovement = _inventoryService.GetMovementDetails().FirstOrDefault();
+            if (latestMovement == null)
+            {
+                SetErrorStatus("No hay movimientos registrados para imprimir.");
+                return;
+            }
 
-        var settings = _settingsService?.GetSettings();
-        if (_printerService.PrintMovementTicket(latestMovement, settings?.BusinessName, settings?.CurrencyCode))
+            var settings = _settingsService?.GetSettings();
+            if (_printerService.PrintMovementTicket(latestMovement, settings?.BusinessName, settings?.CurrencyCode))
+            {
+                SetSuccessStatus("Ticket 80 mm enviado a impresión correctamente.");
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
-            SetSuccessStatus("Ticket 80 mm enviado a impresión correctamente.");
+            SetErrorStatus(ex.Message);
+        }
+        catch (Exception ex)
+        {
+            SetErrorStatus($"No se pudo imprimir el ticket: {ex.Message}");
         }
     }
 

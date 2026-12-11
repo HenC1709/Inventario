@@ -1,4 +1,6 @@
+using System.Text;
 using QRCoder;
+using QRCoder.Exceptions;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
 using TiendaBodegas.Application.Services;
@@ -13,6 +15,8 @@ namespace TiendaBodegas.Infrastructure.Services;
 public sealed class QrCoderService : IQrCodeService
 {
     private const int DefaultPreviewPixelsPerModule = 12;
+    private const int MaxUtf8BytesEccQ = 1663;
+    private const int MaxUtf8BytesEccM = 2331;
     private readonly IQrSigningKeyProvider? _signingKeyProvider;
 
     /// <summary>
@@ -34,15 +38,27 @@ public sealed class QrCoderService : IQrCodeService
         if (string.IsNullOrWhiteSpace(payload))
             throw new ArgumentException("El contenido del código QR no puede estar vacío.", nameof(payload));
 
+        var trimmed = payload.Trim();
+        var maxBytes = thermalOptimized ? MaxUtf8BytesEccQ : MaxUtf8BytesEccM;
+        if (Encoding.UTF8.GetByteCount(trimmed) > maxBytes)
+            throw new ArgumentException($"El contenido excede la capacidad máxima del código QR ({maxBytes} bytes UTF-8).", nameof(payload));
+
         var moduleSize = Math.Clamp(pixelsPerModule, 4, 24);
         var eccLevel = thermalOptimized
             ? QRCodeGenerator.ECCLevel.Q
             : QRCodeGenerator.ECCLevel.M;
 
-        using var generator = new QRCodeGenerator();
-        using var data = generator.CreateQrCode(payload.Trim(), eccLevel);
-        using var pngCode = new PngByteQRCode(data);
-        return pngCode.GetGraphic(moduleSize, drawQuietZones: true);
+        try
+        {
+            using var generator = new QRCodeGenerator();
+            using var data = generator.CreateQrCode(trimmed, eccLevel);
+            using var pngCode = new PngByteQRCode(data);
+            return pngCode.GetGraphic(moduleSize, drawQuietZones: true);
+        }
+        catch (DataTooLongException ex)
+        {
+            throw new ArgumentException("El contenido excede la capacidad máxima soportada por un código QR.", nameof(payload), ex);
+        }
     }
 
     /// <inheritdoc />
@@ -71,14 +87,14 @@ public sealed class QrCoderService : IQrCodeService
         ArgumentNullException.ThrowIfNull(ticket);
 
         var (payload, code) = QrPayloadBuilder.BuildDispatchPayload(
-            ticket.MovementId,
+            ticket.DispatchId,
             ticket.ProductSku,
             ticket.Quantity,
             ticket.RecipientName,
             ticket.Date,
             ResolveHmacKey());
         var png = GeneratePng(payload, DefaultPreviewPixelsPerModule, thermalOptimized: true);
-        var folio = $"ENV-{ticket.MovementId:0000}";
+        var folio = $"ENV-{ticket.DispatchId:0000}";
 
         return new QrCodeArtifactDto(
             Title: $"Confirmación de envío #{folio}",

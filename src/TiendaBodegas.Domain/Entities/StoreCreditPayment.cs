@@ -55,6 +55,9 @@ public class StoreCreditPayment
         if (paymentMethod == PaymentMethodType.StoreCredit)
             throw new ArgumentException("No se puede abonar un crédito propio con otro crédito propio.", nameof(paymentMethod));
 
+        if (!PaymentMethodCatalog.IsInstallmentMethod(paymentMethod))
+            throw new ArgumentException("El medio de pago seleccionado no es válido para abonos de cartera.", nameof(paymentMethod));
+
         StoreCreditAccountId = storeCreditAccountId;
         Date = date ?? DateTime.Now;
         Amount = amount;
@@ -95,6 +98,9 @@ public class StoreCreditPayment
 
         if (paymentMethod == PaymentMethodType.StoreCredit)
             throw new ArgumentException("El medio del reembolso no puede ser Crédito propio.", nameof(paymentMethod));
+
+        if (!PaymentMethodCatalog.IsInstallmentMethod(paymentMethod))
+            throw new ArgumentException("El medio de devolución seleccionado no es válido para cartera.", nameof(paymentMethod));
 
         return new StoreCreditPayment
         {

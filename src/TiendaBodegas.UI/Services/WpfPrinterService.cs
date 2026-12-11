@@ -297,7 +297,7 @@ public class WpfPrinterService : IPrinterService
         var formattedSubtotal = CurrencyFormatter.Format(ticket.ResolvedSubtotal, resolvedCurrency, includeCodePrefix: false);
         var formattedShippingFee = CurrencyFormatter.Format(ticket.ShippingFee, resolvedCurrency, includeCodePrefix: false);
         var formattedStoreCollectable = CurrencyFormatter.Format(ticket.StoreCollectableAmount, resolvedCurrency, includeCodePrefix: false);
-        var folioCode = $"#ENV-{ticket.MovementId:0000}";
+        var folioCode = $"#ENV-{ticket.DispatchId:0000}";
 
         var document = CreateThermalBaseDocument(fontSize: 10.2);
 
@@ -545,7 +545,7 @@ public class WpfPrinterService : IPrinterService
         ArgumentNullException.ThrowIfNull(ticket);
         return _dispatchExecutor(
             () => BuildDispatchTicketDocument(ticket, businessName, currencyCode),
-            $"Ticket Envío ENV-{ticket.MovementId:0000}");
+            $"Ticket Envío ENV-{ticket.DispatchId:0000}");
     }
 
     /// <summary>

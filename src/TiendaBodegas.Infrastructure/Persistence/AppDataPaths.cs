@@ -13,6 +13,8 @@ public static class AppDataPaths
     /// </summary>
     public const string AppFolderName = "StockFlow";
 
+    private const string PromotingSuffix = ".promoting";
+
     private static readonly string[] KnownDataFiles =
     [
         "tiendabodegas.db",
@@ -92,20 +94,42 @@ public static class AppDataPaths
             if (!ContainsAnyKnownDataFile(candidate))
                 continue;
 
-            var copiedAny = false;
+            var pendingFiles = new List<(string SourcePath, string StagingPath, string TargetPath)>();
             foreach (var fileName in KnownDataFiles)
             {
                 var sourcePath = Path.Combine(candidate, fileName);
                 var targetPath = Path.Combine(targetDirectory, fileName);
                 if (File.Exists(sourcePath) && !File.Exists(targetPath))
-                {
-                    File.Copy(sourcePath, targetPath, overwrite: false);
-                    copiedAny = true;
-                }
+                    pendingFiles.Add((sourcePath, targetPath + PromotingSuffix, targetPath));
             }
 
-            if (copiedAny)
+            if (pendingFiles.Count == 0)
+                continue;
+
+            CleanupStagingFiles(targetDirectory);
+            var stagedPaths = new List<string>(pendingFiles.Count);
+            try
+            {
+                // Stage every file under a .promoting suffix first so a partial I/O error never marks the target populated.
+                foreach (var (sourcePath, stagingPath, _) in pendingFiles)
+                {
+                    File.Copy(sourcePath, stagingPath, overwrite: true);
+                    stagedPaths.Add(stagingPath);
+                }
+
+                foreach (var (_, stagingPath, targetPath) in pendingFiles)
+                {
+                    File.Move(stagingPath, targetPath, overwrite: false);
+                }
+
                 return true;
+            }
+            catch
+            {
+                foreach (var stagingPath in stagedPaths)
+                    TryDeleteFile(stagingPath);
+                throw;
+            }
         }
 
         return false;
@@ -122,5 +146,26 @@ public static class AppDataPaths
     private static bool ContainsAnyKnownDataFile(string directory)
     {
         return KnownDataFiles.Any(fileName => File.Exists(Path.Combine(directory, fileName)));
+    }
+
+    private static void CleanupStagingFiles(string targetDirectory)
+    {
+        foreach (var fileName in KnownDataFiles)
+            TryDeleteFile(Path.Combine(targetDirectory, fileName + PromotingSuffix));
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
     }
 }

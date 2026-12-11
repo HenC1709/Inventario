@@ -44,34 +44,34 @@ Antes de iniciar la auditoría se verificó la existencia en `.agents/skills/` y
 
 | ID | Título | Área | Gravedad | Estado |
 |---|---|---|---|---|
-| `AUD-001` | Escalada de privilegios sin autenticación mediante `recovery-code.txt` y enumeración de usuarios | Seguridad / Auth | Crítica | `confirmado` |
-| `AUD-002` | Ausencia de transacciones multi-repositorio (`Unit of Work`) en operaciones compuestas críticas | Persistencia / Integridad | Crítica | `confirmado` |
-| `AUD-003` | Corrupción contable multimoneda y recálculo retroactivo de historial con precios actuales | Lógica / Integridad | Crítica | `confirmado` |
-| `AUD-004` | Ejecución arbitraria de archivos/binarios y fuga SMB (NTLMv2) vía `ProofFilePath` sin validar | Seguridad | Alta | `confirmado` |
-| `AUD-005` | Control de acceso (RBAC) incompleto en servicios y guardas *fail-open* sin sesión activa | Seguridad / Auth | Alta | `confirmado` |
-| `AUD-006` | Parsing numérico destructivo de separadores de miles (`12,000` / `12.000` → `12`, pérdida 1000×) | Lógica / UI | Alta | `confirmado` |
-| `AUD-007` | Anulación/devolución de envíos a Crédito Propio corrompe abonos previos o ignora créditos pagados | Lógica / Integridad | Alta | `confirmado` |
-| `AUD-008` | Inconsistencia financiera con `ShippingPaidByCustomerOnDelivery` en `NetAmount` y ticket 80mm | Lógica | Alta | `confirmado` |
-| `AUD-009` | Colisión determinística `UNIQUE(Code)` en `SqliteSupplierRepository.Add` (`PRV-XX`) y mutación previa a `Commit` | Persistencia / Excepciones | Alta | `confirmado` |
-| `AUD-010` | `SqliteBackupService.RestoreBackup` sobrescribe BD viva antes de migrar sin rollback y deja `CurrentUser` desincronizado | Persistencia / Seguridad | Alta | `confirmado` |
-| `AUD-011` | Verificación QR produce falsos `Tampered` (SKUs con `|` o editados) y bloquea SKUs hex de 8 chars | Lógica / Casos límite | Alta | `confirmado` |
-| `AUD-012` | `JsonToSqliteMigrator` descarta columnas de `Settings`/`StockMovements`, falla ante `null` y omite `Trim()` en `SKU` | Persistencia / Migración | Alta | `confirmado` |
-| `AUD-013` | Condición de carrera entre `SettingsViewModel.SaveSettingsAsync()` (HTTP) y `RestoreBackup`/`CreateBackup`/`ToggleTheme` | Concurrencia / UI | Alta | `confirmado` |
-| `AUD-014` | Fugas de memoria WPF en cada ciclo login/logout (`MainWindow` y cadena `SettingsManager → LoginViewModel → LoginWindow`) | Arquitectura / Memoria | Alta | `confirmado` |
-| `AUD-015` | `App.OnDispatcherUnhandledException` fija `e.Handled = true` bajo `OnExplicitShutdown` (proceso zombi) y falta cierre seguro de Serilog | Excepciones / Ciclo de vida | Alta | `confirmado` |
-| `AUD-016` | Pruebas unitarias hacen llamadas HTTP reales a internet y sufren condición de carrera por estado estático compartido | Pruebas / Concurrencia | Alta | `confirmado` |
-| `AUD-017` | Sin bloqueo/rate limiting en login, política de contraseñas débil y side-channel de tiempo invertido | Seguridad / Auth | Media | `confirmado` |
-| `AUD-018` | Inyección de fórmulas CSV/DDE (`=`, `+`, `-`, `@`) en todas las exportaciones CSV | Seguridad | Media | `confirmado` |
-| `AUD-019` | Clave HMAC-SHA256 de QR en texto plano en SQLite/respaldos, tag de 32 bits y debilidades de parseo QR | Seguridad / Criptografía | Media | `confirmado` |
-| `AUD-020` | Respuestas HTTP sin límite de tamaño, ausencia de cotas de sanidad en tasas y dependencia `@latest` | Seguridad / Resiliencia | Media | `confirmado` |
-| `AUD-021` | Concurrencia SQLite: modo `DELETE` sin WAL, falta de `Mutex` de instancia única y carreras en arranque/seed | Concurrencia / Persistencia | Media | `confirmado` |
-| `AUD-022` | Migración v10 sobrescribe comisiones `0%` válidas y tablas v5–v9 carecen de FKs, `UNIQUE`, `CHECK` e índice usable en `UserGuid` | Persistencia / Esquema | Media | `confirmado` |
-| `AUD-023` | Distorsión aritmética en `InventoryManager.GetMovementDetails` (`NetAmount > TotalAmount`) y mermas filtradas como Efectivo | Lógica | Media | `confirmado` |
-| `AUD-024` | Auditoría de empleados omite monto en Excel/PDF, ignora cartera en resumen y filtra por prefijos en `Notes` | Lógica / Reportes | Media | `confirmado` |
-| `AUD-025` | `StoreCreditManager.RegisterPayment` acepta medios no autorizados y redondeo `"0.##"` impide liquidar saldos >2 decimales | Lógica / Casos límite | Media | `confirmado` |
-| `AUD-026` | Ruta heredada `InventoryManager.RegisterDispatch` emite tickets con QR incompatible y doble conteo en auditoría | Lógica / Arquitectura | Media | `confirmado` |
-| `AUD-027` | Excepciones no controladas en códigos/imágenes (`BarcodeLabelViewModel`, `FileFormatException`, overflow ZXing, `DataTooLongException`) | Excepciones / Casos límite | Media | `confirmado` |
-| `AUD-028` | Excepciones no manejadas en impresión, portapapeles (`COMException`), `Process.Start`, FK en `CatalogManager` y promoción incompleta en `AppDataPaths` | Excepciones / Persistencia | Media | `confirmado` |
+| `AUD-001` | Escalada de privilegios sin autenticación mediante `recovery-code.txt` y enumeración de usuarios | Seguridad / Auth | Crítica | `resuelto` |
+| `AUD-002` | Ausencia de transacciones multi-repositorio (`Unit of Work`) en operaciones compuestas críticas | Persistencia / Integridad | Crítica | `resuelto` |
+| `AUD-003` | Corrupción contable multimoneda y recálculo retroactivo de historial con precios actuales | Lógica / Integridad | Crítica | `resuelto` |
+| `AUD-004` | Ejecución arbitraria de archivos/binarios y fuga SMB (NTLMv2) vía `ProofFilePath` sin validar | Seguridad | Alta | `resuelto` |
+| `AUD-005` | Control de acceso (RBAC) incompleto en servicios y guardas *fail-open* sin sesión activa | Seguridad / Auth | Alta | `resuelto` |
+| `AUD-006` | Parsing numérico destructivo de separadores de miles (`12,000` / `12.000` → `12`, pérdida 1000×) | Lógica / UI | Alta | `resuelto` |
+| `AUD-007` | Anulación/devolución de envíos a Crédito Propio corrompe abonos previos o ignora créditos pagados | Lógica / Integridad | Alta | `resuelto` |
+| `AUD-008` | Inconsistencia financiera con `ShippingPaidByCustomerOnDelivery` en `NetAmount` y ticket 80mm | Lógica | Alta | `resuelto` |
+| `AUD-009` | Colisión determinística `UNIQUE(Code)` en `SqliteSupplierRepository.Add` (`PRV-XX`) y mutación previa a `Commit` | Persistencia / Excepciones | Alta | `resuelto` |
+| `AUD-010` | `SqliteBackupService.RestoreBackup` sobrescribe BD viva antes de migrar sin rollback y deja `CurrentUser` desincronizado | Persistencia / Seguridad | Alta | `resuelto` |
+| `AUD-011` | Verificación QR produce falsos `Tampered` (SKUs con `|` o editados) y bloquea SKUs hex de 8 chars | Lógica / Casos límite | Alta | `resuelto` |
+| `AUD-012` | `JsonToSqliteMigrator` descarta columnas de `Settings`/`StockMovements`, falla ante `null` y omite `Trim()` en `SKU` | Persistencia / Migración | Alta | `resuelto` |
+| `AUD-013` | Condición de carrera entre `SettingsViewModel.SaveSettingsAsync()` (HTTP) y `RestoreBackup`/`CreateBackup`/`ToggleTheme` | Concurrencia / UI | Alta | `resuelto` |
+| `AUD-014` | Fugas de memoria WPF en cada ciclo login/logout (`MainWindow` y cadena `SettingsManager → LoginViewModel → LoginWindow`) | Arquitectura / Memoria | Alta | `resuelto` |
+| `AUD-015` | `App.OnDispatcherUnhandledException` fija `e.Handled = true` bajo `OnExplicitShutdown` (proceso zombi) y falta cierre seguro de Serilog | Excepciones / Ciclo de vida | Alta | `resuelto` |
+| `AUD-016` | Pruebas unitarias hacen llamadas HTTP reales a internet y sufren condición de carrera por estado estático compartido | Pruebas / Concurrencia | Alta | `resuelto` |
+| `AUD-017` | Sin bloqueo/rate limiting en login, política de contraseñas débil y side-channel de tiempo invertido | Seguridad / Auth | Media | `resuelto` |
+| `AUD-018` | Inyección de fórmulas CSV/DDE (`=`, `+`, `-`, `@`) en todas las exportaciones CSV | Seguridad | Media | `resuelto` |
+| `AUD-019` | Clave HMAC-SHA256 de QR en texto plano en SQLite/respaldos, tag de 32 bits y debilidades de parseo QR | Seguridad / Criptografía | Media | `resuelto` |
+| `AUD-020` | Respuestas HTTP sin límite de tamaño, ausencia de cotas de sanidad en tasas y dependencia `@latest` | Seguridad / Resiliencia | Media | `resuelto` |
+| `AUD-021` | Concurrencia SQLite: modo `DELETE` sin WAL, falta de `Mutex` de instancia única y carreras en arranque/seed | Concurrencia / Persistencia | Media | `resuelto` |
+| `AUD-022` | Migración v10 sobrescribe comisiones `0%` válidas y tablas v5–v9 carecen de FKs, `UNIQUE`, `CHECK` e índice usable en `UserGuid` | Persistencia / Esquema | Media | `resuelto` |
+| `AUD-023` | Distorsión aritmética en `InventoryManager.GetMovementDetails` (`NetAmount > TotalAmount`) y mermas filtradas como Efectivo | Lógica | Media | `resuelto` |
+| `AUD-024` | Auditoría de empleados omite monto en Excel/PDF, ignora cartera en resumen y filtra por prefijos en `Notes` | Lógica / Reportes | Media | `resuelto` |
+| `AUD-025` | `StoreCreditManager.RegisterPayment` acepta medios no autorizados y redondeo `"0.##"` impide liquidar saldos >2 decimales | Lógica / Casos límite | Media | `resuelto` |
+| `AUD-026` | Ruta heredada `InventoryManager.RegisterDispatch` emite tickets con QR incompatible y doble conteo en auditoría | Lógica / Arquitectura | Media | `resuelto` |
+| `AUD-027` | Excepciones no controladas en códigos/imágenes (`BarcodeLabelViewModel`, `FileFormatException`, overflow ZXing, `DataTooLongException`) | Excepciones / Casos límite | Media | `resuelto` |
+| `AUD-028` | Excepciones no manejadas en impresión, portapapeles (`COMException`), `Process.Start`, FK en `CatalogManager` y promoción incompleta en `AppDataPaths` | Excepciones / Persistencia | Media | `resuelto` |
 | `AUD-029` | Mutación cross-thread de `ObservableCollection<ToastItem>` al cerrar y bloqueo permanente en `LoginViewModel` tras error parcial en Setup | Concurrencia / UI | Media | `confirmado` |
 | `AUD-030` | Retención de estado/contraseñas en ViewModels Singleton entre sesiones y guardado no atómico en `ProductFormViewModel` | Seguridad / Arquitectura | Media | `confirmado` |
 | `AUD-031` | Brechas graves de cobertura y fragilidad en la suite de pruebas (JSON legado, migraciones, WAL, cultura, `Dispose` inconsistente) | Pruebas | Media | `confirmado` |
@@ -695,7 +695,7 @@ Antes de iniciar la auditoría se verificó la existencia en `.agents/skills/` y
 
 ### [AUD-025] `StoreCreditManager.RegisterPayment` acepta medios no autorizados y el redondeo `"0.##"` en UI impide liquidar saldos con >2 decimales
 - **Gravedad:** Media
-- **Estado:** `confirmado`
+- **Estado:** `resuelto`
 - **Archivo y líneas afectados:**
   - `src/TiendaBodegas.Application/Services/StoreCreditManager.cs:53-78`
   - `src/TiendaBodegas.Domain/Entities/StoreCreditPayment.cs:34-42`
@@ -713,12 +713,14 @@ Antes de iniciar la auditoría se verificó la existencia en `.agents/skills/` y
   Bypass de reglas de medios de pago y bloqueo en UI al liquidar créditos con decimales extendidos.
 - **Propuesta de solución:**
   Validar `Enum.IsDefined` y pertenencia a `PaymentMethodCatalog.InstallmentMethods` (y habilitación en `Settings`), y normalizar montos de crédito/abono a los decimales de la moneda activa al crear y abonar.
+- **Resolución aplicada:**
+  Validado `Enum.IsDefined`, `PaymentMethodCatalog.IsInstallmentMethod` y habilitación en `AppSettings` en dominio y `StoreCreditManager`, normalizados montos a los decimales de la moneda (`0` en `COP`, `2` en `USD`/`EUR`) con liquidación limpia de saldos legados hidratados y sincronización en vivo de `StoreCreditsViewModel.InstallmentPaymentMethods`. Verificado con pruebas de regresión en `StoreCreditSettlementAndTraceabilityTests`.
 
 ---
 
 ### [AUD-026] Ruta heredada `InventoryManager.RegisterDispatch` emite tickets con QR incompatible y doble conteo en auditoría
 - **Gravedad:** Media
-- **Estado:** `confirmado`
+- **Estado:** `resuelto`
 - **Archivo y líneas afectados:**
   - `src/TiendaBodegas.Application/Services/InventoryManager.cs:493-566`
   - `src/TiendaBodegas.Infrastructure/Services/QrCoderService.cs:69-90`
@@ -737,12 +739,14 @@ Antes de iniciar la auditoría se verificó la existencia en `.agents/skills/` y
   Tickets imposibles de validar y doble contabilización en auditoría si se activa la ruta de respaldo.
 - **Propuesta de solución:**
   Retirar `InventoryManager.RegisterDispatch` (o delegarlo completamente a `IDispatchService`) y separar `DispatchId` y `MovementId` en `DispatchTicketDto`.
+- **Resolución aplicada:**
+  Retirados `IInventoryService.RegisterDispatch`, `InventoryManager.RegisterDispatch` y el fallback legado en `DispatchTicketFormViewModel`, `DispatchTicketWindow.xaml` e `InventoryViewModel`. Separados `DispatchId` y `MovementId` en `DispatchTicketDto`, propagados desde `DispatchManager.BuildTicketDto` y usados por `QrCoderService` y `WpfPrinterService`. Verificado con pruebas de QR, impresión 80 mm y auditoría en `AdvancedProductAdjustmentsTests`.
 
 ---
 
 ### [AUD-027] Excepciones no controladas en etiquetas y decodificación de imágenes/códigos (`BarcodeLabelViewModel`, `FileFormatException`, overflow en ZXing y `DataTooLongException` en QR)
 - **Gravedad:** Media
-- **Estado:** `confirmado`
+- **Estado:** `resuelto`
 - **Archivo y líneas afectados:**
   - `src/TiendaBodegas.UI/ViewModels/BarcodeLabelViewModel.cs:218, 223-237`
   - `src/TiendaBodegas.UI/ViewModels/BarcodeScannerViewModel.cs:319-340`
@@ -765,12 +769,14 @@ Antes de iniciar la auditoría se verificó la existencia en `.agents/skills/` y
   Saltos al diálogo genérico de error no controlado en operaciones frecuentes de usuario (productos con acentos, fotos corruptas, textos QR extensos).
 - **Propuesta de solución:**
   Envolver `BarcodeLabelViewModel.cs:236` en `try/catch (ArgumentException)`, añadir `FormatException` en los `catch` de ambos escáneres de imagen, usar `(long)width * height * 4` con validación de tope y `try/catch` en decodificadores ZXing, y validar longitud UTF-8 / traducir `DataTooLongException` a `ArgumentException` en `QrCoderService`.
+- **Resolución aplicada:**
+  Envuelto `OnSelectedStudioProductChanged` en `try/catch (ArgumentException)` en `BarcodeLabelViewModel`, agregado `FormatException` (`FileFormatException`) a los filtros `catch` de `BarcodeScannerViewModel` y `QrScannerViewModel`, migrado el cálculo de buffer a 64 bits con límites máximos y manejo defensivo en `ZXingBarcodeDecoder` y `ZXingQrDecoder`, y validada la capacidad UTF-8 / traducida `DataTooLongException` a `ArgumentException` en `QrCoderService.GeneratePng`. Verificado con pruebas de regresión en `BarcodeReadingTests`.
 
 ---
 
 ### [AUD-028] Excepciones no manejadas en impresión, portapapeles (`COMException`), `Process.Start`, violaciones FK en `CatalogManager` y promoción incompleta en `AppDataPaths`
 - **Gravedad:** Media
-- **Estado:** `confirmado`
+- **Estado:** `resuelto`
 - **Archivo y líneas afectados:**
   - `src/TiendaBodegas.UI/ViewModels/ReportsViewModel.cs:886-907`
   - `src/TiendaBodegas.UI/ViewModels/DispatchesViewModel.cs:508-520`
@@ -792,6 +798,8 @@ Antes de iniciar la auditoría se verificó la existencia en `.agents/skills/` y
   Interrupciones abruptas con aviso genérico en acciones cotidianas de escritorio y migración legada incompleta ante errores transitorios de disco/antivirus.
 - **Propuesta de solución:**
   Homogeneizar captura de errores de impresión, `COMException` (con reintento breve en portapapeles), `Win32Exception` y `SqliteException` (traduciendo código 19 a `InvalidOperationException` en repositorios); en `AppDataPaths`, copiar primero a archivos temporales `.promoting` y renombrar solo cuando todos hayan sido copiados.
+- **Resolución aplicada:**
+  Agregada captura de fallos de impresión en `ReportsViewModel.PrintLatestMovementTicket` y `DispatchesViewModel.PrintSelectedTicket`; implementado reintento breve ante `COMException` y captura de `Win32Exception` en `DialogService` (`CopyTextToClipboard` y `OpenExternalUrl`) junto con manejo controlado en todos los ViewModels llamadores; traducido SQLite Error 19 (FK) a `InvalidOperationException` en `SqliteProductRepository.Delete` y `SqliteSupplierRepository.Delete`; y hecha atómica la promoción legada en `AppDataPaths` mediante archivos temporales `.promoting` con limpieza ante fallo. Verificado con pruebas de regresión en `BackupObservabilityAndAppDataTests` y `SqlitePersistenceAndMigrationTests`.
 
 ---
 

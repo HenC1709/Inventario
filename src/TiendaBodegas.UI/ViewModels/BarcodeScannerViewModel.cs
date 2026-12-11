@@ -397,7 +397,7 @@ public partial class BarcodeScannerViewModel : ObservableObject
             ScannedInputText = decoded;
             ScanCode();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or FormatException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
         {
             SetErrorStatus($"No se pudo leer la imagen seleccionada: {ex.Message}");
         }

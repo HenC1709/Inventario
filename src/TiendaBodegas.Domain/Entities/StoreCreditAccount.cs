@@ -80,8 +80,12 @@ public class StoreCreditAccount
             ? string.Empty
             : currencyCode.Trim().ToUpperInvariant();
 
+        var normalizedOriginalAmount = PaymentMethodCatalog.NormalizeMonetaryAmount(originalAmount, normalizedCurrency);
+        if (normalizedOriginalAmount <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(originalAmount), "El monto del crédito debe ser mayor a cero.");
+
         if (string.Equals(normalizedCurrency, "COP", StringComparison.OrdinalIgnoreCase)
-            && originalAmount < MinimumCopAmount)
+            && normalizedOriginalAmount < MinimumCopAmount)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(originalAmount),
@@ -97,7 +101,7 @@ public class StoreCreditAccount
         MovementId = movementId.HasValue && movementId.Value > 0 ? movementId : null;
         DispatchId = dispatchId.HasValue && dispatchId.Value > 0 ? dispatchId : null;
         ProductSummary = (productSummary ?? string.Empty).Trim();
-        OriginalAmount = originalAmount;
+        OriginalAmount = normalizedOriginalAmount;
         PaidAmount = 0m;
         Status = StoreCreditStatus.Open;
         CreatedAt = now;
@@ -232,16 +236,26 @@ public class StoreCreditAccount
         if (tenderedAmount <= 0m)
             throw new ArgumentOutOfRangeException(nameof(tenderedAmount), "El monto del abono debe ser mayor a cero.");
 
+        var normalizedTendered = PaymentMethodCatalog.NormalizeMonetaryAmount(tenderedAmount, CurrencyCode);
+        if (normalizedTendered <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(tenderedAmount), "El monto del abono debe ser mayor a cero.");
+
         if (!Enum.IsDefined(overpaymentMode))
             throw new ArgumentOutOfRangeException(nameof(overpaymentMode), "La política de excedente no es válida.");
 
         var pendingBefore = RemainingBalance;
+        var roundedPending = PaymentMethodCatalog.NormalizeMonetaryAmount(pendingBefore, CurrencyCode);
         decimal appliedAmount;
         decimal excessAmount = 0m;
         decimal changeReturned = 0m;
         decimal addedCreditBalance = 0m;
 
-        if (tenderedAmount > pendingBefore)
+        // Legacy hydrated accounts may hold sub-currency dust; matching the currency-rounded balance settles them cleanly.
+        if (pendingBefore != roundedPending && normalizedTendered == roundedPending)
+        {
+            appliedAmount = pendingBefore;
+        }
+        else if (normalizedTendered > pendingBefore)
         {
             switch (overpaymentMode)
             {
@@ -249,12 +263,12 @@ public class StoreCreditAccount
                     throw new InvalidOperationException("El monto del abono no puede superar el saldo pendiente del crédito.");
                 case OverpaymentHandlingMode.ReturnChange:
                     appliedAmount = pendingBefore;
-                    excessAmount = tenderedAmount - appliedAmount;
+                    excessAmount = normalizedTendered - appliedAmount;
                     changeReturned = excessAmount;
                     break;
                 case OverpaymentHandlingMode.CreditBalance:
                     appliedAmount = pendingBefore;
-                    excessAmount = tenderedAmount - appliedAmount;
+                    excessAmount = normalizedTendered - appliedAmount;
                     addedCreditBalance = excessAmount;
                     CustomerCreditBalance += addedCreditBalance;
                     break;
@@ -264,7 +278,7 @@ public class StoreCreditAccount
         }
         else
         {
-            appliedAmount = tenderedAmount;
+            appliedAmount = normalizedTendered;
         }
 
         var now = timestamp ?? DateTime.Now;
@@ -342,10 +356,14 @@ public class StoreCreditAccount
         if (amount <= 0m)
             throw new ArgumentOutOfRangeException(nameof(amount), "El monto de saldo a favor debe ser mayor a cero.");
 
-        if (amount > CustomerCreditBalance)
+        var normalizedAmount = PaymentMethodCatalog.NormalizeMonetaryAmount(amount, CurrencyCode);
+        if (normalizedAmount <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(amount), "El monto de saldo a favor debe ser mayor a cero.");
+
+        if (normalizedAmount > CustomerCreditBalance)
             throw new InvalidOperationException("El monto solicitado supera el saldo a favor disponible del cliente.");
 
-        CustomerCreditBalance -= amount;
+        CustomerCreditBalance -= normalizedAmount;
         UpdatedAt = timestamp ?? DateTime.Now;
         Version++;
     }

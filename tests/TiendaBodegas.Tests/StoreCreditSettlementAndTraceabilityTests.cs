@@ -776,6 +776,136 @@ public sealed class StoreCreditSettlementAndTraceabilityTests : IDisposable
         Assert.DoesNotContain("Ref:", savedCashPayment.MetadataSummary, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void RegisterPayment_AndDomainEntity_RejectUnauthorizedUndefinedAndDisabledMethods()
+    {
+        using var provider = BuildServiceProvider();
+        var auth = provider.GetRequiredService<IAuthService>();
+        var settings = provider.GetRequiredService<ISettingsService>();
+        var credits = provider.GetRequiredService<IStoreCreditService>();
+        auth.RegisterInitialAdministrator("admin", "Admin Principal", "admin123");
+
+        var account = credits.CreateManualCredit(new CreateStoreCreditRequest(
+            "Cliente Medios",
+            200m,
+            "Crédito prueba",
+            CustomerDocument: "1020304050"));
+
+        var invalidMethods = new[]
+        {
+            PaymentMethodType.Addi,
+            PaymentMethodType.Sistecredito,
+            PaymentMethodType.StoreCredit,
+            (PaymentMethodType)99
+        };
+
+        foreach (var method in invalidMethods)
+        {
+            Assert.Throws<ArgumentException>(() => new StoreCreditPayment(account.Id, 20m, method));
+            Assert.Throws<ArgumentException>(() => StoreCreditPayment.CreateRefund(account.Id, 20m, method));
+            Assert.Throws<ArgumentException>(() => credits.RegisterPayment(
+                new RegisterStoreCreditPaymentRequest(account.Id, 20m, method)));
+            Assert.Throws<ArgumentException>(() => credits.RefundCustomerCreditBalance(
+                new RefundCustomerCreditBalanceRequest(account.Id, 10m, method)));
+        }
+
+        // Disable Card in settings -> service must reject Card and ViewModel must drop it.
+        var vm = new StoreCreditsViewModel(credits, new ConfirmingDialogStub(), settings, auth);
+        Assert.Contains(vm.InstallmentPaymentMethods, o => o.Method == PaymentMethodType.Card);
+
+        settings.UpdateSettings("Tienda Centro", "USD", 5, enabledPaymentMethods: "Cash,Transfer,StoreCredit");
+
+        Assert.DoesNotContain(vm.InstallmentPaymentMethods, o => o.Method == PaymentMethodType.Card);
+        Assert.Throws<InvalidOperationException>(() => credits.RegisterPayment(
+            new RegisterStoreCreditPaymentRequest(account.Id, 50m, PaymentMethodType.Card)));
+    }
+
+    [Fact]
+    public void StoreCredit_NormalizesCurrencyDecimalsAndSettlesExtendedDecimalsFromUi()
+    {
+        using var provider = BuildServiceProvider();
+        var auth = provider.GetRequiredService<IAuthService>();
+        var settings = provider.GetRequiredService<ISettingsService>();
+        var credits = provider.GetRequiredService<IStoreCreditService>();
+        var creditRepo = provider.GetRequiredService<IStoreCreditRepository>();
+        auth.RegisterInitialAdministrator("admin", "Admin Principal", "admin123");
+
+        // AUD-025 repro: USD credit 100 + installment 33.334 normalizes to 33.33, leaving 66.67 that settles via UI.
+        var usdAccount = credits.CreateManualCredit(new CreateStoreCreditRequest(
+            "Cliente Decimales",
+            100.004m,
+            "Crédito USD",
+            CustomerDocument: "1033445566"));
+        Assert.Equal(100m, usdAccount.OriginalAmount);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => credits.RegisterPayment(
+            new RegisterStoreCreditPaymentRequest(usdAccount.Id, 0.001m, PaymentMethodType.Cash)));
+
+        var partial = credits.RegisterPayment(new RegisterStoreCreditPaymentRequest(
+            usdAccount.Id, 33.334m, PaymentMethodType.Cash, OperationId: "OP-DEC-1"));
+        Assert.Equal(33.33m, partial.Amount);
+
+        var vm = new StoreCreditsViewModel(credits, new ConfirmingDialogStub(), settings, auth);
+        vm.SelectedAccount = vm.Accounts.Single(a => a.Id == usdAccount.Id);
+        vm.FillFullRemainingBalance();
+        Assert.Equal("66,67", vm.PaymentAmountText);
+
+        vm.SelectedInstallmentMethod = PaymentMethodType.Cash;
+        vm.RegisterPayment();
+
+        Assert.False(vm.IsErrorMessage);
+        var settledUsd = credits.GetAccounts().Single(a => a.Id == usdAccount.Id);
+        Assert.Equal(StoreCreditStatus.Paid, settledUsd.Status);
+        Assert.Equal(0m, settledUsd.RemainingBalance);
+
+        // Legacy hydrated account with >2 decimals (66.666m remaining) still settles via FillFullRemainingBalance,
+        // while a genuine overpayment above the rounded balance (66.68m) is rejected.
+        var legacyAccount = StoreCreditAccount.Hydrate(
+            id: 0,
+            customerName: "Cliente Legado",
+            customerDocument: "CC 1044556677",
+            customerPhone: "",
+            movementId: null,
+            dispatchId: null,
+            productSummary: "Saldo legado",
+            originalAmount: 100m,
+            paidAmount: 33.334m,
+            status: StoreCreditStatus.Open,
+            createdAt: DateTime.Now.AddDays(-5),
+            dueDate: DateTime.Today.AddDays(25),
+            updatedAt: DateTime.Now.AddDays(-1),
+            notes: "",
+            createdByGuid: null,
+            createdByName: "Admin",
+            currencyCode: "USD");
+        creditRepo.AddAccount(legacyAccount);
+
+        Assert.Throws<InvalidOperationException>(() => credits.RegisterPayment(
+            new RegisterStoreCreditPaymentRequest(legacyAccount.Id, 66.68m, PaymentMethodType.Cash)));
+
+        vm.LoadData();
+        vm.SelectedAccount = vm.Accounts.Single(a => a.Id == legacyAccount.Id);
+        vm.FillFullRemainingBalance();
+        Assert.Equal("66,67", vm.PaymentAmountText);
+        vm.RegisterPayment();
+
+        Assert.False(vm.IsErrorMessage);
+        var settledLegacy = credits.GetAccounts().Single(a => a.Id == legacyAccount.Id);
+        Assert.Equal(StoreCreditStatus.Paid, settledLegacy.Status);
+        Assert.Equal(0m, settledLegacy.RemainingBalance);
+
+        // COP normalizes amounts to 0 decimals.
+        var copAccount = new StoreCreditAccount(
+            customerName: "Cliente COP",
+            originalAmount: 300_000.4m,
+            customerDocument: "1055667788",
+            currencyCode: "COP");
+        Assert.Equal(300_000m, copAccount.OriginalAmount);
+        var copApplied = copAccount.ApplyPayment(100_000.6m, OverpaymentHandlingMode.Reject);
+        Assert.Equal(100_001m, copApplied.AppliedAmount);
+        Assert.Equal(199_999m, copAccount.RemainingBalance);
+    }
+
     private ServiceProvider BuildServiceProvider()
     {
         var services = new ServiceCollection();

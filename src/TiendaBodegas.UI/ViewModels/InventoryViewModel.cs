@@ -691,33 +691,24 @@ public partial class InventoryViewModel : ObservableObject
             return;
         }
 
+        if (_dispatchService == null)
+        {
+            SetErrorStatus("El servicio de envíos no está disponible en esta sesión.");
+            return;
+        }
+
         var formViewModel = new DispatchTicketFormViewModel(
-            _inventoryService,
+            _dispatchService,
             item,
-            _printerService,
             _settingsService,
             CurrencyCode,
-            _dispatchService,
             dialogService: _dialogService);
 
-        if (_dialogService.ShowDispatchTicketForm(formViewModel))
+        if (_dialogService.ShowDispatchTicketForm(formViewModel) && formViewModel.CreatedOrder != null)
         {
-            if (formViewModel.CreatedOrder != null)
-            {
-                LoadData();
-                DispatchCreated?.Invoke();
-                SetSuccessStatus($"Envío {formViewModel.CreatedOrder.FolioCode} creado en Pendiente de revisión (revíselo en la pestaña Envíos).");
-                return;
-            }
-
-            if (formViewModel.CreatedTicket != null)
-            {
-                LoadData();
-                var ticket = formViewModel.CreatedTicket;
-                SetSuccessStatus(formViewModel.TicketPrinted
-                    ? $"Envío #{ticket.MovementId:0000} registrado e impreso en ticket 80 mm."
-                    : $"Envío #{ticket.MovementId:0000} registrado para {ticket.RecipientName}.");
-            }
+            LoadData();
+            DispatchCreated?.Invoke();
+            SetSuccessStatus($"Envío {formViewModel.CreatedOrder.FolioCode} creado en Pendiente de revisión (revíselo en la pestaña Envíos).");
         }
     }
 

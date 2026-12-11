@@ -84,6 +84,18 @@ public static class PaymentMethodCatalog
         PaymentMethodType.Card
     ];
 
+    /// <summary>Returns whether the payment method is defined and allowed for store credit installments.</summary>
+    public static bool IsInstallmentMethod(PaymentMethodType method) =>
+        Enum.IsDefined(method) && InstallmentMethods.Contains(method);
+
+    /// <summary>Returns the number of decimal places used by the given currency code.</summary>
+    public static int GetCurrencyDecimalPlaces(string? currencyCode) =>
+        string.Equals(currencyCode?.Trim(), "COP", StringComparison.OrdinalIgnoreCase) ? 0 : 2;
+
+    /// <summary>Rounds a monetary amount to the decimal precision of the given currency.</summary>
+    public static decimal NormalizeMonetaryAmount(decimal amount, string? currencyCode) =>
+        Math.Round(amount, GetCurrencyDecimalPlaces(currencyCode), MidpointRounding.AwayFromZero);
+
     /// <summary>Returns the localized Spanish display name for a payment method.</summary>
     public static string GetLabel(PaymentMethodType method) => method switch
     {
@@ -159,7 +171,7 @@ public static class PaymentMethodCatalog
     {
         var safeBase = Math.Max(0m, baseAmount);
         var safePercent = Math.Clamp(percent, 0m, 100m);
-        var decimals = string.Equals(currencyCode?.Trim(), "COP", StringComparison.OrdinalIgnoreCase) ? 0 : 2;
+        var decimals = GetCurrencyDecimalPlaces(currencyCode);
         var fee = safePercent == 0m
             ? 0m
             : Math.Round(safeBase * (safePercent / 100m), decimals, MidpointRounding.AwayFromZero);

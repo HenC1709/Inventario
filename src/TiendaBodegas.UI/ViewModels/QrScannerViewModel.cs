@@ -236,7 +236,7 @@ public partial class QrScannerViewModel : ObservableObject
             ScannedInputText = decoded;
             ScanText();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or FormatException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
         {
             SetErrorStatus($"No se pudo leer la imagen seleccionada: {ex.Message}");
         }
@@ -321,8 +321,15 @@ public partial class QrScannerViewModel : ObservableObject
         if (!CanCopyPayload)
             return;
 
-        _dialogService.CopyTextToClipboard(ResultRawPayload);
-        SetSuccessStatus("Contenido leído del QR copiado al portapapeles.");
+        try
+        {
+            _dialogService.CopyTextToClipboard(ResultRawPayload);
+            SetSuccessStatus("Contenido leído del QR copiado al portapapeles.");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.ExternalException)
+        {
+            SetErrorStatus(ex.Message);
+        }
     }
 
     /// <summary>Opens a verified HTTP/HTTPS URL decoded from a normal QR in the default browser.</summary>
@@ -332,8 +339,15 @@ public partial class QrScannerViewModel : ObservableObject
         if (!CanOpenWebUrl || string.IsNullOrWhiteSpace(ResultRawPayload))
             return;
 
-        _dialogService.OpenExternalUrl(ResultRawPayload);
-        SetSuccessStatus("Enlace abierto en su navegador predeterminado.");
+        try
+        {
+            _dialogService.OpenExternalUrl(ResultRawPayload);
+            SetSuccessStatus("Enlace abierto en su navegador predeterminado.");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            SetErrorStatus(ex.Message);
+        }
     }
 
     /// <summary>Clears the current scan input and result to prepare for the next QR code.</summary>

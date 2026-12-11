@@ -21,29 +21,42 @@ public sealed class ZXingBarcodeDecoder : IBarcodeDecoder
         BarcodeFormat.ITF
     };
 
+    private const int MaxImageDimension = 16384;
+    private const long MaxBufferBytes = 256L * 1024 * 1024;
+
     /// <inheritdoc />
     public string? DecodeBarcodeFromBgra32(byte[] bgraPixels, int width, int height)
     {
         if (bgraPixels == null || bgraPixels.Length == 0 || width <= 0 || height <= 0)
             return null;
 
-        var expectedLength = width * height * 4;
-        if (bgraPixels.Length < expectedLength)
+        if (width > MaxImageDimension || height > MaxImageDimension)
             return null;
 
-        var luminance = new RGBLuminanceSource(bgraPixels, width, height, RGBLuminanceSource.BitmapFormat.BGRA32);
-        var reader = new BarcodeReaderGeneric
-        {
-            AutoRotate = true,
-            Options = new DecodingOptions
-            {
-                TryHarder = true,
-                TryInverted = true,
-                PossibleFormats = SupportedFormats
-            }
-        };
+        var expectedLength = (long)width * height * 4L;
+        if (expectedLength > MaxBufferBytes || bgraPixels.LongLength < expectedLength)
+            return null;
 
-        var result = reader.Decode(luminance);
-        return string.IsNullOrWhiteSpace(result?.Text) ? null : result.Text.Trim();
+        try
+        {
+            var luminance = new RGBLuminanceSource(bgraPixels, width, height, RGBLuminanceSource.BitmapFormat.BGRA32);
+            var reader = new BarcodeReaderGeneric
+            {
+                AutoRotate = true,
+                Options = new DecodingOptions
+                {
+                    TryHarder = true,
+                    TryInverted = true,
+                    PossibleFormats = SupportedFormats
+                }
+            };
+
+            var result = reader.Decode(luminance);
+            return string.IsNullOrWhiteSpace(result?.Text) ? null : result.Text.Trim();
+        }
+        catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 }

@@ -255,11 +255,10 @@ public class DispatchRectificationTests : IDisposable
             DispatchPaymentMethod.Prepaid)));
 
         var prepaidForm = new DispatchTicketFormViewModel(
-            inventory,
+            dispatchService,
             target,
             settingsService: settings,
             currencyCode: "USD",
-            dispatchService: dispatchService,
             dialogService: dialogStub);
 
         prepaidForm.SelectPrepaidCommand.Execute(null);
@@ -293,11 +292,10 @@ public class DispatchRectificationTests : IDisposable
 
         // 2. COD succeeds without reference, ignores stale prepaid fields, and tracks courier + customer-paid shipping.
         var codForm = new DispatchTicketFormViewModel(
-            inventory,
+            dispatchService,
             target,
             settingsService: settings,
             currencyCode: "USD",
-            dispatchService: dispatchService,
             dialogService: dialogStub);
 
         codForm.SelectPrepaidCommand.Execute(null);

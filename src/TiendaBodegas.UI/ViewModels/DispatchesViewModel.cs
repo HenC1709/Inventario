@@ -363,12 +363,10 @@ public partial class DispatchesViewModel : ObservableObject
         }
 
         var formViewModel = new DispatchTicketFormViewModel(
-            _inventoryService,
+            _dispatchService,
             availableProducts[0],
-            _printerService,
             _settingsService,
             CurrencyCode,
-            _dispatchService,
             availableProducts,
             _dialogService);
 
@@ -529,6 +527,10 @@ public partial class DispatchesViewModel : ObservableObject
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
             SetErrorStatus(ex.Message);
+        }
+        catch (Exception ex)
+        {
+            SetErrorStatus($"No se pudo imprimir el ticket de envío: {ex.Message}");
         }
     }
 

@@ -257,10 +257,8 @@ public partial class StoreCreditsViewModel : ObservableObject
         new StoreCreditStatusFilterOption(null, "Historial completo")
     ];
 
-    /// <summary>Gets valid payment methods for collecting an installment (never StoreCredit).</summary>
-    public IReadOnlyList<PaymentMethodOption> InstallmentPaymentMethods { get; } = PaymentMethodCatalog.InstallmentMethods
-        .Select(m => new PaymentMethodOption(m, PaymentMethodCatalog.GetLabel(m)))
-        .ToList();
+    /// <summary>Gets enabled payment methods valid for collecting an installment (never StoreCredit).</summary>
+    public ObservableCollection<PaymentMethodOption> InstallmentPaymentMethods { get; } = new();
 
     /// <summary>Gets explicit policies for handling payments exceeding the remaining balance.</summary>
     public IReadOnlyList<OverpaymentHandlingOption> OverpaymentOptions { get; } =
@@ -416,11 +414,13 @@ public partial class StoreCreditsViewModel : ObservableObject
             {
                 var changed = !string.Equals(CurrencyCode, s.CurrencyCode, StringComparison.OrdinalIgnoreCase);
                 CurrencyCode = s.CurrencyCode;
+                RefreshInstallmentPaymentMethods(s);
                 if (changed)
                     LoadData();
             };
         }
 
+        RefreshInstallmentPaymentMethods();
         LoadData();
     }
 
@@ -428,7 +428,15 @@ public partial class StoreCreditsViewModel : ObservableObject
     public void LoadData()
     {
         if (_settingsService != null)
-            CurrencyCode = _settingsService.GetSettings().CurrencyCode;
+        {
+            var settings = _settingsService.GetSettings();
+            CurrencyCode = settings.CurrencyCode;
+            RefreshInstallmentPaymentMethods(settings);
+        }
+        else
+        {
+            RefreshInstallmentPaymentMethods();
+        }
 
         CanCancelCredits = RolePermissions.IsAuthorized(_authService, RolePermissions.CanCancelStoreCredit);
 
@@ -911,7 +919,9 @@ public partial class StoreCreditsViewModel : ObservableObject
         PaymentReferenceText = string.Empty;
         PaymentNotesText = string.Empty;
         SelectedOverpaymentMode = OverpaymentHandlingMode.Reject;
-        SelectedCreditBalanceRefundMethod = PaymentMethodType.Cash;
+        SelectedCreditBalanceRefundMethod = InstallmentPaymentMethods.Count > 0
+            ? InstallmentPaymentMethods[0].Method
+            : PaymentMethodType.Cash;
         CreditBalanceRefundReferenceText = string.Empty;
         ReversalReasonText = string.Empty;
         CancelReasonText = string.Empty;
@@ -979,6 +989,33 @@ public partial class StoreCreditsViewModel : ObservableObject
         OnPropertyChanged(nameof(HasNoSelectedPayments));
         OnPropertyChanged(nameof(HasSelectedAuditEntries));
         OnPropertyChanged(nameof(HasAvailableTargetCreditsForBalance));
+    }
+
+    private void RefreshInstallmentPaymentMethods(AppSettings? settings = null)
+    {
+        var activeSettings = settings ?? _settingsService?.GetSettings();
+        var allowedMethods = PaymentMethodCatalog.InstallmentMethods
+            .Where(m => activeSettings == null || activeSettings.IsPaymentMethodEnabled(m))
+            .ToList();
+
+        var unchanged = InstallmentPaymentMethods.Count == allowedMethods.Count
+            && InstallmentPaymentMethods.Select(o => o.Method).SequenceEqual(allowedMethods);
+
+        if (!unchanged)
+        {
+            InstallmentPaymentMethods.Clear();
+            foreach (var method in allowedMethods)
+                InstallmentPaymentMethods.Add(new PaymentMethodOption(method, PaymentMethodCatalog.GetLabel(method)));
+        }
+
+        if (allowedMethods.Count > 0)
+        {
+            if (!allowedMethods.Contains(SelectedInstallmentMethod))
+                SelectedInstallmentMethod = allowedMethods[0];
+
+            if (!allowedMethods.Contains(SelectedCreditBalanceRefundMethod))
+                SelectedCreditBalanceRefundMethod = allowedMethods[0];
+        }
     }
 
     private void ClearStatus()

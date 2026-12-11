@@ -622,8 +622,7 @@ public partial class AuditViewModel : ObservableObject
         if (summary == null || string.IsNullOrWhiteSpace(summary.FullGuidText))
             return;
 
-        _dialogService.CopyTextToClipboard(summary.FullGuidText);
-        SetSuccessStatus($"GUID de «{summary.DisplayName}» copiado ({summary.ShortGuid}).");
+        TryCopyToClipboard(summary.FullGuidText, $"GUID de «{summary.DisplayName}» copiado ({summary.ShortGuid}).");
     }
 
     [RelayCommand]
@@ -632,8 +631,7 @@ public partial class AuditViewModel : ObservableObject
         if (SelectedAuditEvent == null || string.IsNullOrWhiteSpace(SelectedAuditEvent.FullActorGuid))
             return;
 
-        _dialogService.CopyTextToClipboard(SelectedAuditEvent.FullActorGuid);
-        SetSuccessStatus($"GUID de «{SelectedAuditEvent.ActorName}» copiado ({SelectedAuditEvent.ShortActorGuid}).");
+        TryCopyToClipboard(SelectedAuditEvent.FullActorGuid, $"GUID de «{SelectedAuditEvent.ActorName}» copiado ({SelectedAuditEvent.ShortActorGuid}).");
     }
 
     [RelayCommand]
@@ -642,8 +640,7 @@ public partial class AuditViewModel : ObservableObject
         if (SelectedAuditEvent == null || string.IsNullOrWhiteSpace(SelectedAuditEvent.Reference))
             return;
 
-        _dialogService.CopyTextToClipboard(SelectedAuditEvent.Reference);
-        SetSuccessStatus($"Referencia {SelectedAuditEvent.Reference} copiada al portapapeles.");
+        TryCopyToClipboard(SelectedAuditEvent.Reference, $"Referencia {SelectedAuditEvent.Reference} copiada al portapapeles.");
     }
 
     [RelayCommand]
@@ -652,8 +649,7 @@ public partial class AuditViewModel : ObservableObject
         if (SelectedAuditEvent == null || string.IsNullOrWhiteSpace(SelectedAuditEvent.ReceiptReference))
             return;
 
-        _dialogService.CopyTextToClipboard(SelectedAuditEvent.ReceiptReference);
-        SetSuccessStatus($"Comprobante {SelectedAuditEvent.ReceiptReference} copiado al portapapeles.");
+        TryCopyToClipboard(SelectedAuditEvent.ReceiptReference, $"Comprobante {SelectedAuditEvent.ReceiptReference} copiado al portapapeles.");
     }
 
     [RelayCommand]
@@ -662,8 +658,20 @@ public partial class AuditViewModel : ObservableObject
         if (SelectedAuditEvent == null || string.IsNullOrWhiteSpace(SelectedAuditEvent.ProductSku))
             return;
 
-        _dialogService.CopyTextToClipboard(SelectedAuditEvent.ProductSku);
-        SetSuccessStatus($"Identificador {SelectedAuditEvent.ProductSku} copiado al portapapeles.");
+        TryCopyToClipboard(SelectedAuditEvent.ProductSku, $"Identificador {SelectedAuditEvent.ProductSku} copiado al portapapeles.");
+    }
+
+    private void TryCopyToClipboard(string text, string successMessage)
+    {
+        try
+        {
+            _dialogService.CopyTextToClipboard(text);
+            SetSuccessStatus(successMessage);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.ExternalException)
+        {
+            SetErrorStatus(ex.Message);
+        }
     }
 
     [RelayCommand]

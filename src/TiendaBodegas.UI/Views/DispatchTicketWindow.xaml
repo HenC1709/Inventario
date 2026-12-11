@@ -562,8 +562,7 @@
                                             BorderThickness="1"
                                             CornerRadius="8"
                                             Padding="10,7"
-                                            Margin="0,10,0,0"
-                                            Visibility="{Binding IsManagedDispatchFlow, Converter={StaticResource BoolToVisibility}}">
+                                            Margin="0,10,0,0">
                                         <TextBlock Text="Solo efectivo al entregar: el domiciliario cobra en efectivo y liquida al regreso. Si el cliente paga por transferencia, seleccione Pago previo para entregar tras verificar el comprobante."
                                                    FontSize="11.5"
                                                    Foreground="{DynamicResource FeedBlueTextBrush}"
@@ -811,8 +810,7 @@
                                             BorderThickness="1"
                                             CornerRadius="8"
                                             Padding="10,7"
-                                            Margin="0,10,0,0"
-                                            Visibility="{Binding IsManagedDispatchFlow, Converter={StaticResource BoolToVisibility}}">
+                                            Margin="0,10,0,0">
                                         <TextBlock Text="{Binding PrepaidHelperNotice}"
                                                    FontSize="11.5"
                                                    Foreground="{DynamicResource FeedAmberTextBrush}"
@@ -831,16 +829,6 @@
                                  Tag="Ej. Entregar antes de las 5 pm, portería sur"
                                  AutomationProperties.Name="Observaciones del envío"
                                  Style="{StaticResource ModernTextBoxStyle}" />
-
-                        <CheckBox Content="Imprimir ticket de envío (80 mm) al confirmar"
-                                  IsChecked="{Binding PrintImmediately, Mode=TwoWay}"
-                                  IsEnabled="{Binding CanPrintTicket}"
-                                  Foreground="{DynamicResource TextSecondaryBrush}"
-                                  FontSize="12"
-                                  Cursor="Hand"
-                                  Margin="0,10,0,0"
-                                  Visibility="{Binding ShowLegacyPrintOption, Converter={StaticResource BoolToVisibility}}"
-                                  AutomationProperties.Name="Imprimir ticket de envío 80 mm al confirmar" />
 
                         <Border Style="{StaticResource FormErrorBannerStyle}">
                             <TextBlock Text="{Binding FormError}"

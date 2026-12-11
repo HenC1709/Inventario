@@ -301,6 +301,59 @@ public class Mvp3MovementsViewModelsTests : IDisposable
     }
 
     /// <summary>
+    /// Verifies redesigned MovementsViewModel KPIs, live search, date presets, pagination, and clipboard summary copy.
+    /// </summary>
+    [Fact]
+    public void MovementsViewModel_ComputesKpisFiltersSearchPaginatesAndCopiesSummary()
+    {
+        var milk = _catalogManager.CreateProduct("Leche Entera 1L", "LEC-001", "Lácteos", null, 2.00m, 5.00m);
+        var sponge = _catalogManager.CreateProduct("Esponjas", "ESP-001", "Hogar", null, 1.00m, 2.50m);
+
+        _inventoryManager.RegisterEntry(milk.Id, 50, "Reposición leche");
+        _inventoryManager.RegisterEntry(sponge.Id, 40, "Reposición esponjas");
+        for (var i = 0; i < 10; i++)
+            _inventoryManager.RegisterExit(milk.Id, 1, $"Venta #{i + 1}");
+
+        var dialogStub = new StubMovementDialogService();
+        var vm = new MovementsViewModel(_inventoryManager, _catalogManager, dialogStub);
+
+        Assert.Equal(12, vm.Movements.Count);
+        Assert.Equal(10, vm.PagedMovements.Count);
+        Assert.Equal(2, vm.TotalPages);
+        Assert.Equal("1 / 2", vm.PageIndicatorText);
+        Assert.Equal("Mostrando 10 de 12 movimientos", vm.PaginationInfoText);
+        Assert.Equal(50.00m, vm.TodaySalesAmount);
+        Assert.Equal(2, vm.EntriesCount);
+        Assert.Equal("10 uds.", vm.ExitsUnitsLabel);
+
+        vm.NextPageCommand.Execute(null);
+        Assert.Equal(2, vm.CurrentPage);
+        Assert.Equal(2, vm.PagedMovements.Count);
+        Assert.Equal("2 / 2", vm.PageIndicatorText);
+
+        vm.PreviousPageCommand.Execute(null);
+        Assert.Equal(1, vm.CurrentPage);
+
+        vm.SearchText = "Esponjas";
+        var found = Assert.Single(vm.Movements);
+        Assert.Equal("Entrada", found.OperationKindLabel);
+        Assert.Equal("Esponjas · ×40", found.ProductQuantityLine);
+        Assert.True(vm.HasActiveFilters);
+
+        vm.CopyMovementSummaryCommand.Execute(found);
+        Assert.Contains(found.FolioCode, dialogStub.LastCopiedText);
+        Assert.Contains("Esponjas", dialogStub.LastCopiedText);
+
+        vm.SelectedDatePreset = vm.DateFilterPresets.First(p => p.Key == "Custom");
+        Assert.True(vm.IsCustomDateRangeSelected);
+
+        vm.ClearFiltersCommand.Execute(null);
+        Assert.False(vm.HasActiveFilters);
+        Assert.False(vm.IsCustomDateRangeSelected);
+        Assert.Equal(12, vm.Movements.Count);
+    }
+
+    /// <summary>
     /// Cleans up the temporary test directory after execution.
     /// </summary>
     public void Dispose()
@@ -315,10 +368,12 @@ public class Mvp3MovementsViewModelsTests : IDisposable
     private sealed class StubMovementDialogService : IDialogService
     {
         public Func<MovementFormViewModel, bool>? OnShowMovementForm { get; set; }
+        public string LastCopiedText { get; private set; } = string.Empty;
         public bool ShowProductForm(ProductFormViewModel viewModel) => false;
         public bool ShowSupplierForm(SupplierFormViewModel viewModel) => false;
         public bool ShowMovementForm(MovementFormViewModel viewModel) => OnShowMovementForm?.Invoke(viewModel) ?? false;
         public bool Confirm(string message, string title) => false;
         public string? ShowSaveFileDialog(string defaultFileName, string filter) => null;
+        public void CopyTextToClipboard(string text) => LastCopiedText = text;
     }
 }
