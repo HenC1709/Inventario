@@ -24,7 +24,7 @@ public enum QrPayloadKind
     /// <summary>Structured StockFlow store credit settlement receipt QR (<c>SF:LIQ|#CR-XXXX|ReceiptCode|TotalPaid|HmacTag</c>).</summary>
     CreditSettlement,
 
-    /// <summary>Eight-character uppercase hexadecimal HMAC-SHA256 verification code typed from a thermal ticket.</summary>
+    /// <summary>Sixteen-character uppercase hexadecimal HMAC-SHA256 verification code typed from a thermal ticket.</summary>
     ShortVerificationCode,
 
     /// <summary>Any standard QR payload such as a URL, SKU, or plain text message.</summary>
@@ -42,7 +42,8 @@ public sealed record ParsedQrPayload(
     string Sku = "",
     int? Quantity = null,
     string VerificationCode = "",
-    bool? IsMovementExit = null);
+    bool? IsMovementExit = null,
+    string AmountText = "");
 
 /// <summary>
 /// Builds, authenticates, and parses compact StockFlow QR payloads using keyed HMAC-SHA256 tags
@@ -62,8 +63,8 @@ public static partial class QrPayloadBuilder
     /// <summary>Prefix identifying a store credit settlement verification QR payload.</summary>
     public const string CreditSettlementPrefix = "SF:LIQ";
 
-    /// <summary>Hexadecimal character length of truncated HMAC-SHA256 authentication tags (32 bits).</summary>
-    public const int VerificationCodeLength = 8;
+    /// <summary>Hexadecimal character length of truncated HMAC-SHA256 authentication tags (64 bits).</summary>
+    public const int VerificationCodeLength = 16;
 
     /// <summary>Minimum secret key length in bytes required for HMAC-SHA256 authentication.</summary>
     public const int MinimumHmacKeyBytes = 16;
@@ -87,7 +88,7 @@ public static partial class QrPayloadBuilder
     }
 
     /// <summary>
-    /// Builds an authenticated dispatch confirmation QR payload and its matching 8-character HMAC-SHA256 tag.
+    /// Builds an authenticated dispatch confirmation QR payload and its matching 16-character HMAC-SHA256 tag.
     /// </summary>
     public static (string Payload, string VerificationCode) BuildDispatchPayload(
         int dispatchId,
@@ -99,14 +100,16 @@ public static partial class QrPayloadBuilder
     {
         var folio = $"#ENV-{dispatchId:0000}";
         var cleanSku = SanitizeSegment(sku);
-        var message = $"ENV|{dispatchId}|{cleanSku}|{quantity}|{recipientName.Trim()}|{date:yyyyMMddHHmm}";
+        var cleanRecipient = SanitizeSegment(recipientName);
+        var timestamp = date.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture);
+        var message = $"ENV|{dispatchId}|{cleanSku}|{quantity}|{cleanRecipient}|{timestamp}";
         var code = ComputeVerificationCode(message, hmacKey);
         var payload = $"{DispatchPrefix}|{folio}|{cleanSku}|{quantity.ToString(CultureInfo.InvariantCulture)}|{code}";
         return (payload, code);
     }
 
     /// <summary>
-    /// Builds an authenticated movement/sales ticket verification QR payload and its 8-character HMAC-SHA256 tag.
+    /// Builds an authenticated movement/sales ticket verification QR payload and its 16-character HMAC-SHA256 tag.
     /// </summary>
     public static (string Payload, string VerificationCode) BuildMovementPayload(
         StockMovementDisplayDto movement,
@@ -118,14 +121,15 @@ public static partial class QrPayloadBuilder
             ? $"#V-{movement.Id:0000}"
             : $"#C-{movement.Id:0000}";
         var cleanSku = SanitizeSegment(movement.ProductSku);
-        var message = $"MOV|{movement.Id}|{(int)movement.MovementType}|{cleanSku}|{movement.Quantity}|{movement.Date:yyyyMMddHHmm}";
+        var timestamp = movement.Date.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture);
+        var message = $"MOV|{movement.Id}|{(int)movement.MovementType}|{cleanSku}|{movement.Quantity}|{timestamp}";
         var code = ComputeVerificationCode(message, hmacKey);
         var payload = $"{MovementPrefix}|{folio}|{cleanSku}|{movement.Quantity.ToString(CultureInfo.InvariantCulture)}|{code}";
         return (payload, code);
     }
 
     /// <summary>
-    /// Builds an authenticated store credit settlement verification QR payload and its matching 8-character HMAC-SHA256 tag.
+    /// Builds an authenticated store credit settlement verification QR payload and its matching 16-character HMAC-SHA256 tag.
     /// </summary>
     public static (string Payload, string VerificationCode) BuildStoreCreditSettlementPayload(
         int creditId,
@@ -146,7 +150,7 @@ public static partial class QrPayloadBuilder
     }
 
     /// <summary>
-    /// Parses a scanned QR string or manually entered 8-character fallback code into a structured <see cref="ParsedQrPayload"/>.
+    /// Parses a scanned QR string or manually entered 16-character fallback code into a structured <see cref="ParsedQrPayload"/>.
     /// </summary>
     public static bool TryParse(string? rawInput, out ParsedQrPayload parsed)
     {
@@ -158,8 +162,16 @@ public static partial class QrPayloadBuilder
         }
 
         var parts = text.Split('|');
-        if (parts.Length >= 3 && string.Equals(parts[0].Trim(), ProductPrefix, StringComparison.OrdinalIgnoreCase))
+        var prefix = parts[0].Trim();
+
+        if (string.Equals(prefix, ProductPrefix, StringComparison.OrdinalIgnoreCase))
         {
+            if (parts.Length != 3)
+            {
+                parsed = new ParsedQrPayload(QrPayloadKind.Product, text);
+                return false;
+            }
+
             var sku = parts[1].Trim();
             int? productId = int.TryParse(parts[2].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)
                 ? id
@@ -168,8 +180,14 @@ public static partial class QrPayloadBuilder
             return true;
         }
 
-        if (parts.Length >= 5 && string.Equals(parts[0].Trim(), DispatchPrefix, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(prefix, DispatchPrefix, StringComparison.OrdinalIgnoreCase))
         {
+            if (parts.Length != 5)
+            {
+                parsed = new ParsedQrPayload(QrPayloadKind.Dispatch, text);
+                return false;
+            }
+
             var folio = parts[1].Trim();
             var dispatchId = ParseFolioId(folio, "ENV");
             var sku = parts[2].Trim();
@@ -188,15 +206,19 @@ public static partial class QrPayloadBuilder
             return true;
         }
 
-        if (parts.Length >= 5 && string.Equals(parts[0].Trim(), MovementPrefix, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(prefix, MovementPrefix, StringComparison.OrdinalIgnoreCase))
         {
+            if (parts.Length != 5)
+            {
+                parsed = new ParsedQrPayload(QrPayloadKind.Movement, text);
+                return false;
+            }
+
             var folio = parts[1].Trim();
-            var isExit = folio.Contains("V-", StringComparison.OrdinalIgnoreCase)
-                ? true
-                : folio.Contains("C-", StringComparison.OrdinalIgnoreCase)
-                    ? false
-                    : (bool?)null;
-            var movementId = ParseFolioId(folio, "V") ?? ParseFolioId(folio, "C");
+            var exitId = ParseFolioId(folio, "V");
+            var entryId = exitId.HasValue ? null : ParseFolioId(folio, "C");
+            var isExit = exitId.HasValue ? true : entryId.HasValue ? false : (bool?)null;
+            var movementId = exitId ?? entryId;
             var sku = parts[2].Trim();
             int? qty = int.TryParse(parts[3].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedQty)
                 ? parsedQty
@@ -214,11 +236,18 @@ public static partial class QrPayloadBuilder
             return true;
         }
 
-        if (parts.Length >= 5 && string.Equals(parts[0].Trim(), CreditSettlementPrefix, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(prefix, CreditSettlementPrefix, StringComparison.OrdinalIgnoreCase))
         {
+            if (parts.Length != 5)
+            {
+                parsed = new ParsedQrPayload(QrPayloadKind.CreditSettlement, text);
+                return false;
+            }
+
             var folio = parts[1].Trim();
             var creditId = ParseFolioId(folio, "CR");
             var receiptCode = parts[2].Trim();
+            var amountText = parts[3].Trim();
             var code = NormalizeCodeFormat(parts[4]);
             parsed = new ParsedQrPayload(
                 QrPayloadKind.CreditSettlement,
@@ -226,12 +255,14 @@ public static partial class QrPayloadBuilder
                 EntityId: creditId,
                 Folio: folio,
                 Sku: receiptCode,
-                VerificationCode: code);
+                VerificationCode: code,
+                AmountText: amountText);
             return true;
         }
 
+        var hasExplicitCodePrefix = HasExplicitVerificationCodePrefix(text);
         var normalizedCode = NormalizeShortCodeCandidate(text);
-        if (ShortHexCodeRegex().IsMatch(normalizedCode))
+        if (ShortHexCodeRegex().IsMatch(normalizedCode) || hasExplicitCodePrefix)
         {
             parsed = new ParsedQrPayload(
                 QrPayloadKind.ShortVerificationCode,
@@ -245,7 +276,7 @@ public static partial class QrPayloadBuilder
     }
 
     /// <summary>
-    /// Computes an 8-character uppercase HMAC-SHA256 authentication tag keyed with the store's secret key.
+    /// Computes a 16-character uppercase HMAC-SHA256 authentication tag keyed with the store's secret key.
     /// </summary>
     public static string ComputeVerificationCode(string message, ReadOnlySpan<byte> hmacKey)
     {
@@ -289,6 +320,14 @@ public static partial class QrPayloadBuilder
             : null;
     }
 
+    internal static bool HasExplicitVerificationCodePrefix(string raw)
+    {
+        var trimmed = (raw ?? string.Empty).Trim();
+        return trimmed.StartsWith("COD:", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("CÓD:", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("COD.", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string NormalizeShortCodeCandidate(string raw)
     {
         var trimmed = raw.Trim().ToUpperInvariant();
@@ -317,6 +356,6 @@ public static partial class QrPayloadBuilder
     public static bool SegmentMatches(string? scannedSegment, string? expectedValue) =>
         string.Equals(SanitizeSegment(scannedSegment), SanitizeSegment(expectedValue), StringComparison.OrdinalIgnoreCase);
 
-    [GeneratedRegex("^[0-9A-F]{8}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[0-9A-F]{16}$", RegexOptions.CultureInvariant)]
     private static partial Regex ShortHexCodeRegex();
 }

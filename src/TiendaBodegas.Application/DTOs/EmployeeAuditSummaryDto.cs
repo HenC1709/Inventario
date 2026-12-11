@@ -17,7 +17,9 @@ public sealed record EmployeeAuditSummaryDto(
     int EntriesUnits,
     int AdjustmentsCount,
     int DispatchesCount,
-    DateTime? LastActivityAt)
+    DateTime? LastActivityAt,
+    int CreditPaymentsCount = 0,
+    decimal CreditCollectedAmount = 0m)
 {
     /// <summary>Gets the canonical lowercase GUID string for display and export.</summary>
     public string FullGuidText => UserGuid.ToString("D");
@@ -26,5 +28,5 @@ public sealed record EmployeeAuditSummaryDto(
     public string StatusLabel => IsActive ? "Activo" : "Desactivado";
 
     /// <summary>Gets the total number of audited actions performed by this user.</summary>
-    public int TotalActionsCount => SalesCount + EntriesCount + AdjustmentsCount + DispatchesCount;
+    public int TotalActionsCount => SalesCount + EntriesCount + AdjustmentsCount + DispatchesCount + CreditPaymentsCount;
 }

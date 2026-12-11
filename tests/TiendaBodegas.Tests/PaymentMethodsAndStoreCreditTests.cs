@@ -449,7 +449,10 @@ public class PaymentMethodsAndStoreCreditTests : IDisposable
         Assert.DoesNotContain(movementForm.PaymentMethods, p => p.Method == PaymentMethodType.Card);
         Assert.Contains(movementForm.PaymentMethods, p => p.Method == PaymentMethodType.Addi);
         Assert.Contains(movementForm.PaymentMethods, p => p.Method == PaymentMethodType.Sistecredito);
-        Assert.Contains(movementForm.PaymentMethods, p => p.Method == PaymentMethodType.StoreCredit);
+        Assert.DoesNotContain(movementForm.PaymentMethods, p => p.Method == PaymentMethodType.StoreCredit);
+
+        var movementsVm = new MovementsViewModel(inventoryService, catalogService, new StubDialogService(), settingsService);
+        Assert.DoesNotContain(movementsVm.PaymentMethodFilters, f => f.Method == PaymentMethodType.StoreCredit);
 
         movementForm.SelectedProduct = movementForm.Products.First();
         movementForm.QuantityText = "1";

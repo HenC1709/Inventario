@@ -20,6 +20,8 @@ public class StoreCreditManager : IStoreCreditService
     private readonly ISettingsService? _settingsService;
     private readonly IDispatchRepository? _dispatchRepository;
     private readonly IQrSigningKeyProvider? _signingKeyProvider;
+    private readonly IProductRepository? _productRepository;
+    private readonly IStockMovementRepository? _movementRepository;
 
     /// <summary>Initializes a new instance of <see cref="StoreCreditManager"/>.</summary>
     public StoreCreditManager(
@@ -28,7 +30,9 @@ public class StoreCreditManager : IStoreCreditService
         IUnitOfWork? unitOfWork = null,
         ISettingsService? settingsService = null,
         IDispatchRepository? dispatchRepository = null,
-        IQrSigningKeyProvider? signingKeyProvider = null)
+        IQrSigningKeyProvider? signingKeyProvider = null,
+        IProductRepository? productRepository = null,
+        IStockMovementRepository? movementRepository = null)
     {
         _creditRepository = creditRepository ?? throw new ArgumentNullException(nameof(creditRepository));
         _authService = authService;
@@ -36,6 +40,8 @@ public class StoreCreditManager : IStoreCreditService
         _settingsService = settingsService;
         _dispatchRepository = dispatchRepository;
         _signingKeyProvider = signingKeyProvider;
+        _productRepository = productRepository;
+        _movementRepository = movementRepository;
     }
 
     /// <inheritdoc />
@@ -51,6 +57,8 @@ public class StoreCreditManager : IStoreCreditService
                 ? "Crédito manual de tienda"
                 : request.ProductSummary.Trim();
             var activeCurrency = ResolveActiveCurrency();
+
+            var validatedItems = ValidateAndPrepareProductItems(request.Items);
 
             var account = new StoreCreditAccount(
                 customerName: request.CustomerName,
@@ -69,6 +77,34 @@ public class StoreCreditManager : IStoreCreditService
                 installmentFrequency: request.InstallmentFrequency);
 
             _creditRepository.AddAccount(account);
+
+            if (validatedItems.Count > 0)
+            {
+                var movementNotes = string.IsNullOrWhiteSpace(account.Notes)
+                    ? $"Salida por crédito propio #CR-{account.Id:0000} · {account.CustomerName}"
+                    : $"Salida por crédito propio #CR-{account.Id:0000} · {account.CustomerName} · {account.Notes}";
+
+                foreach (var (product, quantity) in validatedItems)
+                {
+                    var exitMovement = new StockMovement(
+                        productId: product.Id,
+                        quantity: quantity,
+                        movementType: MovementType.Exit,
+                        notes: movementNotes,
+                        date: account.CreatedAt,
+                        performedByGuid: actorGuid,
+                        performedByName: actorName,
+                        paymentMethod: PaymentMethodType.StoreCredit,
+                        paymentReference: $"#CR-{account.Id:0000}",
+                        customerName: account.CustomerName,
+                        unitPrice: product.SalePrice,
+                        currencyCode: activeCurrency,
+                        productSku: product.SKU,
+                        originType: MovementOriginType.Standard);
+                    _movementRepository!.Add(exitMovement);
+                }
+            }
+
             _creditRepository.AddAuditEntry(new StoreCreditAuditEntry(
                 transactionId: $"OP-CRT-{Guid.NewGuid():N}",
                 storeCreditAccountId: account.Id,
@@ -839,6 +875,53 @@ public class StoreCreditManager : IStoreCreditService
             payment.TenderedAmount,
             payment.ExcessAmount,
             payment.OverpaymentMode);
+    }
+
+    private List<(Product Product, int Quantity)> ValidateAndPrepareProductItems(IReadOnlyList<StoreCreditProductItem>? items)
+    {
+        var result = new List<(Product Product, int Quantity)>();
+        if (items == null || items.Count == 0)
+            return result;
+
+        if (_productRepository == null || _movementRepository == null)
+        {
+            throw new InvalidOperationException(
+                "El servicio de inventario no está disponible para validar y descontar el stock del crédito.");
+        }
+
+        var aggregated = new Dictionary<int, int>();
+        foreach (var item in items)
+        {
+            if (item == null)
+                throw new ArgumentException("Se recibió una línea de producto inválida.", nameof(items));
+
+            if (item.ProductId <= 0)
+                throw new ArgumentException("El identificador del producto debe ser válido.", nameof(items));
+
+            if (item.Quantity <= 0)
+                throw new ArgumentOutOfRangeException(nameof(items), "La cantidad de cada producto en el crédito debe ser mayor a cero.");
+
+            aggregated[item.ProductId] = checked(aggregated.GetValueOrDefault(item.ProductId) + item.Quantity);
+        }
+
+        foreach (var (productId, requestedQuantity) in aggregated)
+        {
+            var product = _productRepository.GetById(productId)
+                ?? throw new ArgumentException($"El producto con ID {productId} no existe.", nameof(items));
+
+            var availableStock = _movementRepository.GetByProductId(product.Id)
+                .Sum(m => m.MovementType == MovementType.Entry ? m.Quantity : -m.Quantity);
+
+            if (availableStock < requestedQuantity)
+            {
+                throw new InvalidOperationException(
+                    $"Stock insuficiente para \"{product.Name}\". Disponible: {availableStock}, solicitado: {requestedQuantity}.");
+            }
+
+            result.Add((product, requestedQuantity));
+        }
+
+        return result;
     }
 
     private static StoreCreditAuditEntryDto ToAuditEntryDto(StoreCreditAuditEntry entry)

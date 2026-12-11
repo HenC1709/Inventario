@@ -354,7 +354,13 @@ public sealed record StoreCreditAuditEntryDto(
 }
 
 /// <summary>
-/// Request payload for opening a manual store credit account (for example, migrating an existing customer balance).
+/// Catalog product line attached to a manual store credit so stock is validated and deducted atomically.
+/// </summary>
+public sealed record StoreCreditProductItem(int ProductId, int Quantity);
+
+/// <summary>
+/// Request payload for opening a manual store credit account (for example, migrating an existing customer balance
+/// or fiando catalog products with atomic inventory deduction).
 /// </summary>
 public sealed record CreateStoreCreditRequest(
     string CustomerName,
@@ -365,7 +371,8 @@ public sealed record CreateStoreCreditRequest(
     DateTime? DueDate = null,
     string Notes = "",
     int InstallmentCount = 1,
-    InstallmentFrequency InstallmentFrequency = InstallmentFrequency.Monthly);
+    InstallmentFrequency InstallmentFrequency = InstallmentFrequency.Monthly,
+    IReadOnlyList<StoreCreditProductItem>? Items = null);
 
 /// <summary>
 /// Request payload for recording an installment or final settlement against an open store credit account.

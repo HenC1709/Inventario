@@ -1168,7 +1168,7 @@
                             <MenuItem Header="Leer QR"
                                       Command="{Binding OpenQrScannerCommand}"
                                       Visibility="{Binding HasQrScannerService, Converter={StaticResource BoolToVisibility}}"
-                                      ToolTip="Escanear o leer un código QR con lector USB, imagen PNG/JPG o código de 8 caracteres"
+                                      ToolTip="Escanear o leer un código QR con lector USB, imagen PNG/JPG o código de 16 caracteres"
                                       Style="{StaticResource InventoryDropdownMenuItemStyle}">
                                 <MenuItem.Icon>
                                     <Path Data="M 2,5 V 2 H 5 M 11,2 H 14 V 5 M 14,11 V 14 H 11 M 5,14 H 2 V 11 M 3,8 H 13"

@@ -63,6 +63,7 @@ public class SqliteDataContext : IDisposable
             if (_schemaInitialized)
                 return;
 
+            EnableWalMode();
             SqliteSchemaMigrator.Migrate(this);
             _schemaInitialized = true;
         }
@@ -158,10 +159,58 @@ public class SqliteDataContext : IDisposable
         connection.Open();
 
         using var pragmaCommand = connection.CreateCommand();
-        pragmaCommand.CommandText = "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;";
+        pragmaCommand.CommandText = "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;";
         pragmaCommand.ExecuteNonQuery();
 
         return connection;
+    }
+
+    /// <summary>
+    /// Reads a persisted application metadata value by key, participating in any active ambient transaction.
+    /// </summary>
+    public string? GetMetadata(string key)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+        using var lease = AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = "SELECT Value FROM AppMetadata WHERE Key = @Key;";
+        command.Parameters.AddWithValue("@Key", key);
+        return command.ExecuteScalar() as string;
+    }
+
+    /// <summary>
+    /// Persists an application metadata value by key, participating in any active ambient transaction.
+    /// </summary>
+    public void SetMetadata(string key, string value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentNullException.ThrowIfNull(value);
+
+        using var lease = AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = """
+            INSERT OR REPLACE INTO AppMetadata (Key, Value)
+            VALUES (@Key, @Value);
+            """;
+        command.Parameters.AddWithValue("@Key", key);
+        command.Parameters.AddWithValue("@Value", value);
+        command.ExecuteNonQuery();
+    }
+
+    private void EnableWalMode()
+    {
+        using var connection = CreateRawOpenConnection();
+        using var pragmaCommand = connection.CreateCommand();
+        pragmaCommand.CommandText = "PRAGMA journal_mode = WAL;";
+        pragmaCommand.ExecuteNonQuery();
+    }
+
+    internal static void TryCheckpointWal(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+        command.ExecuteNonQuery();
     }
 
     /// <summary>

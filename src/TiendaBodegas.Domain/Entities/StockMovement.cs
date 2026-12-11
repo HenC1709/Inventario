@@ -70,6 +70,14 @@ public class StockMovement
     [JsonInclude]
     public string ProductSku { get; private set; } = string.Empty;
 
+    /// <summary>Gets the structured origin of this movement (standard, dispatch, quick adjustment, or dispatch restore).</summary>
+    [JsonInclude]
+    public MovementOriginType OriginType { get; private set; } = MovementOriginType.Standard;
+
+    /// <summary>Gets the store-billed shipping fee included in this movement when it originates from a dispatch.</summary>
+    [JsonInclude]
+    public decimal ShippingFee { get; private set; }
+
     /// <summary>
     /// Parameterless constructor required for JSON deserialization.
     /// </summary>
@@ -104,7 +112,9 @@ public class StockMovement
         bool feeAddedToCustomer = false,
         decimal? unitPrice = null,
         string currencyCode = "",
-        string productSku = "")
+        string productSku = "",
+        MovementOriginType originType = MovementOriginType.Standard,
+        decimal shippingFee = 0m)
     {
         Date = date;
         ProductId = productId;
@@ -123,6 +133,8 @@ public class StockMovement
         UnitPrice = unitPrice.HasValue ? Math.Max(0m, unitPrice.Value) : null;
         CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant();
         ProductSku = (productSku ?? string.Empty).Trim();
+        OriginType = Enum.IsDefined(originType) ? originType : MovementOriginType.Standard;
+        ShippingFee = Math.Max(0m, shippingFee);
     }
 
     /// <summary>
@@ -154,6 +166,12 @@ public class StockMovement
         {
             var convertedNet = Math.Round(NetAmount * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
             NetAmount = convertedNet == 0m ? minPositive : convertedNet;
+        }
+
+        if (ShippingFee > 0m)
+        {
+            var convertedShipping = Math.Round(ShippingFee * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+            ShippingFee = convertedShipping == 0m ? minPositive : convertedShipping;
         }
 
         if (!string.IsNullOrWhiteSpace(targetCurrencyCode))

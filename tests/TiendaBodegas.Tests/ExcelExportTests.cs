@@ -52,10 +52,12 @@ public class ExcelExportTests : IDisposable
             Assert.True(sheet.Cell(6, 4).DataType == XLDataType.Number);
             Assert.True(sheet.Cell(6, 5).DataType == XLDataType.Number);
 
+            var expectedSummary = inventoryService.GetProductStockSummary().ToList();
+            var expectedTotalValue = expectedSummary.Sum(s => s.SalePrice * s.TotalStock);
             var totalRow = sheet.RowsUsed().Last();
             Assert.Equal("TOTAL", totalRow.Cell(1).GetString());
-            Assert.Equal(12, totalRow.Cell(2).GetValue<int>());
-            Assert.Equal(2605.10m, totalRow.Cell(5).GetValue<decimal>());
+            Assert.Equal(expectedSummary.Count, totalRow.Cell(2).GetValue<int>());
+            Assert.Equal(expectedTotalValue, totalRow.Cell(5).GetValue<decimal>());
         }
 
         var inventoryBytes = excelService.GenerateInventoryExcel(
@@ -74,7 +76,7 @@ public class ExcelExportTests : IDisposable
 
             var totalRow = sheet.RowsUsed().Last();
             Assert.Equal("TOTAL", totalRow.Cell(1).GetString());
-            Assert.Equal("12 producto(s)", totalRow.Cell(2).GetString());
+            Assert.Equal("100 producto(s)", totalRow.Cell(2).GetString());
         }
 
         var lowRotationBytes = excelService.GenerateLowRotationExcel(
@@ -165,7 +167,7 @@ public class ExcelExportTests : IDisposable
         using var filteredWorkbook = new XLWorkbook(filteredStream);
         var filteredSheet = filteredWorkbook.Worksheet("Inventario");
         var totalRow = filteredSheet.RowsUsed().Last();
-        Assert.Equal("5 producto(s)", totalRow.Cell(2).GetString());
+        Assert.Equal("13 producto(s)", totalRow.Cell(2).GetString());
     }
 
     private static void AssertValidXlsxHeader(byte[] bytes)

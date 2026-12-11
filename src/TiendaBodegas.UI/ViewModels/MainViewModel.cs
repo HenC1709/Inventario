@@ -227,7 +227,15 @@ public partial class MainViewModel : ObservableObject
         }
 
         if (_storeCreditsViewModel != null)
-            _storeCreditsViewModel.CreditsChanged += RefreshOpenStoreCreditsCount;
+        {
+            _storeCreditsViewModel.CreditsChanged += () =>
+            {
+                RefreshOpenStoreCreditsCount();
+                _inventoryViewModel.LoadData();
+                _movementsViewModel.LoadData();
+                _dashboardViewModel.LoadData();
+            };
+        }
 
         _movementsViewModel.MovementRecorded += RefreshOpenStoreCreditsCount;
 

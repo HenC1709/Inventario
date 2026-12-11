@@ -1,12 +1,14 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using TiendaBodegas.Application.Interfaces;
 
 namespace TiendaBodegas.Infrastructure.Persistence.Sqlite;
 
 /// <summary>
 /// SQLite-backed <see cref="IQrSigningKeyProvider"/> that lazily generates and persists a 256-bit
-/// cryptographically random HMAC-SHA256 signing key per store inside the <c>SecurityKeys</c> table.
+/// HMAC-SHA256 signing key inside <c>SecurityKeys</c>, protected at rest with Windows DPAPI.
 /// </summary>
 public sealed class SqliteQrSigningKeyProvider : IQrSigningKeyProvider
 {
@@ -14,6 +16,9 @@ public sealed class SqliteQrSigningKeyProvider : IQrSigningKeyProvider
     public const string QrHmacKeyName = "QrHmacSha256";
 
     private const int KeyLengthBytes = 32;
+    private const string DpapiPrefix = "DPAPI:";
+    private const int CryptProtectUiForbidden = 0x01;
+    private static readonly byte[] DpapiEntropy = Encoding.UTF8.GetBytes("StockFlow.QrHmacSha256.v1");
 
     private readonly SqliteDataContext _context;
     private readonly object _sync = new();
@@ -49,7 +54,11 @@ public sealed class SqliteQrSigningKeyProvider : IQrSigningKeyProvider
     {
         lock (_sync)
         {
-            _cachedKey = null;
+            if (_cachedKey != null)
+            {
+                CryptographicOperations.ZeroMemory(_cachedKey);
+                _cachedKey = null;
+            }
         }
     }
 
@@ -58,12 +67,12 @@ public sealed class SqliteQrSigningKeyProvider : IQrSigningKeyProvider
         _context.InitializeSchema();
 
         using var connection = _context.CreateOpenConnection();
-        var existingHex = ReadSecretHex(connection);
-        if (!string.IsNullOrWhiteSpace(existingHex))
-            return Convert.FromHexString(existingHex);
+        var existingStored = ReadStoredSecret(connection);
+        if (!string.IsNullOrWhiteSpace(existingStored))
+            return ResolveAndUpgradeIfLegacy(connection, existingStored);
 
         var newKey = RandomNumberGenerator.GetBytes(KeyLengthBytes);
-        var newHex = Convert.ToHexString(newKey);
+        var protectedPayload = ProtectSecretForStorage(newKey);
 
         using (var insertCommand = connection.CreateCommand())
         {
@@ -72,19 +81,64 @@ public sealed class SqliteQrSigningKeyProvider : IQrSigningKeyProvider
                 VALUES (@Name, @SecretHex, @CreatedAtUtc);
                 """;
             insertCommand.Parameters.AddWithValue("@Name", QrHmacKeyName);
-            insertCommand.Parameters.AddWithValue("@SecretHex", newHex);
+            insertCommand.Parameters.AddWithValue("@SecretHex", protectedPayload);
             insertCommand.Parameters.AddWithValue("@CreatedAtUtc", DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));
             insertCommand.ExecuteNonQuery();
         }
 
         // Re-read after INSERT OR IGNORE so concurrent initializations converge on the persisted key.
-        var persistedHex = ReadSecretHex(connection);
-        return string.IsNullOrWhiteSpace(persistedHex)
-            ? newKey
-            : Convert.FromHexString(persistedHex);
+        var persistedStored = ReadStoredSecret(connection);
+        if (string.IsNullOrWhiteSpace(persistedStored))
+            return newKey;
+
+        CryptographicOperations.ZeroMemory(newKey);
+        return ResolveAndUpgradeIfLegacy(connection, persistedStored);
     }
 
-    private static string? ReadSecretHex(Microsoft.Data.Sqlite.SqliteConnection connection)
+    private static byte[] ResolveAndUpgradeIfLegacy(Microsoft.Data.Sqlite.SqliteConnection connection, string storedValue)
+    {
+        var key = UnprotectStoredSecret(storedValue, out var needsDpapiUpgrade);
+        if (needsDpapiUpgrade)
+            UpdateStoredSecret(connection, ProtectSecretForStorage(key));
+
+        return key;
+    }
+
+    private static string ProtectSecretForStorage(byte[] rawKey)
+    {
+        if (!OperatingSystem.IsWindows())
+            return Convert.ToHexString(rawKey);
+
+        var protectedBytes = DpapiProtect(rawKey, DpapiEntropy);
+        return DpapiPrefix + Convert.ToBase64String(protectedBytes);
+    }
+
+    private static byte[] UnprotectStoredSecret(string storedValue, out bool needsDpapiUpgrade)
+    {
+        if (storedValue.StartsWith(DpapiPrefix, StringComparison.Ordinal))
+        {
+            needsDpapiUpgrade = false;
+            if (!OperatingSystem.IsWindows())
+                throw new PlatformNotSupportedException("La clave QR protegida con DPAPI solo puede descifrarse en Windows.");
+
+            var protectedBytes = Convert.FromBase64String(storedValue[DpapiPrefix.Length..]);
+            var key = DpapiUnprotect(protectedBytes, DpapiEntropy);
+            if (key.Length != KeyLengthBytes)
+            {
+                CryptographicOperations.ZeroMemory(key);
+                throw new CryptographicException("La clave HMAC-SHA256 descifrada tiene una longitud inválida.");
+            }
+
+            return key;
+        }
+
+        // Legacy plaintext hex rows are upgraded in place to DPAPI on Windows.
+        var legacyKey = Convert.FromHexString(storedValue);
+        needsDpapiUpgrade = OperatingSystem.IsWindows();
+        return legacyKey;
+    }
+
+    private static string? ReadStoredSecret(Microsoft.Data.Sqlite.SqliteConnection connection)
     {
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -97,4 +151,130 @@ public sealed class SqliteQrSigningKeyProvider : IQrSigningKeyProvider
         var value = command.ExecuteScalar() as string;
         return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
+
+    private static void UpdateStoredSecret(Microsoft.Data.Sqlite.SqliteConnection connection, string protectedSecret)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE SecurityKeys
+            SET SecretHex = @SecretHex
+            WHERE Name = @Name;
+            """;
+        command.Parameters.AddWithValue("@Name", QrHmacKeyName);
+        command.Parameters.AddWithValue("@SecretHex", protectedSecret);
+        command.ExecuteNonQuery();
+    }
+
+    private static byte[] DpapiProtect(byte[] plaintext, byte[] entropy)
+    {
+        var inputBlob = CreateBlob(plaintext);
+        var entropyBlob = CreateBlob(entropy);
+        DataBlob outputBlob = default;
+        try
+        {
+            if (!CryptProtectData(ref inputBlob, null, ref entropyBlob, nint.Zero, nint.Zero, CryptProtectUiForbidden, out outputBlob))
+                throw new CryptographicException(Marshal.GetLastWin32Error());
+
+            var result = new byte[outputBlob.cbData];
+            Marshal.Copy(outputBlob.pbData, result, 0, outputBlob.cbData);
+            return result;
+        }
+        finally
+        {
+            FreeManagedBlob(ref inputBlob, zeroMemory: true);
+            FreeManagedBlob(ref entropyBlob, zeroMemory: false);
+            FreeLocalBlob(ref outputBlob, zeroMemory: false);
+        }
+    }
+
+    private static byte[] DpapiUnprotect(byte[] ciphertext, byte[] entropy)
+    {
+        var inputBlob = CreateBlob(ciphertext);
+        var entropyBlob = CreateBlob(entropy);
+        DataBlob outputBlob = default;
+        try
+        {
+            if (!CryptUnprotectData(ref inputBlob, nint.Zero, ref entropyBlob, nint.Zero, nint.Zero, CryptProtectUiForbidden, out outputBlob))
+                throw new CryptographicException(Marshal.GetLastWin32Error());
+
+            var result = new byte[outputBlob.cbData];
+            Marshal.Copy(outputBlob.pbData, result, 0, outputBlob.cbData);
+            return result;
+        }
+        finally
+        {
+            FreeManagedBlob(ref inputBlob, zeroMemory: false);
+            FreeManagedBlob(ref entropyBlob, zeroMemory: false);
+            FreeLocalBlob(ref outputBlob, zeroMemory: true);
+        }
+    }
+
+    private static DataBlob CreateBlob(byte[] data)
+    {
+        var ptr = Marshal.AllocHGlobal(data.Length);
+        Marshal.Copy(data, 0, ptr, data.Length);
+        return new DataBlob { cbData = data.Length, pbData = ptr };
+    }
+
+    private static void FreeManagedBlob(ref DataBlob blob, bool zeroMemory)
+    {
+        if (blob.pbData == nint.Zero)
+            return;
+
+        if (zeroMemory && blob.cbData > 0)
+            ZeroUnmanagedMemory(blob.pbData, blob.cbData);
+
+        Marshal.FreeHGlobal(blob.pbData);
+        blob = default;
+    }
+
+    private static void FreeLocalBlob(ref DataBlob blob, bool zeroMemory)
+    {
+        if (blob.pbData == nint.Zero)
+            return;
+
+        if (zeroMemory && blob.cbData > 0)
+            ZeroUnmanagedMemory(blob.pbData, blob.cbData);
+
+        LocalFree(blob.pbData);
+        blob = default;
+    }
+
+    private static void ZeroUnmanagedMemory(nint ptr, int length)
+    {
+        for (var i = 0; i < length; i++)
+            Marshal.WriteByte(ptr, i, 0);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DataBlob
+    {
+        public int cbData;
+        public nint pbData;
+    }
+
+    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CryptProtectData(
+        ref DataBlob pDataIn,
+        string? szDataDescr,
+        ref DataBlob pOptionalEntropy,
+        nint pvReserved,
+        nint pPromptStruct,
+        int dwFlags,
+        out DataBlob pDataOut);
+
+    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CryptUnprotectData(
+        ref DataBlob pDataIn,
+        nint ppszDataDescr,
+        ref DataBlob pOptionalEntropy,
+        nint pvReserved,
+        nint pPromptStruct,
+        int dwFlags,
+        out DataBlob pDataOut);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern nint LocalFree(nint hMem);
 }

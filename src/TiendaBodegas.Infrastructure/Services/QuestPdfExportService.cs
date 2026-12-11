@@ -402,13 +402,15 @@ public class QuestPdfExportService : IPdfExportService
                             table.ColumnsDefinition(columns =>
                             {
                                 columns.RelativeColumn(1.4f);
-                                columns.ConstantColumn(185);
-                                columns.ConstantColumn(74);
+                                columns.ConstantColumn(160);
+                                columns.ConstantColumn(66);
+                                columns.ConstantColumn(42);
+                                columns.ConstantColumn(76);
                                 columns.ConstantColumn(48);
-                                columns.ConstantColumn(86);
-                                columns.ConstantColumn(56);
-                                columns.ConstantColumn(56);
-                                columns.ConstantColumn(50);
+                                columns.ConstantColumn(48);
+                                columns.ConstantColumn(44);
+                                columns.ConstantColumn(46);
+                                columns.ConstantColumn(76);
                             });
 
                             table.Header(header =>
@@ -421,6 +423,8 @@ public class QuestPdfExportService : IPdfExportService
                                 StyleHeaderCell(header.Cell()).AlignRight().Text("ENTRADAS");
                                 StyleHeaderCell(header.Cell()).AlignRight().Text("AJUSTES");
                                 StyleHeaderCell(header.Cell()).AlignRight().Text("ENVÍOS");
+                                StyleHeaderCell(header.Cell()).AlignRight().Text("CARTERA");
+                                StyleHeaderCell(header.Cell()).AlignRight().Text($"RECAUDO ({resolvedCurrency})");
                             });
 
                             foreach (var item in summaryRows)
@@ -433,6 +437,8 @@ public class QuestPdfExportService : IPdfExportService
                                 StyleBodyCell(table.Cell()).AlignRight().Text(item.EntriesCount.ToString(CultureInfo.InvariantCulture));
                                 StyleBodyCell(table.Cell()).AlignRight().Text(item.AdjustmentsCount.ToString(CultureInfo.InvariantCulture));
                                 StyleBodyCell(table.Cell()).AlignRight().Text(item.DispatchesCount.ToString(CultureInfo.InvariantCulture));
+                                StyleBodyCell(table.Cell()).AlignRight().Text(item.CreditPaymentsCount.ToString(CultureInfo.InvariantCulture));
+                                StyleBodyCell(table.Cell()).AlignRight().Text(CurrencyFormatter.Format(item.CreditCollectedAmount, resolvedCurrency));
                             }
                         });
                     }
@@ -449,14 +455,15 @@ public class QuestPdfExportService : IPdfExportService
                         {
                             table.ColumnsDefinition(columns =>
                             {
-                                columns.ConstantColumn(78);
-                                columns.ConstantColumn(110);
-                                columns.ConstantColumn(64);
-                                columns.ConstantColumn(88);
-                                columns.ConstantColumn(66);
-                                columns.RelativeColumn(1.4f);
-                                columns.ConstantColumn(46);
-                                columns.RelativeColumn(1.8f);
+                                columns.ConstantColumn(72);
+                                columns.ConstantColumn(102);
+                                columns.ConstantColumn(58);
+                                columns.ConstantColumn(82);
+                                columns.ConstantColumn(60);
+                                columns.RelativeColumn(1.3f);
+                                columns.ConstantColumn(42);
+                                columns.ConstantColumn(68);
+                                columns.RelativeColumn(1.6f);
                             });
 
                             table.Header(header =>
@@ -468,6 +475,7 @@ public class QuestPdfExportService : IPdfExportService
                                 StyleHeaderCell(header.Cell()).Text("SKU");
                                 StyleHeaderCell(header.Cell()).Text("PRODUCTO");
                                 StyleHeaderCell(header.Cell()).AlignRight().Text("DELTA");
+                                StyleHeaderCell(header.Cell()).AlignRight().Text("MONTO");
                                 StyleHeaderCell(header.Cell()).Text("DETALLE");
                             });
 
@@ -476,6 +484,9 @@ public class QuestPdfExportService : IPdfExportService
                                 var actorLabel = ev.ShortActorGuid == "-"
                                     ? ev.ActorName
                                     : $"{ev.ActorName} ({ev.ShortActorGuid})";
+                                var amountText = ev.MonetaryAmount.HasValue
+                                    ? CurrencyFormatter.Format(ev.MonetaryAmount.Value, resolvedCurrency)
+                                    : "-";
 
                                 StyleBodyCell(table.Cell()).Text(ev.Date.ToString("dd/MM/yy HH:mm", CultureInfo.InvariantCulture));
                                 StyleBodyCell(table.Cell()).Text(actorLabel);
@@ -484,6 +495,7 @@ public class QuestPdfExportService : IPdfExportService
                                 StyleBodyCell(table.Cell()).Text(ev.ProductSku);
                                 StyleBodyCell(table.Cell()).Text(ev.ProductName).SemiBold();
                                 StyleBodyCell(table.Cell()).AlignRight().Text(ev.SignedDeltaText).Bold();
+                                StyleBodyCell(table.Cell()).AlignRight().Text(amountText);
                                 StyleBodyCell(table.Cell()).Text(string.IsNullOrWhiteSpace(ev.Notes) ? "-" : ev.Notes);
                             }
                         });

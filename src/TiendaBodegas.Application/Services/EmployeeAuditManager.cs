@@ -65,6 +65,7 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
         var movements = FilterByDate(_movementRepository.GetAll(), m => m.Date, fromDate, toDate).ToList();
         var modifications = FilterByDate(_modificationRepository?.GetAll() ?? Enumerable.Empty<ProductModification>(), m => m.Date, fromDate, toDate).ToList();
         var dispatches = FilterByDate(_dispatchRepository?.GetAll() ?? Enumerable.Empty<DispatchOrder>(), d => d.CreatedAt, fromDate, toDate).ToList();
+        var creditPayments = FilterByDate(_storeCreditRepository?.GetAllPayments() ?? Enumerable.Empty<StoreCreditPayment>(), p => p.Date, fromDate, toDate).ToList();
 
         var dispatchMovementIds = dispatches.Select(d => d.MovementId).ToHashSet();
 
@@ -72,10 +73,13 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
         {
             var userMovements = movements.Where(m => m.PerformedByGuid == user.UserGuid).ToList();
             var userSales = userMovements
-                .Where(m => m.MovementType == MovementType.Exit && !dispatchMovementIds.Contains(m.Id) && !IsQuickAdjustmentNote(m.Notes))
+                .Where(m => m.MovementType == MovementType.Exit
+                    && m.OriginType == MovementOriginType.Standard
+                    && !dispatchMovementIds.Contains(m.Id))
                 .ToList();
             var userEntries = userMovements
-                .Where(m => m.MovementType == MovementType.Entry && !IsQuickAdjustmentNote(m.Notes) && !IsDispatchRestoreNote(m.Notes))
+                .Where(m => m.MovementType == MovementType.Entry
+                    && m.OriginType == MovementOriginType.Standard)
                 .ToList();
 
             var salesTotal = userSales.Sum(m =>
@@ -89,10 +93,13 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
 
             var userMods = modifications.Where(m => m.PerformedByGuid == user.UserGuid).ToList();
             var userDispatches = dispatches.Where(d => d.CreatedByGuid == user.UserGuid).ToList();
+            var userCreditPayments = creditPayments.Where(p => p.ReceivedByGuid == user.UserGuid).ToList();
+            var creditCollected = userCreditPayments.Sum(p => p.Amount);
 
             var timestamps = userMovements.Select(m => m.Date)
                 .Concat(userMods.Select(m => m.Date))
                 .Concat(userDispatches.Select(d => d.CreatedAt))
+                .Concat(userCreditPayments.Select(p => p.Date))
                 .ToList();
 
             DateTime? lastActivity = timestamps.Count > 0 ? timestamps.Max() : null;
@@ -111,7 +118,9 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
                 EntriesUnits: userEntries.Sum(m => m.Quantity),
                 AdjustmentsCount: userMods.Count,
                 DispatchesCount: userDispatches.Count,
-                LastActivityAt: lastActivity);
+                LastActivityAt: lastActivity,
+                CreditPaymentsCount: userCreditPayments.Count,
+                CreditCollectedAmount: creditCollected);
         })
         .OrderByDescending(s => s.LastActivityAt ?? DateTime.MinValue)
         .ThenBy(s => s.DisplayName, StringComparer.OrdinalIgnoreCase)
@@ -137,7 +146,7 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
 
         foreach (var movement in movements)
         {
-            if (dispatchMovementIds.Contains(movement.Id) || IsQuickAdjustmentNote(movement.Notes) || IsDispatchRestoreNote(movement.Notes))
+            if (movement.OriginType != MovementOriginType.Standard || dispatchMovementIds.Contains(movement.Id))
                 continue;
 
             if (employeeGuid.HasValue && movement.PerformedByGuid != employeeGuid.Value)
@@ -405,16 +414,6 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
 
         return query;
     }
-
-    private static bool IsQuickAdjustmentNote(string? notes) =>
-        !string.IsNullOrWhiteSpace(notes)
-        && (notes.StartsWith("Suma rápida", StringComparison.OrdinalIgnoreCase)
-            || notes.StartsWith("Reducción rápida", StringComparison.OrdinalIgnoreCase));
-
-    private static bool IsDispatchRestoreNote(string? notes) =>
-        !string.IsNullOrWhiteSpace(notes)
-        && (notes.StartsWith("Reintegro por envío detenido", StringComparison.OrdinalIgnoreCase)
-            || notes.StartsWith("Devolución de envío", StringComparison.OrdinalIgnoreCase));
 
     private static string FormatCreditStatus(StoreCreditStatus status) => status switch
     {

@@ -103,9 +103,9 @@ public class WpfPrinterService : IPrinterService
             : businessName.Trim();
 
         var resolvedCurrency = CurrencyFormatter.NormalizeCurrencyCode(currencyCode ?? settings?.CurrencyCode);
-        var formattedUnitPrice = CurrencyFormatter.Format(movement.UnitPrice, resolvedCurrency);
-        var formattedSubtotal = CurrencyFormatter.Format(movement.BaseSubtotalAmount, resolvedCurrency);
-        var formattedTotal = CurrencyFormatter.Format(movement.TotalAmount, resolvedCurrency);
+        var formattedUnitPrice = CurrencyFormatter.Format(movement.UnitPrice, resolvedCurrency, includeCodePrefix: false);
+        var formattedSubtotal = CurrencyFormatter.Format(movement.BaseSubtotalAmount, resolvedCurrency, includeCodePrefix: false);
+        var formattedTotal = CurrencyFormatter.Format(movement.TotalAmount, resolvedCurrency, includeCodePrefix: false);
 
         var isExit = movement.MovementType == MovementType.Exit;
         var ticketHeader = isExit ? "COMPROBANTE DE VENTA" : "COMPROBANTE DE ENTRADA";
@@ -204,7 +204,7 @@ public class WpfPrinterService : IPrinterService
                 Margin = new Thickness(0, 2, 0, 0),
                 FontSize = 9.5
             }));
-            feeRow.Cells.Add(new TableCell(new Paragraph(new Run($"+{CurrencyFormatter.Format(movement.CommissionAmount, resolvedCurrency)}"))
+            feeRow.Cells.Add(new TableCell(new Paragraph(new Run($"+{CurrencyFormatter.Format(movement.CommissionAmount, resolvedCurrency, includeCodePrefix: false)}"))
             {
                 Margin = new Thickness(0, 2, 0, 0),
                 FontSize = 9.5,
@@ -228,7 +228,7 @@ public class WpfPrinterService : IPrinterService
 
         document.Blocks.Add(CreateDividerParagraph());
 
-        document.Blocks.Add(CreateTotalHighlightParagraph($"TOTAL ({resolvedCurrency}): {formattedTotal}"));
+        document.Blocks.Add(CreateTotalHighlightParagraph($"TOTAL: {formattedTotal}"));
 
         if (isExit && movement.PaymentMethod == PaymentMethodType.StoreCredit)
         {
@@ -293,10 +293,10 @@ public class WpfPrinterService : IPrinterService
             : businessName.Trim();
 
         var resolvedCurrency = CurrencyFormatter.NormalizeCurrencyCode(currencyCode ?? settings?.CurrencyCode);
-        var formattedUnitPrice = CurrencyFormatter.Format(ticket.UnitPrice, resolvedCurrency);
-        var formattedSubtotal = CurrencyFormatter.Format(ticket.ResolvedSubtotal, resolvedCurrency);
-        var formattedShippingFee = CurrencyFormatter.Format(ticket.ShippingFee, resolvedCurrency);
-        var formattedStoreCollectable = CurrencyFormatter.Format(ticket.StoreCollectableAmount, resolvedCurrency);
+        var formattedUnitPrice = CurrencyFormatter.Format(ticket.UnitPrice, resolvedCurrency, includeCodePrefix: false);
+        var formattedSubtotal = CurrencyFormatter.Format(ticket.ResolvedSubtotal, resolvedCurrency, includeCodePrefix: false);
+        var formattedShippingFee = CurrencyFormatter.Format(ticket.ShippingFee, resolvedCurrency, includeCodePrefix: false);
+        var formattedStoreCollectable = CurrencyFormatter.Format(ticket.StoreCollectableAmount, resolvedCurrency, includeCodePrefix: false);
         var folioCode = $"#ENV-{ticket.MovementId:0000}";
 
         var document = CreateThermalBaseDocument(fontSize: 10.2);
@@ -465,7 +465,7 @@ public class WpfPrinterService : IPrinterService
                 Margin = new Thickness(0, 2, 0, 0),
                 FontSize = 9.5
             }));
-            surchargeRow.Cells.Add(new TableCell(new Paragraph(new Run($"+{CurrencyFormatter.Format(ticket.CommissionAmount, resolvedCurrency)}"))
+            surchargeRow.Cells.Add(new TableCell(new Paragraph(new Run($"+{CurrencyFormatter.Format(ticket.CommissionAmount, resolvedCurrency, includeCodePrefix: false)}"))
             {
                 Margin = new Thickness(0, 2, 0, 0),
                 FontSize = 9.5,
@@ -490,8 +490,8 @@ public class WpfPrinterService : IPrinterService
         document.Blocks.Add(CreateDividerParagraph());
 
         var totalCaption = ticket.ShippingPaidByCustomerOnDelivery
-            ? $"COBRAR PRODUCTOS ({resolvedCurrency}): {formattedStoreCollectable}"
-            : $"VALOR ENVÍO ({resolvedCurrency}): {formattedStoreCollectable}";
+            ? $"COBRAR PRODUCTOS: {formattedStoreCollectable}"
+            : $"VALOR ENVÍO: {formattedStoreCollectable}";
 
         document.Blocks.Add(CreateTotalHighlightParagraph(
             totalCaption,
@@ -740,11 +740,11 @@ public class WpfPrinterService : IPrinterService
                 ? currencyCode
                 : (!string.IsNullOrWhiteSpace(receipt.CurrencyCode) ? receipt.CurrencyCode : settings?.CurrencyCode));
 
-        var formattedOriginal = CurrencyFormatter.Format(receipt.OriginalAmount, resolvedCurrency);
-        var formattedPrevious = CurrencyFormatter.Format(receipt.PreviousPaymentsTotal, resolvedCurrency);
-        var formattedLast = CurrencyFormatter.Format(receipt.LastPaymentAmount, resolvedCurrency);
-        var formattedTotalPaid = CurrencyFormatter.Format(receipt.TotalPaid, resolvedCurrency);
-        var formattedRemaining = CurrencyFormatter.Format(receipt.RemainingBalance, resolvedCurrency);
+        var formattedOriginal = CurrencyFormatter.Format(receipt.OriginalAmount, resolvedCurrency, includeCodePrefix: false);
+        var formattedPrevious = CurrencyFormatter.Format(receipt.PreviousPaymentsTotal, resolvedCurrency, includeCodePrefix: false);
+        var formattedLast = CurrencyFormatter.Format(receipt.LastPaymentAmount, resolvedCurrency, includeCodePrefix: false);
+        var formattedTotalPaid = CurrencyFormatter.Format(receipt.TotalPaid, resolvedCurrency, includeCodePrefix: false);
+        var formattedRemaining = CurrencyFormatter.Format(receipt.RemainingBalance, resolvedCurrency, includeCodePrefix: false);
 
         var document = CreateThermalBaseDocument(fontSize: 10.2);
 
@@ -827,7 +827,7 @@ public class WpfPrinterService : IPrinterService
             var excessLabel = receipt.OverpaymentMode == OverpaymentHandlingMode.CreditBalance
                 ? "Saldo a favor"
                 : "Cambio devuelto";
-            AddSummaryRow(rowGroup, excessLabel, CurrencyFormatter.Format(receipt.ExcessAmount, resolvedCurrency));
+            AddSummaryRow(rowGroup, excessLabel, CurrencyFormatter.Format(receipt.ExcessAmount, resolvedCurrency, includeCodePrefix: false));
         }
         AddSummaryRow(rowGroup, "Total pagado", formattedTotalPaid, bold: true);
         AddSummaryRow(rowGroup, "Saldo pendiente", formattedRemaining, bold: true);
@@ -837,7 +837,7 @@ public class WpfPrinterService : IPrinterService
         document.Blocks.Add(CreateDividerParagraph());
 
         document.Blocks.Add(CreateTotalHighlightParagraph(
-            $"ESTADO: {receipt.CreditStatusLabel.ToUpperInvariant()} ({resolvedCurrency})",
+            $"ESTADO: {receipt.CreditStatusLabel.ToUpperInvariant()}",
             alignment: TextAlignment.Center,
             fontSize: 10.5,
             bottomMargin: 6));

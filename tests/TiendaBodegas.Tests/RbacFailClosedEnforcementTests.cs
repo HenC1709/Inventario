@@ -204,6 +204,154 @@ public sealed class RbacFailClosedEnforcementTests : IDisposable
         Assert.False(mainVm.CanAccessSettings);
     }
 
+    [Fact]
+    public void SellerRole_CannotAccessRestrictedNavigationUserAdministrationOrPrivilegedActions()
+    {
+        using var provider = BuildServiceProvider();
+        var auth = provider.GetRequiredService<IAuthService>();
+        var users = provider.GetRequiredService<IUserService>();
+        var catalog = provider.GetRequiredService<ICatalogService>();
+        var dispatches = provider.GetRequiredService<IDispatchService>();
+        var credits = provider.GetRequiredService<IStoreCreditService>();
+        var audit = provider.GetRequiredService<IEmployeeAuditService>();
+        var qrCode = provider.GetRequiredService<IQrCodeService>();
+
+        var admin = auth.RegisterInitialAdministrator("admin", "Empleador", "AdminPass123");
+        var seller = users.CreateUser("empleado1", "Sofía Empleada", "Empleado123", UserRole.Seller);
+
+        var supplier = catalog.GetAllSuppliers().First();
+        var product = catalog.GetAllProducts().First();
+
+        var pendingOrder = dispatches.CreatePendingDispatch(new CreateDispatchRequest(
+            product.Id,
+            1,
+            "Cliente Pendiente",
+            "Calle 1 #10-20",
+            DispatchPaymentMethod.CashOnDelivery));
+        var approvedOrder = dispatches.CreatePendingDispatch(new CreateDispatchRequest(
+            product.Id,
+            1,
+            "Cliente Aprobado",
+            "Calle 2 #20-30",
+            DispatchPaymentMethod.CashOnDelivery));
+        dispatches.ApproveDispatch(approvedOrder.Id);
+
+        var credit = credits.CreateManualCredit(new CreateStoreCreditRequest(
+            "Cliente Cartera",
+            100m,
+            "Compra fiada",
+            CustomerDocument: "1020304050"));
+        var payment = credits.RegisterPayment(new RegisterStoreCreditPaymentRequest(
+            credit.Id,
+            25m,
+            PaymentMethodType.Cash));
+
+        var pendingQrPayload = qrCode.CreateDispatchConfirmationQr(pendingOrder).Payload;
+        var approvedQrPayload = qrCode.CreateDispatchConfirmationQr(approvedOrder).Payload;
+
+        // Verify explicit role permission matrix for Seller.
+        Assert.True(RolePermissions.CanAccess(UserRole.Seller, AccessArea.Dashboard));
+        Assert.True(RolePermissions.CanAccess(UserRole.Seller, AccessArea.Inventory));
+        Assert.True(RolePermissions.CanAccess(UserRole.Seller, AccessArea.Sales));
+        Assert.True(RolePermissions.CanAccess(UserRole.Seller, AccessArea.Dispatches));
+        Assert.True(RolePermissions.CanAccess(UserRole.Seller, AccessArea.StoreCredits));
+        Assert.False(RolePermissions.CanAccess(UserRole.Seller, AccessArea.Suppliers));
+        Assert.False(RolePermissions.CanAccess(UserRole.Seller, AccessArea.Audit));
+        Assert.False(RolePermissions.CanAccess(UserRole.Seller, AccessArea.Reports));
+        Assert.False(RolePermissions.CanAccess(UserRole.Seller, AccessArea.Settings));
+
+        // Sign in as existing employee (Seller).
+        auth.Logout();
+        auth.Login("empleado1", "Empleado123");
+
+        // 1. User administration and recovery key endpoints must be blocked for Seller.
+        Assert.Throws<InvalidOperationException>(() => users.GetUsers());
+        Assert.Throws<InvalidOperationException>(() => users.CreateUser("intruder", "Intruso", "Pass1234", UserRole.Seller));
+        Assert.Throws<InvalidOperationException>(() => users.SetActive(admin.Id, false));
+        Assert.Throws<InvalidOperationException>(() => users.ResetPassword(admin.Id, "HackPass123"));
+        Assert.Throws<InvalidOperationException>(() => users.HasAdminRecoveryKey());
+        Assert.Throws<InvalidOperationException>(() => users.RotateAdminRecoveryKey());
+
+        // 2. Catalog edits and supplier mutations must be blocked for Seller.
+        Assert.Throws<InvalidOperationException>(() => catalog.UpdateProduct(
+            product.Id, product.Name, product.SKU, product.Category, product.SupplierId, product.PurchasePrice, product.SalePrice + 1m, product.MinStock));
+        Assert.Throws<InvalidOperationException>(() => catalog.UpdateSupplier(
+            supplier.Id, supplier.Name, supplier.Contact, supplier.MainCategory, supplier.Status, supplier.Code));
+        Assert.Throws<InvalidOperationException>(() => catalog.DeleteSupplier(supplier.Id));
+
+        // 3. Dispatch approval/dispatch/stop/return must be blocked for Seller.
+        Assert.Throws<InvalidOperationException>(() => dispatches.ApproveDispatch(pendingOrder.Id));
+        Assert.Throws<InvalidOperationException>(() => dispatches.MarkDispatched(approvedOrder.Id));
+        Assert.Throws<InvalidOperationException>(() => dispatches.StopDispatch(pendingOrder.Id, "No autorizado"));
+        Assert.Throws<InvalidOperationException>(() => dispatches.ReturnDispatch(approvedOrder.Id, "No autorizado"));
+
+        // 4. Store credit reversal/cancellation and audit events must be blocked for Seller, while installment payment is allowed.
+        Assert.Throws<InvalidOperationException>(() => credits.ReversePayment(new ReverseStoreCreditPaymentRequest(credit.Id, payment.Id, "Intento empleado")));
+        Assert.Throws<InvalidOperationException>(() => credits.CancelCredit(credit.Id, "Intento empleado"));
+        Assert.Throws<InvalidOperationException>(() => audit.GetEmployeeAuditEvents());
+
+        var allowedPayment = credits.RegisterPayment(new RegisterStoreCreditPaymentRequest(
+            credit.Id,
+            15m,
+            PaymentMethodType.Cash));
+        Assert.Equal(seller.UserGuid, allowedPayment.ReceivedByGuid);
+
+        // 5. MainViewModel blocks navigation to Suppliers, Audit, Reports, and Settings while allowing Dashboard/Inventory/Sales/Dispatches/StoreCredits.
+        var mainVm = provider.GetRequiredService<MainViewModel>();
+        mainVm.StartSession();
+        Assert.False(mainVm.CanAccessSuppliers);
+        Assert.False(mainVm.CanAccessAudit);
+        Assert.False(mainVm.CanAccessReports);
+        Assert.False(mainVm.CanAccessSettings);
+
+        mainVm.ShowSuppliersCommand.Execute(null);
+        Assert.IsNotType<SuppliersViewModel>(mainVm.CurrentViewModel);
+
+        mainVm.ShowAuditCommand.Execute(null);
+        Assert.IsNotType<AuditViewModel>(mainVm.CurrentViewModel);
+
+        mainVm.ShowReportsCommand.Execute(null);
+        Assert.IsNotType<ReportsViewModel>(mainVm.CurrentViewModel);
+
+        mainVm.ShowSettingsCommand.Execute(null);
+        Assert.IsNotType<SettingsViewModel>(mainVm.CurrentViewModel);
+
+        mainVm.ShowInventoryCommand.Execute(null);
+        Assert.IsType<InventoryViewModel>(mainVm.CurrentViewModel);
+        mainVm.ShowSalesCommand.Execute(null);
+        Assert.IsType<MovementsViewModel>(mainVm.CurrentViewModel);
+        mainVm.ShowDispatchesCommand.Execute(null);
+        Assert.IsType<DispatchesViewModel>(mainVm.CurrentViewModel);
+        mainVm.ShowStoreCreditsCommand.Execute(null);
+        Assert.IsType<StoreCreditsViewModel>(mainVm.CurrentViewModel);
+
+        // 6. Operational ViewModels expose read/limited capabilities only (no admin approvals or cancellations).
+        var dispVm = provider.GetRequiredService<DispatchesViewModel>();
+        dispVm.LoadData();
+        Assert.False(dispVm.CanManageDispatches);
+
+        var credVm = provider.GetRequiredService<StoreCreditsViewModel>();
+        credVm.LoadData();
+        Assert.False(credVm.CanCancelCredits);
+
+        var qrVm = new QrScannerViewModel(
+            provider.GetRequiredService<IQrScannerService>(),
+            provider.GetRequiredService<IDialogService>(),
+            dispatchService: dispatches,
+            authService: auth);
+        Assert.False(qrVm.CanManageDispatches);
+
+        qrVm.ScannedInputText = pendingQrPayload;
+        qrVm.ScanTextCommand.Execute(null);
+        Assert.True(qrVm.CurrentResult!.IsAuthentic);
+        Assert.False(qrVm.CanApproveDispatch);
+
+        qrVm.ScannedInputText = approvedQrPayload;
+        qrVm.ScanTextCommand.Execute(null);
+        Assert.True(qrVm.CurrentResult!.IsAuthentic);
+        Assert.False(qrVm.CanMarkDispatchSent);
+    }
+
     private ServiceProvider BuildServiceProvider()
     {
         var services = new ServiceCollection();

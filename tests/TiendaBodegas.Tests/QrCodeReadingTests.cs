@@ -163,7 +163,8 @@ public class QrCodeReadingTests : IDisposable
         // Tampered movement receipt
         var movement = inventory.GetMovementDetails().First();
         var validMovQr = qrCodeService.CreateMovementTicketQr(movement);
-        var fakeMovPayload = validMovQr.Payload[..^codeLen] + (validMovQr.VerificationCode == "ABCDEF12" ? "12345678" : "ABCDEF12");
+        var fakeCode = validMovQr.VerificationCode == "ABCDEF1234567890" ? "1234567890ABCDEF" : "ABCDEF1234567890";
+        var fakeMovPayload = validMovQr.Payload[..^codeLen] + fakeCode;
         var movResolution = qrScanner.ResolveScannedText(fakeMovPayload);
         Assert.Equal(QrScanResultKind.Tampered, movResolution.Kind);
         Assert.False(movResolution.IsAuthentic);
@@ -203,17 +204,17 @@ public class QrCodeReadingTests : IDisposable
             DispatchPaymentMethod.CashOnDelivery));
 
         var authenticQr = qrCodeService.CreateDispatchConfirmationQr(order);
-        Assert.Equal(8, authenticQr.VerificationCode.Length);
+        Assert.Equal(QrPayloadBuilder.VerificationCodeLength, authenticQr.VerificationCode.Length);
 
-        // 2. Hyphenated short fallback code resolves authentically
-        var hyphenatedCode = $"{authenticQr.VerificationCode[..4]}-{authenticQr.VerificationCode[4..]}";
+        // 2. Hyphenated fallback code resolves authentically
+        var hyphenatedCode = $"{authenticQr.VerificationCode[..4]}-{authenticQr.VerificationCode[4..8]}-{authenticQr.VerificationCode[8..12]}-{authenticQr.VerificationCode[12..]}";
         var fallbackResult = qrScanner.ResolveScannedText(hyphenatedCode);
         Assert.Equal(QrScanResultKind.Dispatch, fallbackResult.Kind);
         Assert.True(fallbackResult.IsAuthentic);
 
         // 3. Forged payload using plain unkeyed SHA-256 must be rejected as tampered
-        var seed = $"ENV|{order.Id}|{order.ProductSku}|{order.Quantity}|{order.RecipientName.Trim()}|{order.CreatedAt:yyyyMMddHHmm}";
-        var plainShaCode = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(seed)))[..8];
+        var seed = $"ENV|{order.Id}|{order.ProductSku}|{order.Quantity}|{QrPayloadBuilder.SanitizeSegment(order.RecipientName)}|{order.CreatedAt:yyyyMMddHHmm}";
+        var plainShaCode = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(seed)))[..QrPayloadBuilder.VerificationCodeLength];
         var plainShaPayload = $"SF:ENV|{order.FolioCode}|{order.ProductSku}|{order.Quantity}|{plainShaCode}";
         var plainShaResult = qrScanner.ResolveScannedText(plainShaPayload);
         Assert.Equal(QrScanResultKind.Tampered, plainShaResult.Kind);

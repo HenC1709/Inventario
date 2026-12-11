@@ -152,6 +152,7 @@ public class SqliteBackupService : IDatabaseBackupService
                 {
                     stagedConnection.Open();
                     stagedConnection.BackupDatabase(liveConnection);
+                    SqliteDataContext.TryCheckpointWal(liveConnection);
                     _liveRestoreHook?.Invoke(liveConnection);
                 }
 
@@ -213,6 +214,7 @@ public class SqliteBackupService : IDatabaseBackupService
                 using var verifiedConnection = stagingContext.CreateRawOpenConnection();
                 VerifyIntegrityAndForeignKeys(verifiedConnection, "La copia de seguridad presenta errores de integridad tras la migración.");
                 VerifyRequiredTables(verifiedConnection, RequiredPostMigrationTables);
+                SqliteDataContext.TryCheckpointWal(verifiedConnection);
             }
 
             SqliteConnection.ClearAllPools();

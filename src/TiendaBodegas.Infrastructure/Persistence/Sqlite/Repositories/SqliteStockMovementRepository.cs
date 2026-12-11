@@ -14,7 +14,7 @@ public class SqliteStockMovementRepository : IStockMovementRepository
     private const string SelectColumns =
         "Id, Date, ProductId, Quantity, MovementType, Notes, PerformedByGuid, PerformedByName, "
         + "PaymentMethod, PaymentReference, CustomerName, CommissionPercent, CommissionAmount, NetAmount, FeeAddedToCustomer, "
-        + "UnitPrice, CurrencyCode, ProductSku";
+        + "UnitPrice, CurrencyCode, ProductSku, OriginType, ShippingFee";
 
     private readonly SqliteDataContext _context;
 
@@ -120,12 +120,12 @@ public class SqliteStockMovementRepository : IStockMovementRepository
             INSERT INTO StockMovements (
                 Date, ProductId, Quantity, MovementType, Notes, PerformedByGuid, PerformedByName,
                 PaymentMethod, PaymentReference, CustomerName, CommissionPercent, CommissionAmount, NetAmount, FeeAddedToCustomer,
-                UnitPrice, CurrencyCode, ProductSku
+                UnitPrice, CurrencyCode, ProductSku, OriginType, ShippingFee
             )
             VALUES (
                 @Date, @ProductId, @Quantity, @MovementType, @Notes, @PerformedByGuid, @PerformedByName,
                 @PaymentMethod, @PaymentReference, @CustomerName, @CommissionPercent, @CommissionAmount, @NetAmount, @FeeAddedToCustomer,
-                @UnitPrice, @CurrencyCode, @ProductSku
+                @UnitPrice, @CurrencyCode, @ProductSku, @OriginType, @ShippingFee
             );
             SELECT last_insert_rowid();
             """;
@@ -148,6 +148,8 @@ public class SqliteStockMovementRepository : IStockMovementRepository
             movement.UnitPrice.HasValue ? movement.UnitPrice.Value.ToString(CultureInfo.InvariantCulture) : DBNull.Value);
         command.Parameters.AddWithValue("@CurrencyCode", movement.CurrencyCode ?? string.Empty);
         command.Parameters.AddWithValue("@ProductSku", movement.ProductSku ?? string.Empty);
+        command.Parameters.AddWithValue("@OriginType", (int)movement.OriginType);
+        command.Parameters.AddWithValue("@ShippingFee", movement.ShippingFee.ToString(CultureInfo.InvariantCulture));
 
         var newId = Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
         movement.AssignId(newId);
@@ -173,7 +175,8 @@ public class SqliteStockMovementRepository : IStockMovementRepository
                     SET UnitPrice = @UnitPrice,
                         CommissionAmount = @CommissionAmount,
                         NetAmount = @NetAmount,
-                        CurrencyCode = @CurrencyCode
+                        CurrencyCode = @CurrencyCode,
+                        ShippingFee = @ShippingFee
                     WHERE Id = @Id;
                     """;
                 command.Parameters.AddWithValue("@Id", movement.Id);
@@ -183,6 +186,7 @@ public class SqliteStockMovementRepository : IStockMovementRepository
                 command.Parameters.AddWithValue("@CommissionAmount", movement.CommissionAmount.ToString(CultureInfo.InvariantCulture));
                 command.Parameters.AddWithValue("@NetAmount", movement.NetAmount.ToString(CultureInfo.InvariantCulture));
                 command.Parameters.AddWithValue("@CurrencyCode", movement.CurrencyCode ?? string.Empty);
+                command.Parameters.AddWithValue("@ShippingFee", movement.ShippingFee.ToString(CultureInfo.InvariantCulture));
                 command.ExecuteNonQuery();
             }
         });
@@ -211,6 +215,8 @@ public class SqliteStockMovementRepository : IStockMovementRepository
             : decimal.Parse(reader.GetString(15), CultureInfo.InvariantCulture);
         var currencyCode = reader.IsDBNull(16) ? string.Empty : reader.GetString(16);
         var productSku = reader.IsDBNull(17) ? string.Empty : reader.GetString(17);
+        var originType = reader.IsDBNull(18) ? MovementOriginType.Standard : (MovementOriginType)reader.GetInt32(18);
+        var shippingFee = reader.IsDBNull(19) ? 0m : decimal.Parse(reader.GetString(19), CultureInfo.InvariantCulture);
 
         var movement = new StockMovement(
             productId,
@@ -229,7 +235,9 @@ public class SqliteStockMovementRepository : IStockMovementRepository
             feeAddedToCustomer,
             unitPrice,
             currencyCode,
-            productSku);
+            productSku,
+            originType,
+            shippingFee);
         movement.AssignId(id);
         return movement;
     }

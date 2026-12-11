@@ -208,7 +208,9 @@ public class DispatchManager : IDispatchService
                 breakdown.AddedToCustomer,
                 unitPrice: product.SalePrice,
                 currencyCode: settings.CurrencyCode,
-                productSku: product.SKU);
+                productSku: product.SKU,
+                originType: MovementOriginType.Dispatch,
+                shippingFee: shippingPaidByCustomer ? 0m : shippingFee);
             _movementRepository.Add(movement);
 
             var order = new DispatchOrder(
@@ -395,7 +397,8 @@ public class DispatchManager : IDispatchService
                     actor,
                     unitPrice: order.UnitPrice,
                     currencyCode: restoreCurrency,
-                    productSku: order.ProductSku));
+                    productSku: order.ProductSku,
+                    originType: MovementOriginType.DispatchRestore));
                 restoredDelta = order.Quantity;
             }
 
@@ -449,7 +452,8 @@ public class DispatchManager : IDispatchService
                     actor,
                     unitPrice: order.UnitPrice,
                     currencyCode: restoreCurrency,
-                    productSku: order.ProductSku));
+                    productSku: order.ProductSku,
+                    originType: MovementOriginType.DispatchRestore));
                 restoredDelta = order.Quantity;
             }
 

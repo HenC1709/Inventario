@@ -200,6 +200,113 @@ public sealed class QrVerificationHardeningTests : IDisposable
         Assert.Equal("$1,250,000", withoutPrefix);
     }
 
+    [Fact]
+    public void QrSigningKey_IsProtectedWithDpapiAtRest_AndUpgradesLegacyPlaintextHexInPlace()
+    {
+        byte[] generatedKey;
+        using (var provider = BuildProvider())
+        {
+            DependencyInjection.InitializeDatabase(provider);
+            var keyProvider = provider.GetRequiredService<IQrSigningKeyProvider>();
+            generatedKey = keyProvider.GetQrHmacKey();
+            Assert.Equal(32, generatedKey.Length);
+
+            var dataContext = provider.GetRequiredService<TiendaBodegas.Infrastructure.Persistence.Sqlite.SqliteDataContext>();
+            using var connection = dataContext.CreateOpenConnection();
+            using var readCmd = connection.CreateCommand();
+            readCmd.CommandText = "SELECT SecretHex FROM SecurityKeys WHERE Name = 'QrHmacSha256';";
+            var stored = readCmd.ExecuteScalar() as string;
+
+            Assert.NotNull(stored);
+            Assert.StartsWith("DPAPI:", stored, StringComparison.Ordinal);
+            Assert.DoesNotContain(Convert.ToHexString(generatedKey), stored, StringComparison.OrdinalIgnoreCase);
+
+            // Simulate a legacy database containing a plaintext hex key and verify transparent upgrade.
+            var legacyKey = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+            var legacyHex = Convert.ToHexString(legacyKey);
+            using (var updateCmd = connection.CreateCommand())
+            {
+                updateCmd.CommandText = "UPDATE SecurityKeys SET SecretHex = @Hex WHERE Name = 'QrHmacSha256';";
+                updateCmd.Parameters.AddWithValue("@Hex", legacyHex);
+                updateCmd.ExecuteNonQuery();
+            }
+
+            if (keyProvider is TiendaBodegas.Infrastructure.Persistence.Sqlite.SqliteQrSigningKeyProvider sqliteProvider)
+                sqliteProvider.InvalidateCache();
+
+            var upgradedKey = keyProvider.GetQrHmacKey();
+            Assert.Equal(legacyKey, upgradedKey);
+
+            var storedAfterUpgrade = readCmd.ExecuteScalar() as string;
+            Assert.NotNull(storedAfterUpgrade);
+            Assert.StartsWith("DPAPI:", storedAfterUpgrade, StringComparison.Ordinal);
+            Assert.DoesNotContain(legacyHex, storedAfterUpgrade, StringComparison.OrdinalIgnoreCase);
+            generatedKey = legacyKey;
+        }
+
+        using (var restarted = BuildProvider())
+        {
+            var reloaded = restarted.GetRequiredService<IQrSigningKeyProvider>().GetQrHmacKey();
+            Assert.Equal(generatedKey, reloaded);
+        }
+    }
+
+    [Fact]
+    public void QrParserAndScanner_RejectExtraSegmentsSwappedMovementPrefixAndSanitizeDispatchRecipient()
+    {
+        using var provider = BuildProvider();
+        DependencyInjection.InitializeDatabase(provider);
+
+        var catalog = provider.GetRequiredService<ICatalogService>();
+        var inventory = provider.GetRequiredService<IInventoryService>();
+        var dispatchService = provider.GetRequiredService<IDispatchService>();
+        var qrCodeService = provider.GetRequiredService<IQrCodeService>();
+        var qrScanner = provider.GetRequiredService<IQrScannerService>();
+
+        var product = catalog.CreateProduct("Teclado Mecánico", "TEC-01", "Periféricos", null, 80000m, 150000m, 2);
+        inventory.RegisterEntry(product.Id, 5, "Compra inicial");
+
+        var entryMovement = inventory.GetMovementDetails()
+            .First(m => m.ProductId == product.Id && m.MovementType == MovementType.Entry);
+        var entryQr = qrCodeService.CreateMovementTicketQr(entryMovement);
+        Assert.Equal(16, entryQr.VerificationCode.Length);
+
+        // Changing #C- to #V- with the original HMAC tag must be rejected as Tampered.
+        var swappedPrefixPayload = entryQr.Payload.Replace("|#C-", "|#V-", StringComparison.Ordinal);
+        var swappedResult = qrScanner.ResolveScannedText(swappedPrefixPayload);
+        Assert.Equal(QrScanResultKind.Tampered, swappedResult.Kind);
+        Assert.False(swappedResult.IsAuthentic);
+
+        // Appending extra pipe segments must fail strict TryParse and resolve as Tampered.
+        var extraSegmentPayload = entryQr.Payload + "|extra";
+        Assert.False(QrPayloadBuilder.TryParse(extraSegmentPayload, out _));
+        var extraResult = qrScanner.ResolveScannedText(extraSegmentPayload);
+        Assert.Equal(QrScanResultKind.Tampered, extraResult.Kind);
+        Assert.False(extraResult.IsAuthentic);
+
+        // Dispatch recipient containing '|' must be sanitized identically during signing and verification.
+        var order = dispatchService.CreatePendingDispatch(new CreateDispatchRequest(
+            product.Id,
+            1,
+            "Ana|Pérez",
+            "Calle 1 #2-3",
+            DispatchPaymentMethod.CashOnDelivery));
+        var dispatchQr = qrCodeService.CreateDispatchConfirmationQr(order);
+        var dispatchResult = qrScanner.ResolveScannedText(dispatchQr.Payload);
+        Assert.Equal(QrScanResultKind.Dispatch, dispatchResult.Kind);
+        Assert.True(dispatchResult.IsAuthentic);
+
+        Assert.False(QrPayloadBuilder.TryParse(dispatchQr.Payload + "|extra", out _));
+        var extraDispatchResult = qrScanner.ResolveScannedText(dispatchQr.Payload + "|extra");
+        Assert.Equal(QrScanResultKind.Tampered, extraDispatchResult.Kind);
+        Assert.False(extraDispatchResult.IsAuthentic);
+
+        var key = provider.GetRequiredService<IQrSigningKeyProvider>().GetQrHmacKey();
+        var (_, codeWithPipe) = QrPayloadBuilder.BuildDispatchPayload(order.Id, order.ProductSku, order.Quantity, "Ana|Pérez", order.CreatedAt, key);
+        var (_, codeWithDash) = QrPayloadBuilder.BuildDispatchPayload(order.Id, order.ProductSku, order.Quantity, "Ana-Pérez", order.CreatedAt, key);
+        Assert.Equal(codeWithDash, codeWithPipe);
+    }
+
     private ServiceProvider BuildProvider()
     {
         var services = new ServiceCollection();

@@ -73,8 +73,8 @@
                               VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="24,18,24,22">
-                        <!-- Entrada de escaneo (lector USB/Bluetooth, pegado o código corto de 8 caracteres) -->
-                        <TextBlock Text="Código QR escaneado o código de 8 caracteres"
+                        <!-- Entrada de escaneo (lector USB/Bluetooth, pegado o código de 16 caracteres) -->
+                        <TextBlock Text="Código QR escaneado o código de 16 caracteres"
                                    FontSize="12"
                                    FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
@@ -82,14 +82,14 @@
 
                         <TextBox x:Name="ScanInputTextBox"
                                  Text="{Binding ScannedInputText, UpdateSourceTrigger=PropertyChanged}"
-                                 Tag="Escanee aquí con su lector o escriba el código (ej. A4F29C1B o SF:PRD|...)"
+                                 Tag="Escanee aquí con su lector o escriba el código (ej. A4F29C1B7E3D08A5 o SF:PRD|...)"
                                  AutomationProperties.Name="Campo para escanear o escribir código QR"
                                  Style="{StaticResource ModernTextBoxStyle}"
                                  KeyDown="ScanInputTextBox_KeyDown" />
 
                         <WrapPanel Orientation="Horizontal" Margin="0,10,0,12">
                             <Button Content="Verificar código"
-                                    ToolTip="Valida el código QR o el código de 8 caracteres escrito arriba (Enter)"
+                                    ToolTip="Valida el código QR o el código de 16 caracteres escrito arriba (Enter)"
                                     Command="{Binding ScanTextCommand}"
                                     Style="{StaticResource PrimaryButtonStyle}"
                                     Margin="0,0,8,4" />
@@ -275,7 +275,7 @@
                                 CornerRadius="14"
                                 Padding="18"
                                 Visibility="{Binding HasNoResult, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="Listo para leer. Apunte su lector QR hacia la etiqueta o el ticket, cargue una imagen PNG/JPG, o escriba el código corto de 8 caracteres."
+                            <TextBlock Text="Listo para leer. Apunte su lector QR hacia la etiqueta o el ticket, cargue una imagen PNG/JPG, o escriba el código de 16 caracteres."
                                        FontSize="12.5"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        TextAlignment="Center"

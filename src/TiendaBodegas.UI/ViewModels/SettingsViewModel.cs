@@ -432,9 +432,11 @@ public partial class SettingsViewModel : ValidatableViewModel
         {
             // Cancelled by database restore or session sign-out.
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or OverflowException or IOException or UnauthorizedAccessException)
         {
-            SetErrorStatus(ex.Message);
+            SetErrorStatus(ex is OverflowException
+                ? "La tasa de cambio excede el rango seguro y se canceló la conversión para proteger los precios."
+                : ex.Message);
         }
         finally
         {

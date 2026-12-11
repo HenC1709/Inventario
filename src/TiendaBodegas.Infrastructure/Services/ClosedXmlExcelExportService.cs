@@ -370,7 +370,7 @@ public class ClosedXmlExcelExportService : IExcelExportService
             resolvedBusiness,
             "Auditoría Separada por Empleado (GUID)",
             $"Moneda: {resolvedCurrency} · Cuentas: {summaryRows.Count}",
-            columnCount: 11);
+            columnCount: 13);
 
         var summaryHeaders = new[]
         {
@@ -384,15 +384,17 @@ public class ClosedXmlExcelExportService : IExcelExportService
             $"MONTO VENTAS ({resolvedCurrency})",
             "ENTRADAS",
             "AJUSTES INV.",
-            "ENVÍOS"
+            "ENVÍOS",
+            "ABONOS CARTERA",
+            $"RECAUDO CARTERA ({resolvedCurrency})"
         };
 
-        WriteTableHeader(summarySheet, rowIndex: 5, summaryHeaders, rightAlignedColumns: [6, 7, 8, 9, 10, 11]);
+        WriteTableHeader(summarySheet, rowIndex: 5, summaryHeaders, rightAlignedColumns: [6, 7, 8, 9, 10, 11, 12, 13]);
 
         var summaryRow = 6;
         if (summaryRows.Count == 0)
         {
-            WriteEmptyNotice(summarySheet, summaryRow, "No hay cuentas de usuario registradas para auditar.", columnCount: 11);
+            WriteEmptyNotice(summarySheet, summaryRow, "No hay cuentas de usuario registradas para auditar.", columnCount: 13);
         }
         else
         {
@@ -410,13 +412,15 @@ public class ClosedXmlExcelExportService : IExcelExportService
                 SetIntegerCell(summarySheet.Cell(summaryRow, 9), item.EntriesCount);
                 SetIntegerCell(summarySheet.Cell(summaryRow, 10), item.AdjustmentsCount);
                 SetIntegerCell(summarySheet.Cell(summaryRow, 11), item.DispatchesCount);
+                SetIntegerCell(summarySheet.Cell(summaryRow, 12), item.CreditPaymentsCount);
+                SetCurrencyCell(summarySheet.Cell(summaryRow, 13), item.CreditCollectedAmount, currencyFormat);
 
-                StyleDataRow(summarySheet, summaryRow, columnCount: 11);
+                StyleDataRow(summarySheet, summaryRow, columnCount: 13);
                 summaryRow++;
             }
         }
 
-        ConfigureSheetLayout(summarySheet, headerRow: 5, lastTableRow: Math.Max(5, summaryRows.Count + 5), columnWidths: [22, 16, 38, 15, 13, 10, 16, 18, 11, 13, 10]);
+        ConfigureSheetLayout(summarySheet, headerRow: 5, lastTableRow: Math.Max(5, summaryRows.Count + 5), columnWidths: [22, 16, 38, 15, 13, 10, 16, 18, 11, 13, 10, 15, 20]);
 
         var eventsSheet = workbook.Worksheets.Add("Auditoría Detallada");
         ComposeSheetHeader(
@@ -424,7 +428,7 @@ public class ClosedXmlExcelExportService : IExcelExportService
             resolvedBusiness,
             "Bitácora Detallada por GUID de Empleado",
             $"Eventos registrados: {eventRows.Count}",
-            columnCount: 10);
+            columnCount: 11);
 
         var eventHeaders = new[]
         {
@@ -437,15 +441,16 @@ public class ClosedXmlExcelExportService : IExcelExportService
             "SKU",
             "PRODUCTO",
             "VARIACIÓN",
+            $"MONTO ({resolvedCurrency})",
             "DETALLE"
         };
 
-        WriteTableHeader(eventsSheet, rowIndex: 5, eventHeaders, rightAlignedColumns: [9]);
+        WriteTableHeader(eventsSheet, rowIndex: 5, eventHeaders, rightAlignedColumns: [9, 10]);
 
         var eventRow = 6;
         if (eventRows.Count == 0)
         {
-            WriteEmptyNotice(eventsSheet, eventRow, "No existen eventos de auditoría para el criterio seleccionado.", columnCount: 10);
+            WriteEmptyNotice(eventsSheet, eventRow, "No existen eventos de auditoría para el criterio seleccionado.", columnCount: 11);
         }
         else
         {
@@ -466,13 +471,24 @@ public class ClosedXmlExcelExportService : IExcelExportService
                 deltaCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
                 deltaCell.Style.Font.Bold = true;
 
-                eventsSheet.Cell(eventRow, 10).Value = string.IsNullOrWhiteSpace(item.Notes) ? "-" : item.Notes;
-                StyleDataRow(eventsSheet, eventRow, columnCount: 10);
+                var amountCell = eventsSheet.Cell(eventRow, 10);
+                if (item.MonetaryAmount.HasValue)
+                {
+                    SetCurrencyCell(amountCell, item.MonetaryAmount.Value, currencyFormat);
+                }
+                else
+                {
+                    amountCell.Value = "-";
+                    amountCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+                }
+
+                eventsSheet.Cell(eventRow, 11).Value = string.IsNullOrWhiteSpace(item.Notes) ? "-" : item.Notes;
+                StyleDataRow(eventsSheet, eventRow, columnCount: 11);
                 eventRow++;
             }
         }
 
-        ConfigureSheetLayout(eventsSheet, headerRow: 5, lastTableRow: Math.Max(5, eventRows.Count + 5), columnWidths: [18, 20, 38, 13, 20, 13, 14, 28, 12, 38]);
+        ConfigureSheetLayout(eventsSheet, headerRow: 5, lastTableRow: Math.Max(5, eventRows.Count + 5), columnWidths: [18, 20, 38, 13, 20, 13, 14, 28, 12, 16, 38]);
         return SaveToBytes(workbook);
     }
 

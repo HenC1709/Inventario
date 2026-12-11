@@ -79,7 +79,7 @@ public class BackupObservabilityAndAppDataTests : IDisposable
         var inventoryVm = provider.GetRequiredService<InventoryViewModel>();
         var settingsVm = provider.GetRequiredService<SettingsViewModel>();
 
-        Assert.Equal(12, mainVm.InventoryCount);
+        Assert.Equal(100, mainVm.InventoryCount);
         Assert.Equal("USD", inventoryVm.CurrencyCode);
 
         Assert.Throws<InvalidOperationException>(() =>
@@ -108,7 +108,7 @@ public class BackupObservabilityAndAppDataTests : IDisposable
         catalog.CreateProduct("Producto Temporal", "TMP-999", "Otros", extraSupplier.Id, 10m, 20m, 5);
         settingsService.UpdateSettings("Tienda Mutada", "USD", 20);
         mainVm.ShowInventoryCommand.Execute(null);
-        Assert.Equal(13, mainVm.InventoryCount);
+        Assert.Equal(101, mainVm.InventoryCount);
 
         // Restore original backup -> pre-restore safety copy created + ViewModels synchronized
         backupService.RestoreBackup(backupPath);
@@ -117,9 +117,9 @@ public class BackupObservabilityAndAppDataTests : IDisposable
         Assert.True(Directory.Exists(backupsDir));
         Assert.NotEmpty(Directory.GetFiles(backupsDir, "pre-restore-*.db"));
 
-        Assert.Equal(12, catalog.GetAllProducts().Count());
+        Assert.Equal(100, catalog.GetAllProducts().Count());
         Assert.Equal(4, catalog.GetAllSuppliers().Count());
-        Assert.Equal(12, mainVm.InventoryCount);
+        Assert.Equal(100, mainVm.InventoryCount);
         Assert.Equal("USD", inventoryVm.CurrencyCode);
         Assert.Equal("USD", settingsVm.SelectedCurrencyCode);
     }
@@ -152,20 +152,20 @@ public class BackupObservabilityAndAppDataTests : IDisposable
         Assert.Contains("Copia de seguridad creada", settingsVm.StatusMessage);
 
         catalog.CreateProduct("Extra Backup Test", "BKP-001", "Alimentos", 1, 5m, 10m, 2);
-        Assert.Equal(13, catalog.GetAllProducts().Count());
+        Assert.Equal(101, catalog.GetAllProducts().Count());
 
         // Cancelled restore leaves mutated data intact
         dialogStub.NextOpenPath = backupFile;
         dialogStub.ConfirmResult = false;
         settingsVm.RestoreBackupCommand.Execute(null);
-        Assert.Equal(13, catalog.GetAllProducts().Count());
+        Assert.Equal(101, catalog.GetAllProducts().Count());
 
-        // Confirmed restore restores original 12 products
+        // Confirmed restore restores original 100 products
         dialogStub.ConfirmResult = true;
         settingsVm.RestoreBackupCommand.Execute(null);
         Assert.False(settingsVm.IsErrorMessage);
         Assert.Contains("Copia de seguridad restaurada", settingsVm.StatusMessage);
-        Assert.Equal(12, catalog.GetAllProducts().Count());
+        Assert.Equal(100, catalog.GetAllProducts().Count());
     }
 
     /// <summary>

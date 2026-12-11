@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using TiendaBodegas.UI.Behaviors;
 using TiendaBodegas.UI.ViewModels;
@@ -80,5 +81,69 @@ public partial class ManualStoreCreditWindow : Window
     {
         if (e.ChangedButton == MouseButton.Left)
             DragMove();
+    }
+
+    private void ProductSummaryTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Down)
+        {
+            if (!_viewModel.IsProductDropdownOpen)
+                _viewModel.ToggleProductDropdown();
+            else
+                _viewModel.MoveProductSuggestionSelection(+1);
+
+            e.Handled = true;
+            return;
+        }
+
+        if (!_viewModel.IsProductDropdownOpen)
+            return;
+
+        if (e.Key == Key.Up)
+        {
+            _viewModel.MoveProductSuggestionSelection(-1);
+            e.Handled = true;
+        }
+        else if (e.Key is Key.Enter or Key.Tab && _viewModel.SelectedProductSuggestion != null)
+        {
+            _viewModel.SelectProductSuggestion(_viewModel.SelectedProductSuggestion);
+            ProductSummaryTextBox.CaretIndex = ProductSummaryTextBox.Text.Length;
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            _viewModel.IsProductDropdownOpen = false;
+            e.Handled = true;
+        }
+    }
+
+    private void ProductDropdownToggleButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        // Prevent StaysOpen=False popup from closing on mouse down and immediately re-opening on Click.
+        if (_viewModel.IsProductDropdownOpen)
+        {
+            _viewModel.IsProductDropdownOpen = false;
+            e.Handled = true;
+        }
+    }
+
+    private void ProductSuggestionsListBox_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is not DependencyObject source)
+            return;
+
+        var container = ItemsControl.ContainerFromElement(ProductSuggestionsListBox, source) as ListBoxItem;
+        if (container?.DataContext is not ManualStoreCreditProductSuggestion suggestion)
+            return;
+
+        _viewModel.SelectProductSuggestion(suggestion);
+        ProductSuggestionsListBox.SelectedItem = null;
+        if (!_viewModel.IsProductDropdownOpen)
+        {
+            ProductSummaryTextBox.Focus();
+            ProductSummaryTextBox.CaretIndex = ProductSummaryTextBox.Text.Length;
+        }
+
+        e.Handled = true;
     }
 }

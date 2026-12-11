@@ -383,6 +383,102 @@ public class EmployeeGuidAuditAndRolesTests : IDisposable
         Assert.Null(testableAuditVm.SelectedEmployeeSummary);
     }
 
+    [Fact]
+    public void EmployeeAudit_CountsCreditPayments_IgnoresNotePrefixSpoofing_AndExportsMonetaryAmountInExcelAndPdf()
+    {
+        using var provider = BuildProvider();
+        DependencyInjection.InitializeDatabase(provider);
+
+        var auth = provider.GetRequiredService<IAuthService>();
+        var users = provider.GetRequiredService<IUserService>();
+        var inventory = provider.GetRequiredService<IInventoryService>();
+        var credits = provider.GetRequiredService<IStoreCreditService>();
+        var audit = provider.GetRequiredService<IEmployeeAuditService>();
+        var excelExporter = provider.GetRequiredService<IExcelExportService>();
+        var pdfExporter = provider.GetRequiredService<IPdfExportService>();
+
+        auth.RegisterInitialAdministrator("admin", "Empleador", "admin123");
+        var cobrador = users.CreateUser("cobrador", "Laura Cobros", "clave1234", UserRole.Seller);
+        var vendedor = users.CreateUser("vendedor", "Mateo Caja", "clave1234", UserRole.Seller);
+
+        var credit = credits.CreateManualCredit(new CreateStoreCreditRequest(
+            "Cliente Cartera",
+            100m,
+            "Saldo crédito",
+            CustomerDocument: "1020304050"));
+
+        // 1. Employee who ONLY collects a $50 store credit payment must appear with 1 action, $50 collected, and non-null LastActivityAt.
+        auth.Logout();
+        auth.Login("cobrador", "clave1234");
+        credits.RegisterPayment(new RegisterStoreCreditPaymentRequest(
+            credit.Id,
+            50m,
+            PaymentMethodType.Cash,
+            Notes: "Abono mostrador"));
+
+        // 2. POS sale whose note starts with "Devolución de envío" or "Reducción rápida" must NOT be dropped from audit/sales.
+        auth.Logout();
+        auth.Login("vendedor", "clave1234");
+        var product = inventory.GetProductStockSummary().First(p => p.TotalStock >= 5);
+        inventory.RegisterMovement(new StockMovementRequest(
+            product.ProductId,
+            MovementType.Exit,
+            2,
+            "Devolución de envío acordada en mostrador"));
+
+        auth.Logout();
+        auth.Login("admin", "admin123");
+
+        var summaries = audit.GetEmployeeAuditSummaries();
+        var cobradorSummary = summaries.Single(s => s.UserGuid == cobrador.UserGuid);
+        Assert.Equal(1, cobradorSummary.CreditPaymentsCount);
+        Assert.Equal(50m, cobradorSummary.CreditCollectedAmount);
+        Assert.Equal(1, cobradorSummary.TotalActionsCount);
+        Assert.NotNull(cobradorSummary.LastActivityAt);
+
+        var vendedorSummary = summaries.Single(s => s.UserGuid == vendedor.UserGuid);
+        Assert.Equal(1, vendedorSummary.SalesCount);
+        Assert.Equal(2, vendedorSummary.SalesUnits);
+        Assert.Equal(product.SalePrice * 2, vendedorSummary.SalesTotalAmount);
+
+        var vendedorEvents = audit.GetEmployeeAuditEvents(vendedor.UserGuid);
+        Assert.Contains(vendedorEvents, e => e.Category == "Venta" && e.QuantityDelta == -2 && e.MonetaryAmount == product.SalePrice * 2);
+
+        var allEvents = audit.GetEmployeeAuditEvents();
+        Assert.Contains(allEvents, e => e.ActorGuid == cobrador.UserGuid && e.Category == "Cartera" && e.MonetaryAmount == 50m);
+
+        // 3. Excel export includes MONTO column in detailed events and credit collection columns in summary.
+        var xlsxBytes = excelExporter.GenerateEmployeeAuditExcel(summaries, allEvents, "Tienda Test", "USD");
+        using (var ms = new MemoryStream(xlsxBytes))
+        using (var wb = new XLWorkbook(ms))
+        {
+            var summarySheet = wb.Worksheet("Resumen Empleados");
+            Assert.Equal("ABONOS CARTERA", summarySheet.Cell(5, 12).GetString());
+            Assert.Contains("RECAUDO CARTERA", summarySheet.Cell(5, 13).GetString());
+
+            var cobradorRow = Enumerable.Range(6, summaries.Count)
+                .First(r => summarySheet.Cell(r, 3).GetString() == cobrador.UserGuid.ToString("D"));
+            Assert.Equal(1, summarySheet.Cell(cobradorRow, 12).GetValue<int>());
+            Assert.Equal(50m, summarySheet.Cell(cobradorRow, 13).GetValue<decimal>());
+
+            var eventsSheet = wb.Worksheet("Auditoría Detallada");
+            Assert.Equal("MONTO (USD)", eventsSheet.Cell(5, 10).GetString());
+            Assert.Equal("DETALLE", eventsSheet.Cell(5, 11).GetString());
+
+            var creditEventRow = Enumerable.Range(6, allEvents.Count)
+                .First(r => eventsSheet.Cell(r, 4).GetString() == "Cartera");
+            Assert.Equal(50m, eventsSheet.Cell(creditEventRow, 10).GetValue<decimal>());
+        }
+
+        // 4. PDF export renders cleanly with the added MONTO and CARTERA columns.
+        var pdfBytes = pdfExporter.GenerateEmployeeAuditPdf(summaries, allEvents, "Tienda Test", "USD");
+        Assert.True(pdfBytes.Length > 500);
+        Assert.Equal((byte)'%', pdfBytes[0]);
+        Assert.Equal((byte)'P', pdfBytes[1]);
+        Assert.Equal((byte)'D', pdfBytes[2]);
+        Assert.Equal((byte)'F', pdfBytes[3]);
+    }
+
     private ServiceProvider BuildProvider()
     {
         var services = new ServiceCollection();

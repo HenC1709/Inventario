@@ -222,13 +222,19 @@ public partial class MovementFormViewModel : ValidatableViewModel
         var settings = _settingsService?.GetSettings();
         _currencyCode = CurrencyFormatter.NormalizeCurrencyCode(settings?.CurrencyCode);
         var enabledMethods = settings?.GetEnabledPaymentMethods() ?? PaymentMethodCatalog.All;
+        // Store credit accounts are created and managed exclusively from Cartera, not from direct entry/exit movements.
         foreach (var method in enabledMethods)
         {
+            if (method == PaymentMethodType.StoreCredit)
+                continue;
+
             PaymentMethods.Add(new PaymentMethodOption(method, PaymentMethodCatalog.GetLabel(method)));
         }
 
-        if (PaymentMethods.Count > 0)
-            _selectedPaymentMethod = PaymentMethods[0].Method;
+        if (PaymentMethods.Count == 0)
+            PaymentMethods.Add(new PaymentMethodOption(PaymentMethodType.Cash, PaymentMethodCatalog.GetLabel(PaymentMethodType.Cash)));
+
+        _selectedPaymentMethod = PaymentMethods[0].Method;
 
         foreach (var product in catalogService.GetAllProducts())
         {

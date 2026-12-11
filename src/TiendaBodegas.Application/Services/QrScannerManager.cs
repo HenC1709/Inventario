@@ -47,13 +47,27 @@ public sealed class QrScannerManager : IQrScannerService
     {
         if (!QrPayloadBuilder.TryParse(rawInput, out var parsed))
         {
+            if (!string.IsNullOrWhiteSpace(rawInput))
+            {
+                return new QrScanResolutionDto(
+                    Kind: QrScanResultKind.Tampered,
+                    IsFound: false,
+                    IsAuthentic: false,
+                    StatusBadge: "Código alterado",
+                    Title: "Formato de código QR StockFlow alterado",
+                    Summary: "El código leído contiene segmentos faltantes o adicionales no permitidos.",
+                    ExplanationMessage: "No acepte este comprobante sin revisar el registro original en StockFlow. El contenido del QR fue modificado o truncado.",
+                    RawPayload: parsed.RawText,
+                    Details: Array.Empty<QrScanDetailItem>());
+            }
+
             return new QrScanResolutionDto(
                 Kind: QrScanResultKind.NotFound,
                 IsFound: false,
                 IsAuthentic: false,
                 StatusBadge: "Sin datos",
                 Title: "No se ingresó ningún código",
-                Summary: "Escanee un QR, cargue una imagen o escriba el código corto de 8 caracteres del ticket.",
+                Summary: "Escanee un QR, cargue una imagen o escriba el código de verificación de 16 caracteres del ticket.",
                 ExplanationMessage: "Asegúrese de que el cuadro de texto tenga el código antes de pulsar Verificar código.",
                 RawPayload: string.Empty,
                 Details: Array.Empty<QrScanDetailItem>());
@@ -172,7 +186,7 @@ public sealed class QrScannerManager : IQrScannerService
                 StatusBadge: "Código alterado",
                 Title: $"Alerta de seguridad en {order.FolioCode}",
                 Summary: "El código QR no coincide con la firma HMAC-SHA256 ni con los datos guardados en StockFlow para este envío.",
-                ExplanationMessage: "No entregue ni acepte este comprobante sin revisar el registro original en la pestaña Envíos. El SKU, la cantidad o la firma HMAC-SHA256 de 8 caracteres fueron modificados o generados sin la clave de esta tienda.",
+                ExplanationMessage: "No entregue ni acepte este comprobante sin revisar el registro original en la pestaña Envíos. El SKU, la cantidad o la firma HMAC-SHA256 de 16 caracteres fueron modificados o generados sin la clave de esta tienda.",
                 RawPayload: parsed.RawText,
                 Details: new[]
                 {
@@ -219,8 +233,10 @@ public sealed class QrScannerManager : IQrScannerService
         var codeMatches = QrPayloadBuilder.VerifyVerificationCode(expectedCode, parsed.VerificationCode);
         var skuMatches = QrPayloadBuilder.SegmentMatches(parsed.Sku, movement.ProductSku);
         var quantityMatches = parsed.Quantity.HasValue && parsed.Quantity.Value == movement.Quantity;
+        var typeMatches = parsed.IsMovementExit.HasValue
+            && parsed.IsMovementExit.Value == (movement.MovementType == MovementType.Exit);
 
-        if (!codeMatches || !skuMatches || !quantityMatches)
+        if (!codeMatches || !skuMatches || !quantityMatches || !typeMatches)
         {
             return new QrScanResolutionDto(
                 Kind: QrScanResultKind.Tampered,
@@ -286,8 +302,10 @@ public sealed class QrScannerManager : IQrScannerService
 
         var codeMatches = QrPayloadBuilder.VerifyVerificationCode(receipt.VerificationCode, parsed.VerificationCode);
         var receiptMatches = QrPayloadBuilder.SegmentMatches(parsed.Sku, receipt.ReceiptCode);
+        var expectedAmountText = receipt.TotalPaid.ToString("0.##", CultureInfo.InvariantCulture);
+        var amountMatches = string.Equals(parsed.AmountText, expectedAmountText, StringComparison.Ordinal);
 
-        if (!codeMatches || !receiptMatches)
+        if (!codeMatches || !receiptMatches || !amountMatches)
         {
             return new QrScanResolutionDto(
                 Kind: QrScanResultKind.Tampered,
@@ -362,12 +380,8 @@ public sealed class QrScannerManager : IQrScannerService
             }
         }
 
-        // Fall back to exact product SKU lookup so 8-char hexadecimal SKUs (e.g., 12345678, ABCD1234) remain scannable,
-        // unless the user explicitly prefixed the input with COD:/CÓD:/COD. to query a ticket verification code.
         var rawSku = parsed.RawText.Trim();
-        var hasExplicitCodePrefix = rawSku.StartsWith("COD:", StringComparison.OrdinalIgnoreCase)
-            || rawSku.StartsWith("CÓD:", StringComparison.OrdinalIgnoreCase)
-            || rawSku.StartsWith("COD.", StringComparison.OrdinalIgnoreCase);
+        var hasExplicitCodePrefix = QrPayloadBuilder.HasExplicitVerificationCodePrefix(rawSku);
         if (!hasExplicitCodePrefix)
         {
             var matchingProduct = _inventoryService.GetProductStockSummary()
@@ -386,7 +400,7 @@ public sealed class QrScannerManager : IQrScannerService
             IsAuthentic: false,
             StatusBadge: "Código no encontrado",
             Title: $"No se encontró el código {parsed.VerificationCode}",
-            Summary: "Ningún envío o comprobante de venta coincide con ese código de 8 caracteres.",
+            Summary: "Ningún envío o comprobante de venta coincide con ese código de 16 caracteres.",
             ExplanationMessage: "Revise letra por letra el código impreso debajo del QR en el papel (solo usa números 0-9 y letras A-F).",
             RawPayload: parsed.RawText,
             Details: new[]
@@ -533,7 +547,7 @@ public sealed class QrScannerManager : IQrScannerService
             StatusBadge: "Comprobante auténtico",
             Title: $"Ticket {folio} · {kindLabel}",
             Summary: $"{movement.Quantity} u. de {movement.ProductName} · Total: {formattedTotal}",
-            ExplanationMessage: "Este recibo coincide exactamente con el movimiento guardado en su tienda. La firma HMAC-SHA256 de 8 caracteres confirma que el ticket es auténtico y no fue alterado.",
+            ExplanationMessage: "Este recibo coincide exactamente con el movimiento guardado en su tienda. La firma HMAC-SHA256 de 16 caracteres confirma que el ticket es auténtico y no fue alterado.",
             RawPayload: rawPayload,
             Details: new[]
             {

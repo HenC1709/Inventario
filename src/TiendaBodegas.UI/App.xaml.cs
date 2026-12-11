@@ -1,8 +1,12 @@
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Infrastructure.Persistence;
 using TiendaBodegas.UI.Services;
 using TiendaBodegas.UI.ViewModels;
 using TiendaBodegas.UI.Views;
@@ -17,6 +21,7 @@ public partial class App : System.Windows.Application
 {
     private ServiceProvider? _serviceProvider;
     private MainWindow? _mainWindow;
+    private Mutex? _instanceMutex;
     private bool _logoutRequested;
     private bool _logoutSubscribed;
     private int _handlingDispatcherException;
@@ -28,12 +33,27 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
 
+        var dataDirectory = AppDataPaths.ResolveDataDirectory();
+        _instanceMutex = AcquireDataDirectoryMutex(dataDirectory, out var isPrimaryInstance);
+        if (!isPrimaryInstance)
+        {
+            _instanceMutex.Dispose();
+            _instanceMutex = null;
+            MessageBox.Show(
+                "StockFlow ya está abierto para esta base de datos. Cierre la ventana existente antes de iniciar otra instancia.",
+                "StockFlow",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            Shutdown(0);
+            return;
+        }
+
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
 
         var services = new ServiceCollection();
-        services.AddTiendaBodegasServices();
+        services.AddTiendaBodegasServices(dataDirectory);
         _serviceProvider = services.BuildServiceProvider();
 
         DependencyInjection.InitializeDatabase(_serviceProvider);
@@ -176,6 +196,15 @@ public partial class App : System.Windows.Application
         }
     }
 
+    internal static Mutex AcquireDataDirectoryMutex(string dataDirectory, out bool createdNew)
+    {
+        var normalizedPath = Path.GetFullPath(dataDirectory)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            .ToUpperInvariant();
+        var hashHex = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalizedPath)));
+        return new Mutex(initiallyOwned: true, name: $"Local\\StockFlow_{hashHex}", out createdNew);
+    }
+
     internal static void SafeDisposeLogger(IAppLogger? logger)
     {
         try
@@ -209,6 +238,20 @@ public partial class App : System.Windows.Application
             }
 
             provider.Dispose();
+        }
+
+        var mutex = Interlocked.Exchange(ref _instanceMutex, null);
+        if (mutex != null)
+        {
+            try
+            {
+                mutex.ReleaseMutex();
+            }
+            catch (ApplicationException)
+            {
+            }
+
+            mutex.Dispose();
         }
 
         base.OnExit(e);

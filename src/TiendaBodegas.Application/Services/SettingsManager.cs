@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.IO;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
 using TiendaBodegas.Domain.Entities;
@@ -11,13 +13,6 @@ namespace TiendaBodegas.Application.Services;
 /// </summary>
 public class SettingsManager : ISettingsService
 {
-    private static readonly HashSet<string> SupportedCurrencies = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "USD",
-        "COP",
-        "EUR"
-    };
-
     private readonly ISettingsRepository _settingsRepository;
     private readonly IProductRepository? _productRepository;
     private readonly IExchangeRateService? _exchangeRateService;
@@ -26,6 +21,7 @@ public class SettingsManager : ISettingsService
     private readonly IDispatchRepository? _dispatchRepository;
     private readonly IStoreCreditRepository? _storeCreditRepository;
     private readonly IAuthService? _authService;
+    private readonly IDatabaseBackupService? _backupService;
     private readonly object _restoreSync = new();
     private CancellationTokenSource _restoreCts = new();
     private long _restoreGeneration;
@@ -57,6 +53,7 @@ public class SettingsManager : ISettingsService
         _dispatchRepository = dispatchRepository;
         _storeCreditRepository = storeCreditRepository;
         _authService = authService;
+        _backupService = backupService;
 
         if (backupService != null)
             backupService.DatabaseRestored += OnDatabaseRestored;
@@ -217,6 +214,19 @@ public class SettingsManager : ISettingsService
                 previousCurrency,
                 targetCurrency,
                 linkedCts.Token);
+
+            if (!CurrencyFormatter.IsExchangeRateWithinSanityBounds(previousCurrency, targetCurrency, appliedQuote.Rate))
+            {
+                throw new InvalidOperationException(
+                    $"La tasa de cambio recibida ({appliedQuote.Rate:0.######} {previousCurrency}/{targetCurrency}) está fuera del rango seguro permitido. Conversión cancelada.");
+            }
+
+            CreatePreventiveCurrencyBackupIfPossible(
+                previousCurrency,
+                targetCurrency,
+                restoreGenerationBeforeAwait,
+                initialUserGuid,
+                cancellationToken);
         }
 
         // Persist catalog, historical financial records, shipping fees, and settings inside a single transaction.
@@ -365,6 +375,43 @@ public class SettingsManager : ISettingsService
         return Math.Round(existingValue * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
     }
 
+    private void CreatePreventiveCurrencyBackupIfPossible(
+        string previousCurrency,
+        string targetCurrency,
+        long restoreGenerationBeforeAwait,
+        Guid? initialUserGuid,
+        CancellationToken cancellationToken)
+    {
+        if (_backupService == null
+            || string.IsNullOrWhiteSpace(_backupService.ActiveDataDirectory)
+            || string.IsNullOrWhiteSpace(_backupService.ActiveDatabasePath)
+            || !File.Exists(_backupService.ActiveDatabasePath))
+        {
+            return;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (Volatile.Read(ref _restoreGeneration) != restoreGenerationBeforeAwait)
+        {
+            throw new OperationCanceledException(
+                "Se restauró una copia de seguridad mientras se guardaban los ajustes. Operación cancelada para proteger los datos restaurados.");
+        }
+
+        RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanManageSettings, "modificar la configuración del negocio");
+        if (initialUserGuid != _authService?.CurrentUser?.UserGuid)
+        {
+            throw new OperationCanceledException(
+                "La sesión activa cambió mientras se guardaban los ajustes. Operación cancelada.");
+        }
+
+        var timestamp = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture);
+        var backupPath = Path.Combine(
+            _backupService.ActiveDataDirectory,
+            "backups",
+            $"pre-currency-{previousCurrency}-{targetCurrency}-{timestamp}.db");
+        _backupService.CreateBackup(backupPath);
+    }
+
     private T ExecuteInTransaction<T>(Func<T> work) =>
         _unitOfWork != null ? _unitOfWork.ExecuteInTransaction(work) : work();
 
@@ -386,7 +433,7 @@ public class SettingsManager : ISettingsService
         if (string.IsNullOrWhiteSpace(businessName))
             throw new ArgumentException("El nombre del negocio o almacén es obligatorio.", nameof(businessName));
 
-        if (string.IsNullOrWhiteSpace(currencyCode) || !SupportedCurrencies.Contains(currencyCode.Trim()))
+        if (!CurrencyFormatter.IsSupportedCurrency(currencyCode))
             throw new ArgumentException("La moneda seleccionada no es válida.", nameof(currencyCode));
 
         if (defaultLowStockThreshold < 0)

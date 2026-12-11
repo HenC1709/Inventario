@@ -96,8 +96,8 @@ public partial class QrCodePreviewViewModel : ObservableObject
     public string GuideDescription => ResolveQrKind() switch
     {
         "PRD" => "Este cuadro blanco y negro funciona como una etiqueta digital única para este producto. Puede imprimirlo en papel de 80 mm o guardarlo como imagen para pegarlo en la estantería o en la caja. Al apuntarlo con un lector o cámara, el sistema reconocerá el producto y su código SKU al instante sin tener que escribirlo a mano.",
-        "ENV" => "Este código sirve como sello de verificación de entrega autenticado con la clave de esta tienda. Al imprimir el ticket de envío de 80 mm, el cuadro QR sale impreso junto con un código corto de 8 letras y números. Cuando el pedido llegue al cliente, se puede escanear el QR o dictar ese código corto para comprobar que el paquete es auténtico y corresponde a esta orden.",
-        "MOV" => "Este código respalda este recibo de venta o entrada de mercancía con autenticación HMAC-SHA256. Sale impreso al final del ticket de 80 mm junto con un código de verificación de 8 caracteres para confirmar que el comprobante fue emitido por la tienda en caso de revisión, cambio o garantía.",
+        "ENV" => "Este código sirve como sello de verificación de entrega autenticado con la clave de esta tienda. Al imprimir el ticket de envío de 80 mm, el cuadro QR sale impreso junto con un código de verificación de 16 caracteres. Cuando el pedido llegue al cliente, se puede escanear el QR o dictar ese código para comprobar que el paquete es auténtico y corresponde a esta orden.",
+        "MOV" => "Este código respalda este recibo de venta o entrada de mercancía con autenticación HMAC-SHA256. Sale impreso al final del ticket de 80 mm junto con un código de verificación de 16 caracteres para confirmar que el comprobante fue emitido por la tienda en caso de revisión, cambio o garantía.",
         _ => "Un código QR permite abrir un enlace o mostrar un mensaje solo apuntando la cámara de cualquier celular, sin tener que escribir direcciones largas. Escriba abajo un título y el enlace o texto (por ejemplo, el WhatsApp de la tienda o un enlace de catálogo) y pulse Generar QR."
     };
 
@@ -114,13 +114,13 @@ public partial class QrCodePreviewViewModel : ObservableObject
         {
             "1. Al imprimir el ticket de envío de 80 mm desde la pestaña Envíos, este QR se incluye automáticamente.",
             "2. Entregue el ticket junto con el paquete; quien recibe o reparte puede escanear el cuadro con la cámara del celular.",
-            "3. Si el papel se arruga o no se deja leer, dicte o revise el Código de verificación de 8 caracteres resaltado arriba."
+            "3. Si el papel se arruga o no se deja leer, dicte o revise el Código de verificación de 16 caracteres resaltado arriba."
         },
         "MOV" => new[]
         {
             "1. Al imprimir el ticket de venta en 80 mm, este QR aparece al final del recibo automáticamente.",
             "2. Puede guardar una copia en imagen con 'Guardar PNG' si necesita enviarla por WhatsApp al cliente.",
-            "3. El código de 8 caracteres sirve como respaldo manual si el papel térmico se dobla o se desgasta."
+            "3. El código de 16 caracteres sirve como respaldo manual si el papel térmico se dobla o se desgasta."
         },
         _ => new[]
         {

@@ -297,7 +297,10 @@ public class InventoryManager : IInventoryService
             if (filter.PaymentMethod.HasValue)
             {
                 var paymentMethod = filter.PaymentMethod.Value;
-                query = query.Where(m => m.MovementType == MovementType.Exit && m.PaymentMethod == paymentMethod);
+                query = query.Where(m =>
+                    m.MovementType == MovementType.Exit
+                    && m.OriginType is MovementOriginType.Standard or MovementOriginType.Dispatch
+                    && m.PaymentMethod == paymentMethod);
             }
         }
 
@@ -326,7 +329,7 @@ public class InventoryManager : IInventoryService
             var unitPrice = m.UnitPrice ?? (hasProduct
                 ? (m.MovementType == MovementType.Exit ? product!.SalePrice : product!.PurchasePrice)
                 : 0m);
-            var baseAmount = unitPrice * m.Quantity;
+            var baseAmount = (unitPrice * m.Quantity) + m.ShippingFee;
             var totalAmount = m.MovementType == MovementType.Exit && m.FeeAddedToCustomer
                 ? baseAmount + m.CommissionAmount
                 : baseAmount;
@@ -363,7 +366,9 @@ public class InventoryManager : IInventoryService
                 m.CommissionPercent,
                 m.CommissionAmount,
                 resolvedNet,
-                m.FeeAddedToCustomer);
+                m.FeeAddedToCustomer,
+                m.OriginType,
+                m.ShippingFee);
         }).ToList();
     }
 
@@ -514,20 +519,51 @@ public class InventoryManager : IInventoryService
             var previousStock = GetTotalStockByProduct(productId);
             var cleanNotes = (notes ?? string.Empty).Trim();
 
+            var (actorGuid, actorName) = ResolveCurrentActorIdentity();
+            var activeCurrency = ResolveActiveCurrency();
+
             if (quantityDelta > 0)
             {
                 var movementNote = string.IsNullOrEmpty(cleanNotes)
                     ? "Suma rápida desde inventario"
                     : $"Suma rápida: {cleanNotes}";
-                RegisterEntry(productId, quantityDelta, movementNote);
+                _movementRepository.Add(new StockMovement(
+                    productId,
+                    quantityDelta,
+                    MovementType.Entry,
+                    movementNote,
+                    DateTime.Now,
+                    actorGuid,
+                    actorName,
+                    unitPrice: product.PurchasePrice,
+                    currencyCode: activeCurrency,
+                    productSku: product.SKU,
+                    originType: MovementOriginType.QuickAdjustment));
             }
             else
             {
                 var reduction = -quantityDelta;
+                if (previousStock < reduction)
+                {
+                    throw new InvalidOperationException(
+                        $"Stock insuficiente. Disponible: {previousStock}, solicitado: {reduction}.");
+                }
+
                 var movementNote = string.IsNullOrEmpty(cleanNotes)
                     ? "Reducción rápida desde inventario"
                     : $"Reducción rápida: {cleanNotes}";
-                RegisterExit(productId, reduction, movementNote);
+                _movementRepository.Add(new StockMovement(
+                    productId,
+                    reduction,
+                    MovementType.Exit,
+                    movementNote,
+                    DateTime.Now,
+                    actorGuid,
+                    actorName,
+                    unitPrice: product.SalePrice,
+                    currencyCode: activeCurrency,
+                    productSku: product.SKU,
+                    originType: MovementOriginType.QuickAdjustment));
             }
 
             var newStock = previousStock + quantityDelta;
@@ -536,7 +572,6 @@ public class InventoryManager : IInventoryService
                 ? (quantityDelta > 0 ? "Incremento directo desde fila de inventario" : "Reducción directa desde fila de inventario")
                 : cleanNotes;
 
-            var (actorGuid, actorName) = ResolveCurrentActorIdentity();
             var record = new ProductModification(
                 product.Id,
                 product.SKU,

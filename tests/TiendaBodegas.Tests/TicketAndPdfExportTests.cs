@@ -73,8 +73,9 @@ public class TicketAndPdfExportTests : IDisposable
             Assert.Contains("#V-0007", saleText);
             Assert.Contains("Café Espresso Molido 1kg", saleText);
             Assert.Contains("SKU-10482", saleText);
-            Assert.Contains("5 x COP $48,000", saleText);
-            Assert.Contains("TOTAL (COP): COP $240,000", saleText);
+            Assert.Contains("5 x $48,000", saleText);
+            Assert.Contains("TOTAL: $240,000", saleText);
+            Assert.DoesNotContain("COP", saleText);
             Assert.Contains("Venta mostrador", saleText);
 
             var entryMovement = new StockMovementDisplayDto(
@@ -95,7 +96,8 @@ public class TicketAndPdfExportTests : IDisposable
             var entryText = new TextRange(entryDoc.ContentStart, entryDoc.ContentEnd).Text;
             Assert.Contains("COMPROBANTE DE ENTRADA", entryText);
             Assert.Contains("#C-0002", entryText);
-            Assert.Contains("€25.00", entryText);
+            Assert.Contains("TOTAL: €25.00", entryText);
+            Assert.DoesNotContain("EUR", entryText);
 
             Assert.Throws<ArgumentNullException>(() => printerService.BuildMovementTicketDocument(null!));
         });
@@ -135,7 +137,8 @@ public class TicketAndPdfExportTests : IDisposable
 
             var renderedText = new TextRange(capturedDocument!.ContentStart, capturedDocument.ContentEnd).Text;
             Assert.Contains("Almacén Andino", renderedText);
-            Assert.Contains("COP $75,000", renderedText);
+            Assert.Contains("TOTAL: $75,000", renderedText);
+            Assert.DoesNotContain("COP", renderedText);
 
             var cancelledPrinter = new WpfPrinterService(settingsService, (_, _) => false);
             Assert.False(cancelledPrinter.PrintMovementTicket(movement));

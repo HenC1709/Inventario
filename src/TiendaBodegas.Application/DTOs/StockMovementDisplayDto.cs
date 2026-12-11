@@ -26,7 +26,9 @@ public sealed record StockMovementDisplayDto(
     decimal CommissionPercent = 0m,
     decimal CommissionAmount = 0m,
     decimal NetAmount = 0m,
-    bool FeeAddedToCustomer = false)
+    bool FeeAddedToCustomer = false,
+    MovementOriginType OriginType = MovementOriginType.Standard,
+    decimal ShippingFee = 0m)
 {
     /// <summary>Gets the compact 8-character uppercase employee GUID code when attributed to a user.</summary>
     public string ShortActorGuid => PerformedByGuid.HasValue && PerformedByGuid.Value != Guid.Empty
@@ -44,8 +46,13 @@ public sealed record StockMovementDisplayDto(
     /// <summary>Gets whether this movement is a sale/exit.</summary>
     public bool IsExit => MovementType == MovementType.Exit;
 
-    /// <summary>Gets the localized Spanish label of the payment method used on this movement.</summary>
-    public string PaymentMethodLabel => PaymentMethodCatalog.GetLabel(PaymentMethod);
+    /// <summary>Gets the localized Spanish label of the payment method or non-sale movement origin.</summary>
+    public string PaymentMethodLabel => OriginType switch
+    {
+        MovementOriginType.QuickAdjustment => "Ajuste rápido",
+        MovementOriginType.DispatchRestore => "Reintegro",
+        _ => PaymentMethodCatalog.GetLabel(PaymentMethod)
+    };
 
     /// <summary>Gets whether a payment approval or transfer reference was recorded.</summary>
     public bool HasPaymentReference => !string.IsNullOrWhiteSpace(PaymentReference);
@@ -56,8 +63,8 @@ public sealed record StockMovementDisplayDto(
     /// <summary>Gets whether a provider commission or surcharge (Addi or Sistecrédito) applies to this sale.</summary>
     public bool HasCommission => CommissionAmount > 0m;
 
-    /// <summary>Gets the base product subtotal prior to any customer-facing credit surcharge.</summary>
-    public decimal BaseSubtotalAmount => UnitPrice * Quantity;
+    /// <summary>Gets the base product subtotal (plus store-billed shipping when applicable) prior to any customer-facing credit surcharge.</summary>
+    public decimal BaseSubtotalAmount => (UnitPrice * Quantity) + ShippingFee;
 
     /// <summary>Gets the resolved net store payout after any provider commission.</summary>
     public decimal ResolvedNetAmount => NetAmount > 0m

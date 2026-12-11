@@ -3,11 +3,13 @@ using System.Globalization;
 using System.Text.Json;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Application.Services;
 
 namespace TiendaBodegas.Infrastructure.Services;
 
 /// <summary>
-/// Retrieves daily exchange rates from public no-key HTTP endpoints with same-day caching and offline reference fallback.
+/// Retrieves daily exchange rates from public no-key HTTP endpoints with bounded responses,
+/// sanity bounds, same-day caching, and offline reference fallback.
 /// </summary>
 public class DailyExchangeRateService : IExchangeRateService
 {
@@ -15,13 +17,8 @@ public class DailyExchangeRateService : IExchangeRateService
     private const string SecondarySourceName = "currency-api (jsDelivr)";
     private const string FallbackSourceName = "Tasa de referencia local";
 
-    private static readonly IReadOnlyDictionary<string, decimal> FallbackRatesPerUsd =
-        new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["USD"] = 1m,
-            ["COP"] = 4200m,
-            ["EUR"] = 0.92m
-        };
+    /// <summary>Maximum allowed HTTP response body size in bytes (256 KB).</summary>
+    public const int MaxResponseBytes = 256 * 1024;
 
     private static readonly HttpClient SharedHttpClient = CreateDefaultHttpClient();
 
@@ -40,7 +37,7 @@ public class DailyExchangeRateService : IExchangeRateService
 
     /// <summary>
     /// Retrieves the daily exchange rate from <paramref name="fromCurrency"/> to <paramref name="toCurrency"/>,
-    /// using cached same-day quotes when available, querying public daily APIs, and falling back to local reference rates if offline.
+    /// validating currencies against the allowed whitelist, querying bounded daily APIs, and falling back locally if offline.
     /// </summary>
     public async Task<ExchangeRateQuote> GetExchangeRateAsync(
         string fromCurrency,
@@ -55,6 +52,13 @@ public class DailyExchangeRateService : IExchangeRateService
 
         var from = fromCurrency.Trim().ToUpperInvariant();
         var to = toCurrency.Trim().ToUpperInvariant();
+
+        if (!CurrencyFormatter.IsSupportedCurrency(from))
+            throw new ArgumentException($"La moneda de origen '{from}' no está soportada. Use USD, COP o EUR.", nameof(fromCurrency));
+
+        if (!CurrencyFormatter.IsSupportedCurrency(to))
+            throw new ArgumentException($"La moneda de destino '{to}' no está soportada. Use USD, COP o EUR.", nameof(toCurrency));
+
         var today = _todayProvider();
 
         if (string.Equals(from, to, StringComparison.Ordinal))
@@ -85,12 +89,10 @@ public class DailyExchangeRateService : IExchangeRateService
         try
         {
             var url = $"https://open.er-api.com/v6/latest/{Uri.EscapeDataString(from)}";
-            using var response = await _httpClient.GetAsync(url, cancellationToken);
-            if (!response.IsSuccessStatusCode)
+            using var document = await ReadBoundedJsonAsync(url, cancellationToken);
+            if (document == null)
                 return null;
 
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
             var root = document.RootElement;
 
             if (root.TryGetProperty("result", out var resultProp)
@@ -102,7 +104,7 @@ public class DailyExchangeRateService : IExchangeRateService
             if (!root.TryGetProperty("rates", out var ratesProp)
                 || !ratesProp.TryGetProperty(to, out var rateProp)
                 || !rateProp.TryGetDecimal(out var rate)
-                || rate <= 0m)
+                || !CurrencyFormatter.IsExchangeRateWithinSanityBounds(from, to, rate))
             {
                 return null;
             }
@@ -120,7 +122,7 @@ public class DailyExchangeRateService : IExchangeRateService
 
             return new ExchangeRateQuote(from, to, rate, rateDate, PrimarySourceName, IsFallback: false);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException or OverflowException)
         {
             if (cancellationToken.IsCancellationRequested)
                 throw;
@@ -139,20 +141,19 @@ public class DailyExchangeRateService : IExchangeRateService
         {
             var fromLower = from.ToLowerInvariant();
             var toLower = to.ToLowerInvariant();
-            var url = $"https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/{Uri.EscapeDataString(fromLower)}.json";
+            var dateTag = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var url = $"https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@{dateTag}/v1/currencies/{Uri.EscapeDataString(fromLower)}.json";
 
-            using var response = await _httpClient.GetAsync(url, cancellationToken);
-            if (!response.IsSuccessStatusCode)
+            using var document = await ReadBoundedJsonAsync(url, cancellationToken);
+            if (document == null)
                 return null;
 
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
             var root = document.RootElement;
 
             if (!root.TryGetProperty(fromLower, out var ratesProp)
                 || !ratesProp.TryGetProperty(toLower, out var rateProp)
                 || !rateProp.TryGetDecimal(out var rate)
-                || rate <= 0m)
+                || !CurrencyFormatter.IsExchangeRateWithinSanityBounds(from, to, rate))
             {
                 return null;
             }
@@ -171,7 +172,7 @@ public class DailyExchangeRateService : IExchangeRateService
 
             return new ExchangeRateQuote(from, to, rate, rateDate, SecondarySourceName, IsFallback: false);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException or OverflowException)
         {
             if (cancellationToken.IsCancellationRequested)
                 throw;
@@ -180,24 +181,53 @@ public class DailyExchangeRateService : IExchangeRateService
         }
     }
 
+    private async Task<JsonDocument?> ReadBoundedJsonAsync(string url, CancellationToken cancellationToken)
+    {
+        using var response = await _httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+            return null;
+
+        if (response.Content.Headers.ContentLength is > MaxResponseBytes)
+            return null;
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[8192];
+        int bytesRead;
+        while ((bytesRead = await stream.ReadAsync(chunk, cancellationToken)) > 0)
+        {
+            if (buffer.Length + bytesRead > MaxResponseBytes)
+                return null;
+
+            buffer.Write(chunk, 0, bytesRead);
+        }
+
+        buffer.Position = 0;
+        return await JsonDocument.ParseAsync(buffer, cancellationToken: cancellationToken);
+    }
+
     private static ExchangeRateQuote BuildFallbackQuote(string from, string to, DateOnly today)
     {
-        if (!FallbackRatesPerUsd.TryGetValue(from, out var fromPerUsd)
-            || !FallbackRatesPerUsd.TryGetValue(to, out var toPerUsd))
+        if (!CurrencyFormatter.TryGetReferenceRate(from, to, out var crossRate))
         {
             throw new InvalidOperationException(
                 $"No se pudo consultar la tasa del día ni existe tasa de referencia para convertir de {from} a {to}.");
         }
 
-        var crossRate = toPerUsd / fromPerUsd;
         return new ExchangeRateQuote(from, to, crossRate, today, FallbackSourceName, IsFallback: true);
     }
 
-    private static HttpClient CreateDefaultHttpClient()
+    internal static HttpClient CreateDefaultHttpClient()
     {
-        var client = new HttpClient
+        var handler = new SocketsHttpHandler
         {
-            Timeout = TimeSpan.FromSeconds(8)
+            AllowAutoRedirect = false,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+        };
+        var client = new HttpClient(handler, disposeHandler: true)
+        {
+            Timeout = TimeSpan.FromSeconds(8),
+            MaxResponseContentBufferSize = MaxResponseBytes
         };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("StockFlow/1.0");
         return client;

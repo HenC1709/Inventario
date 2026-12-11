@@ -93,8 +93,7 @@ public partial class MovementsViewModel : ObservableObject
         new PaymentMethodFilterOption(PaymentMethodType.Transfer, "Transferencia"),
         new PaymentMethodFilterOption(PaymentMethodType.Card, "Tarjeta"),
         new PaymentMethodFilterOption(PaymentMethodType.Addi, "Addi"),
-        new PaymentMethodFilterOption(PaymentMethodType.Sistecredito, "Sistecrédito"),
-        new PaymentMethodFilterOption(PaymentMethodType.StoreCredit, "Crédito propio")
+        new PaymentMethodFilterOption(PaymentMethodType.Sistecredito, "Sistecrédito")
     };
 
     /// <summary>

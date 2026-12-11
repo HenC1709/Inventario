@@ -696,7 +696,7 @@
                        VerticalAlignment="Top"
                        Margin="8,0,0,0">
                 <Button Content="Verificar QR"
-                        ToolTip="Escanear el QR de confirmación de un ticket o ingresar su código de 8 caracteres"
+                        ToolTip="Escanear el QR de confirmación de un ticket o ingresar su código de 16 caracteres"
                         AutomationProperties.Name="Abrir verificador de código QR de envío"
                         Command="{Binding OpenQrScannerCommand}"
                         Visibility="{Binding HasQrScannerService, Converter={StaticResource BoolToVisibility}}"

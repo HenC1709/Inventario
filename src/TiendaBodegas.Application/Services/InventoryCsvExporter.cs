@@ -196,14 +196,36 @@ public class InventoryCsvExporter : IInventoryExportService
     }
 
     /// <summary>
-    /// Escapes a CSV field according to RFC-4180 when it contains commas, quotes, or line breaks.
+    /// Escapes a CSV field according to RFC-4180 and neutralizes spreadsheet formula injection prefixes.
     /// </summary>
     private static string EscapeCsvField(string? value)
     {
         var text = value ?? string.Empty;
+        if (NeedsFormulaNeutralization(text))
+            text = "'" + text;
+
         if (!text.Contains(',') && !text.Contains('"') && !text.Contains('\r') && !text.Contains('\n'))
             return text;
 
         return "\"" + text.Replace("\"", "\"\"") + "\"";
+    }
+
+    private static bool NeedsFormulaNeutralization(string text)
+    {
+        if (text.Length == 0)
+            return false;
+
+        if (text[0] is '\t' or '\r')
+            return true;
+
+        foreach (var ch in text)
+        {
+            if (char.IsWhiteSpace(ch))
+                continue;
+
+            return ch is '=' or '+' or '-' or '@';
+        }
+
+        return false;
     }
 }

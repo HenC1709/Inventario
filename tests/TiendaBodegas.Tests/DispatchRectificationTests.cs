@@ -474,7 +474,8 @@ public class DispatchRectificationTests : IDisposable
                 var docCustomerPaid = printer.BuildDispatchTicketDocument(customerPaidTicket, "StockFlow Demo", "USD");
                 var textCustomerPaid = new TextRange(docCustomerPaid.ContentStart, docCustomerPaid.ContentEnd).Text;
                 Assert.Contains("Domicilio: Lo paga el cliente al recibir", textCustomerPaid);
-                Assert.Contains("COBRAR PRODUCTOS (USD): $50.00", textCustomerPaid);
+                Assert.Contains("COBRAR PRODUCTOS: $50.00", textCustomerPaid);
+                Assert.DoesNotContain("USD", textCustomerPaid);
                 Assert.Contains("Domicilio ref. (paga al repartidor): $10.00", textCustomerPaid);
                 Assert.DoesNotContain("VALOR ENVÍO", textCustomerPaid);
                 Assert.DoesNotContain("$60.00", textCustomerPaid);
@@ -482,7 +483,8 @@ public class DispatchRectificationTests : IDisposable
                 var docStoreIncluded = printer.BuildDispatchTicketDocument(storeIncludedTicket, "StockFlow Demo", "USD");
                 var textStoreIncluded = new TextRange(docStoreIncluded.ContentStart, docStoreIncluded.ContentEnd).Text;
                 Assert.Contains("Tarifa de envío", textStoreIncluded);
-                Assert.Contains("VALOR ENVÍO (USD): $60.00", textStoreIncluded);
+                Assert.Contains("VALOR ENVÍO: $60.00", textStoreIncluded);
+                Assert.DoesNotContain("USD", textStoreIncluded);
             }
             catch (Exception ex)
             {
@@ -494,6 +496,62 @@ public class DispatchRectificationTests : IDisposable
         sta.Join();
 
         Assert.Null(staException);
+    }
+
+    [Fact]
+    public void MovementDetails_IncludesStoreBilledShippingInTotal_AndExcludesQuickAdjustmentsFromCashFilter()
+    {
+        using var provider = BuildProvider();
+        var catalog = provider.GetRequiredService<ICatalogService>();
+        var inventory = provider.GetRequiredService<IInventoryService>();
+        var dispatchService = provider.GetRequiredService<IDispatchService>();
+
+        var product = catalog.CreateProduct("Mouse Pro", "MOU-100", "Periféricos", null, 50m, 100m, 2);
+        inventory.RegisterEntry(product.Id, 20, "Compra inicial");
+
+        // 1. Dispatch with store-billed shipping ($100 product + $20 shipping -> TotalAmount == 120, Net == 120)
+        var storeShippingOrder = dispatchService.CreatePendingDispatch(new CreateDispatchRequest(
+            product.Id,
+            1,
+            "Camila Ríos",
+            "Cra 15 #20-10",
+            DispatchPaymentMethod.CashOnDelivery,
+            CustomShippingFee: 20m,
+            ShippingPaidByCustomerOnDelivery: false));
+
+        // 2. Dispatch with customer-paid shipping ($100 product + $20 paid to courier -> TotalAmount == 100, Net == 100)
+        var customerShippingOrder = dispatchService.CreatePendingDispatch(new CreateDispatchRequest(
+            product.Id,
+            1,
+            "Diego Lara",
+            "Av 9 #30-12",
+            DispatchPaymentMethod.CashOnDelivery,
+            CustomShippingFee: 20m,
+            ShippingPaidByCustomerOnDelivery: true));
+
+        // 3. Quick negative adjustment (damaged/expired stock) must NOT be treated as a Cash sale.
+        inventory.AdjustStockQuick(product.Id, -2, "Vencido");
+
+        var allDetails = inventory.GetMovementDetails().ToList();
+        var storeShippingMove = allDetails.Single(m => m.Id == storeShippingOrder.MovementId);
+        Assert.Equal(MovementOriginType.Dispatch, storeShippingMove.OriginType);
+        Assert.Equal(20m, storeShippingMove.ShippingFee);
+        Assert.Equal(120m, storeShippingMove.TotalAmount);
+        Assert.Equal(120m, storeShippingMove.ResolvedNetAmount);
+        Assert.True(storeShippingMove.ResolvedNetAmount <= storeShippingMove.TotalAmount);
+
+        var customerShippingMove = allDetails.Single(m => m.Id == customerShippingOrder.MovementId);
+        Assert.Equal(MovementOriginType.Dispatch, customerShippingMove.OriginType);
+        Assert.Equal(0m, customerShippingMove.ShippingFee);
+        Assert.Equal(100m, customerShippingMove.TotalAmount);
+        Assert.Equal(100m, customerShippingMove.ResolvedNetAmount);
+
+        var quickLossMove = allDetails.Single(m => m.OriginType == MovementOriginType.QuickAdjustment && m.MovementType == MovementType.Exit);
+        Assert.Equal("Ajuste rápido", quickLossMove.PaymentMethodLabel);
+
+        var cashSales = inventory.GetMovementDetails(new StockMovementFilter(PaymentMethod: PaymentMethodType.Cash)).ToList();
+        Assert.DoesNotContain(cashSales, m => m.Id == quickLossMove.Id);
+        Assert.Contains(cashSales, m => m.Id == storeShippingMove.Id);
     }
 
     private sealed class ProofPickerDialogStub : IDialogService

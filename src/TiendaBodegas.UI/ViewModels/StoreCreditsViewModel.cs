@@ -50,6 +50,8 @@ public partial class StoreCreditsViewModel : ObservableObject
     private readonly ISettingsService? _settingsService;
     private readonly IAuthService? _authService;
     private readonly IPrinterService? _printerService;
+    private readonly ICatalogService? _catalogService;
+    private readonly IInventoryService? _inventoryService;
     private bool _isUpdatingFilters;
 
     [ObservableProperty]
@@ -390,13 +392,17 @@ public partial class StoreCreditsViewModel : ObservableObject
         IDialogService dialogService,
         ISettingsService? settingsService = null,
         IAuthService? authService = null,
-        IPrinterService? printerService = null)
+        IPrinterService? printerService = null,
+        ICatalogService? catalogService = null,
+        IInventoryService? inventoryService = null)
     {
         _storeCreditService = storeCreditService;
         _dialogService = dialogService;
         _settingsService = settingsService;
         _authService = authService;
         _printerService = printerService;
+        _catalogService = catalogService;
+        _inventoryService = inventoryService;
         _selectedStatusFilter = StatusFilters[0];
         _selectedManualInstallmentCount = InstallmentPickerHelper.RefreshCountOptions(
             ManualInstallmentCountOptions,
@@ -480,7 +486,11 @@ public partial class StoreCreditsViewModel : ObservableObject
     public void OpenManualCreditWindow()
     {
         ClearStatus();
-        var formVm = new ManualStoreCreditFormViewModel(_storeCreditService, CurrencyCode);
+        var catalogProducts = _catalogService?.GetAllProducts();
+        var stockByProductId = _inventoryService?
+            .GetProductStockSummary()
+            .ToDictionary(s => s.ProductId, s => s.TotalStock);
+        var formVm = new ManualStoreCreditFormViewModel(_storeCreditService, CurrencyCode, catalogProducts, stockByProductId);
         if (!_dialogService.ShowManualStoreCreditForm(formVm) || formVm.CreatedAccount == null)
             return;
 

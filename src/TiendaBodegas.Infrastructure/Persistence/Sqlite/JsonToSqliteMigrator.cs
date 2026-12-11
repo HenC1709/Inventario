@@ -1,3 +1,4 @@
+using System.Data;
 using System.Globalization;
 using System.IO;
 using Microsoft.Data.Sqlite;
@@ -66,7 +67,12 @@ public static class JsonToSqliteMigrator
             ? "USD"
             : jsonContext.Settings.CurrencyCode.Trim().ToUpperInvariant();
 
-        using var transaction = connection.BeginTransaction();
+        using var transaction = connection.BeginTransaction(IsolationLevel.Serializable, deferred: false);
+        if (DatabaseHasAnyData(connection, transaction))
+        {
+            transaction.Rollback();
+            return new JsonMigrationResult(false, 0, 0, 0, false, true);
+        }
 
         InsertSuppliers(connection, transaction, jsonContext.Suppliers);
         InsertProducts(connection, transaction, jsonContext.Products);
@@ -76,6 +82,16 @@ public static class JsonToSqliteMigrator
             InsertSettings(connection, transaction, jsonContext.Settings!);
 
         ReconcileCountsAndBalances(connection, transaction, jsonContext);
+
+        using (var metaCommand = connection.CreateCommand())
+        {
+            metaCommand.Transaction = transaction;
+            metaCommand.CommandText = """
+                INSERT OR REPLACE INTO AppMetadata (Key, Value)
+                VALUES ('InitialSeedCompleted', '1');
+                """;
+            metaCommand.ExecuteNonQuery();
+        }
 
         transaction.Commit();
 
@@ -88,9 +104,10 @@ public static class JsonToSqliteMigrator
             BalancesReconciled: true);
     }
 
-    private static bool DatabaseHasAnyData(SqliteConnection connection)
+    private static bool DatabaseHasAnyData(SqliteConnection connection, SqliteTransaction? transaction = null)
     {
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
             SELECT CASE
                 WHEN EXISTS(SELECT 1 FROM Suppliers)
@@ -317,14 +334,14 @@ public static class JsonToSqliteMigrator
                     PerformedByGuid, PerformedByName,
                     PaymentMethod, PaymentReference, CustomerName,
                     CommissionPercent, CommissionAmount, NetAmount, FeeAddedToCustomer,
-                    UnitPrice, CurrencyCode, ProductSku
+                    UnitPrice, CurrencyCode, ProductSku, OriginType, ShippingFee
                 )
                 VALUES (
                     @Id, @Date, @ProductId, @Quantity, @MovementType, @Notes,
                     @PerformedByGuid, @PerformedByName,
                     @PaymentMethod, @PaymentReference, @CustomerName,
                     @CommissionPercent, @CommissionAmount, @NetAmount, @FeeAddedToCustomer,
-                    @UnitPrice, @CurrencyCode, @ProductSku
+                    @UnitPrice, @CurrencyCode, @ProductSku, @OriginType, @ShippingFee
                 );
                 """;
             command.Parameters.AddWithValue("@Id", movement.Id);
@@ -345,6 +362,8 @@ public static class JsonToSqliteMigrator
             command.Parameters.AddWithValue("@UnitPrice", resolvedUnitPrice.ToString(CultureInfo.InvariantCulture));
             command.Parameters.AddWithValue("@CurrencyCode", resolvedCurrencyCode);
             command.Parameters.AddWithValue("@ProductSku", resolvedProductSku);
+            command.Parameters.AddWithValue("@OriginType", (int)movement.OriginType);
+            command.Parameters.AddWithValue("@ShippingFee", movement.ShippingFee.ToString(CultureInfo.InvariantCulture));
             command.ExecuteNonQuery();
         }
     }
