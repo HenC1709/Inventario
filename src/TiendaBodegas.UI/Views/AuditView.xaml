@@ -256,17 +256,9 @@
             </Setter>
         </Style>
 
-        <!-- Audit DataGrid styles tuned for ERP density and legibility -->
-        <Style x:Key="AuditDataGridColumnHeaderStyle" TargetType="DataGridColumnHeader">
-            <Setter Property="Background" Value="{DynamicResource Pearl100Brush}" />
-            <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
-            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+        <Style x:Key="AuditDataGridColumnHeaderStyle" TargetType="DataGridColumnHeader" BasedOn="{StaticResource ModernDataGridColumnHeaderStyle}">
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Padding" Value="12,10" />
-            <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
-            <Setter Property="BorderThickness" Value="0,0,0,1" />
-            <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Cursor" Value="Hand" />
         </Style>
@@ -279,22 +271,8 @@
             <Setter Property="HorizontalContentAlignment" Value="Center" />
         </Style>
 
-        <Style x:Key="AuditDataGridRowStyle" TargetType="DataGridRow">
-            <Setter Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="BorderThickness" Value="0" />
+        <Style x:Key="AuditDataGridRowStyle" TargetType="DataGridRow" BasedOn="{StaticResource ModernDataGridRowStyle}">
             <Setter Property="Cursor" Value="Hand" />
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource Pearl100Brush}" />
-                </Trigger>
-                <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource Cool50Brush}" />
-                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                </Trigger>
-            </Style.Triggers>
         </Style>
 
         <!-- Vivid semantic row style with explicit ControlTemplate and 3.5px category indicator bar -->
@@ -421,21 +399,13 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="AuditDataGridStyle" TargetType="DataGrid">
-            <Setter Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
+        <Style x:Key="AuditDataGridStyle" TargetType="DataGrid" BasedOn="{StaticResource ModernDataGridStyle}">
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="GridLinesVisibility" Value="Horizontal" />
-            <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource Pearl200Brush}" />
-            <Setter Property="HeadersVisibility" Value="Column" />
             <Setter Property="RowHeight" Value="42" />
-            <Setter Property="SelectionMode" Value="Single" />
             <Setter Property="SelectionUnit" Value="FullRow" />
-            <Setter Property="CanUserAddRows" Value="False" />
-            <Setter Property="CanUserDeleteRows" Value="False" />
             <Setter Property="CanUserResizeRows" Value="False" />
             <Setter Property="CanUserResizeColumns" Value="True" />
             <Setter Property="CanUserSortColumns" Value="True" />
-            <Setter Property="IsReadOnly" Value="True" />
             <Setter Property="EnableRowVirtualization" Value="True" />
             <Setter Property="EnableColumnVirtualization" Value="True" />
             <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
