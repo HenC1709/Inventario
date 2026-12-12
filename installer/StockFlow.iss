@@ -2,7 +2,9 @@
 ; Requiere haber ejecutado previamente scripts\publish-release.ps1 o dotnet publish hacia artifacts\publish\win-x64
 
 #define MyAppName "StockFlow"
+#ifndef MyAppVersion
 #define MyAppVersion "1.1.0"
+#endif
 #define MyAppPublisher "StockFlow"
 #define MyAppExeName "StockFlow.exe"
 
@@ -11,6 +13,7 @@ AppId={{8D4F6C2B-3A71-4F25-9B8A-4D7F5C91A102}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
+VersionInfoVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
@@ -26,6 +29,10 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+#ifdef EnableSigning
+SignTool=signtool
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"

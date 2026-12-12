@@ -503,11 +503,14 @@ public class ClosedXmlExcelExportService : IExcelExportService
         return (resolvedBusiness, resolvedCurrency);
     }
 
+    private const string CopWholeCurrencyFormat = "\"COP\" $#,##0";
+    private const string CopDecimalCurrencyFormat = "\"COP\" $#,##0.00";
+
     private static string GetCurrencyFormat(string currencyCode)
     {
         return currencyCode switch
         {
-            "COP" => "\"COP\" $#,##0",
+            "COP" => CopWholeCurrencyFormat,
             "EUR" => "€#,##0.00",
             _ => "$#,##0.00"
         };
@@ -593,7 +596,12 @@ public class ClosedXmlExcelExportService : IExcelExportService
     private static void SetCurrencyCell(IXLCell cell, decimal value, string numberFormat)
     {
         cell.Value = value;
-        cell.Style.NumberFormat.Format = numberFormat;
+        // Match CurrencyFormatter.Format: show two decimals in COP when fractional pesos exist.
+        var resolvedFormat = string.Equals(numberFormat, CopWholeCurrencyFormat, StringComparison.Ordinal)
+            && value != Math.Truncate(value)
+            ? CopDecimalCurrencyFormat
+            : numberFormat;
+        cell.Style.NumberFormat.Format = resolvedFormat;
         cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
     }
 

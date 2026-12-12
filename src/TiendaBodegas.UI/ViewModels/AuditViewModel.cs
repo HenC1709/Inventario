@@ -7,7 +7,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
-using TiendaBodegas.UI.Converters;
+using TiendaBodegas.Application.Services;
 using TiendaBodegas.UI.Services;
 
 namespace TiendaBodegas.UI.ViewModels;
@@ -249,7 +249,7 @@ public partial class AuditViewModel : ObservableObject
 
     /// <summary>Gets the total sales amount in the active period formatted in the configured currency.</summary>
     public string FormattedTotalSalesAmount =>
-        CurrencyAmountConverter.Format(TotalSalesAmount, CurrencyCode, includeCodePrefix: false);
+        CurrencyFormatter.Format(TotalSalesAmount, CurrencyCode, includeCodePrefix: false);
 
     /// <summary>Gets the page heading.</summary>
     public string Title => "Auditoría del Sistema";
@@ -309,7 +309,7 @@ public partial class AuditViewModel : ObservableObject
 
     public string SelectedEventAmountFormatted =>
         SelectedAuditEvent?.MonetaryAmount is decimal amount
-            ? CurrencyAmountConverter.Format(amount, SelectedEventEffectiveCurrency, includeCodePrefix: true)
+            ? CurrencyFormatter.Format(amount, SelectedEventEffectiveCurrency, includeCodePrefix: true)
             : UnavailableLabel;
 
     public string SelectedEventPaymentMethodDisplay =>
@@ -388,12 +388,12 @@ public partial class AuditViewModel : ObservableObject
 
     public string SelectedEventPreviousBalanceFormatted =>
         SelectedAuditEvent?.PreviousBalance is decimal prev
-            ? CurrencyAmountConverter.Format(prev, SelectedEventEffectiveCurrency, includeCodePrefix: true)
+            ? CurrencyFormatter.Format(prev, SelectedEventEffectiveCurrency, includeCodePrefix: true)
             : UnavailableLabel;
 
     public string SelectedEventNewBalanceFormatted =>
         SelectedAuditEvent?.NewBalance is decimal next
-            ? CurrencyAmountConverter.Format(next, SelectedEventEffectiveCurrency, includeCodePrefix: true)
+            ? CurrencyFormatter.Format(next, SelectedEventEffectiveCurrency, includeCodePrefix: true)
             : UnavailableLabel;
 
     public bool SelectedEventHasStatusComparison => SelectedAuditEvent?.HasStatusTransition == true;

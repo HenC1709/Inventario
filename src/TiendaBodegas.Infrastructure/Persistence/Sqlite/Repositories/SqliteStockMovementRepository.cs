@@ -192,6 +192,77 @@ public class SqliteStockMovementRepository : IStockMovementRepository
         });
     }
 
+    /// <inheritdoc />
+    public int GetStockSumByProductId(int productId)
+    {
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = """
+            SELECT COALESCE(SUM(CASE
+                WHEN MovementType = 0 THEN Quantity
+                WHEN MovementType = 1 THEN -Quantity
+                ELSE 0
+            END), 0)
+            FROM StockMovements
+            WHERE ProductId = @ProductId AND MovementType IN (0, 1);
+            """;
+        command.Parameters.AddWithValue("@ProductId", productId);
+        return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyDictionary<int, int> GetStockSumsByProduct()
+    {
+        var totals = new Dictionary<int, int>();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = """
+            SELECT ProductId,
+                   COALESCE(SUM(CASE
+                       WHEN MovementType = 0 THEN Quantity
+                       WHEN MovementType = 1 THEN -Quantity
+                       ELSE 0
+                   END), 0)
+            FROM StockMovements
+            WHERE MovementType IN (0, 1)
+            GROUP BY ProductId;
+            """;
+
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            totals[reader.GetInt32(0)] = reader.GetInt32(1);
+        }
+
+        return totals;
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyDictionary<int, DateTime> GetLastMovementDateByProduct()
+    {
+        var latestByProduct = new Dictionary<int, DateTime>();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = """
+            SELECT ProductId, MAX(Date)
+            FROM StockMovements
+            WHERE MovementType IN (0, 1)
+            GROUP BY ProductId;
+            """;
+
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            if (reader.IsDBNull(1))
+                continue;
+
+            var parsed = DateTime.Parse(reader.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+            latestByProduct[reader.GetInt32(0)] = parsed;
+        }
+
+        return latestByProduct;
+    }
+
     private static StockMovement MapMovement(SqliteDataReader reader)
     {
         var id = reader.GetInt32(0);

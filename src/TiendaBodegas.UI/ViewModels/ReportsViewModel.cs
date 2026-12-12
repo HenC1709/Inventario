@@ -943,17 +943,26 @@ public partial class ReportsViewModel : ObservableObject
             ? null
             : new ProductModificationFilter(ActionType: actionType, PerformedByGuid: actorGuid);
 
-        var items = _inventoryService.GetProductModifications(filter).ToList();
-
-        ModificationItems.Clear();
-        foreach (var item in items)
+        try
         {
-            ModificationItems.Add(item);
-        }
+            var items = _inventoryService.GetProductModifications(filter).ToList();
 
-        ModificationsSummaryText = ModificationItems.Count == 0
-            ? "Sin modificaciones registradas para el criterio actual."
-            : $"{ModificationItems.Count} modificación(es) auditada(s) registradas localmente.";
+            ModificationItems.Clear();
+            foreach (var item in items)
+            {
+                ModificationItems.Add(item);
+            }
+
+            ModificationsSummaryText = ModificationItems.Count == 0
+                ? "Sin modificaciones registradas para el criterio actual."
+                : $"{ModificationItems.Count} modificación(es) auditada(s) registradas localmente.";
+        }
+        catch (InvalidOperationException ex)
+        {
+            ModificationItems.Clear();
+            ModificationsSummaryText = string.Empty;
+            SetErrorStatus(ex.Message);
+        }
 
         OnPropertyChanged(nameof(HasNoModificationItems));
     }
@@ -973,38 +982,49 @@ public partial class ReportsViewModel : ObservableObject
             return;
         }
 
-        var summaries = _employeeAuditService.GetEmployeeAuditSummaries(EmployeeAuditFromDate, EmployeeAuditToDate);
-        var selectedGuid = SelectedEmployeeAuditFilter?.UserGuid;
-        var category = SelectedEmployeeAuditCategoryFilter?.Value;
-        var events = _employeeAuditService.GetEmployeeAuditEvents(selectedGuid, EmployeeAuditFromDate, EmployeeAuditToDate, category);
-
-        _isUpdatingAuditFilters = true;
         try
         {
-            EmployeeAuditSummaries.Clear();
-            foreach (var summary in summaries)
-                EmployeeAuditSummaries.Add(summary);
+            var summaries = _employeeAuditService.GetEmployeeAuditSummaries(EmployeeAuditFromDate, EmployeeAuditToDate);
+            var selectedGuid = SelectedEmployeeAuditFilter?.UserGuid;
+            var category = SelectedEmployeeAuditCategoryFilter?.Value;
+            var events = _employeeAuditService.GetEmployeeAuditEvents(selectedGuid, EmployeeAuditFromDate, EmployeeAuditToDate, category);
 
-            SelectedEmployeeAuditSummary = selectedGuid.HasValue
-                ? EmployeeAuditSummaries.FirstOrDefault(s => s.UserGuid == selectedGuid.Value)
-                : null;
+            _isUpdatingAuditFilters = true;
+            try
+            {
+                EmployeeAuditSummaries.Clear();
+                foreach (var summary in summaries)
+                    EmployeeAuditSummaries.Add(summary);
+
+                SelectedEmployeeAuditSummary = selectedGuid.HasValue
+                    ? EmployeeAuditSummaries.FirstOrDefault(s => s.UserGuid == selectedGuid.Value)
+                    : null;
+            }
+            finally
+            {
+                _isUpdatingAuditFilters = false;
+            }
+
+            EmployeeAuditEvents.Clear();
+            foreach (var ev in events)
+                EmployeeAuditEvents.Add(ev);
+
+            var scopeLabel = selectedGuid.HasValue && SelectedEmployeeAuditFilter != null
+                ? SelectedEmployeeAuditFilter.Label
+                : "todos los empleados";
+
+            EmployeeAuditSummaryText = EmployeeAuditEvents.Count == 0
+                ? $"Sin eventos auditados para {scopeLabel}."
+                : $"{EmployeeAuditSummaries.Count} cuenta(s) con GUID · {EmployeeAuditEvents.Count} evento(s) para {scopeLabel}.";
         }
-        finally
+        catch (InvalidOperationException ex)
         {
-            _isUpdatingAuditFilters = false;
+            EmployeeAuditSummaries.Clear();
+            EmployeeAuditEvents.Clear();
+            SelectedEmployeeAuditSummary = null;
+            EmployeeAuditSummaryText = string.Empty;
+            SetErrorStatus(ex.Message);
         }
-
-        EmployeeAuditEvents.Clear();
-        foreach (var ev in events)
-            EmployeeAuditEvents.Add(ev);
-
-        var scopeLabel = selectedGuid.HasValue && SelectedEmployeeAuditFilter != null
-            ? SelectedEmployeeAuditFilter.Label
-            : "todos los empleados";
-
-        EmployeeAuditSummaryText = EmployeeAuditEvents.Count == 0
-            ? $"Sin eventos auditados para {scopeLabel}."
-            : $"{EmployeeAuditSummaries.Count} cuenta(s) con GUID · {EmployeeAuditEvents.Count} evento(s) para {scopeLabel}.";
 
         OnPropertyChanged(nameof(HasNoEmployeeAuditEvents));
     }

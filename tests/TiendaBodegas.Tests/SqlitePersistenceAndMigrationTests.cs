@@ -42,7 +42,7 @@ public class SqlitePersistenceAndMigrationTests : IDisposable
 
         Assert.True(File.Exists(context.DatabasePath));
         var versions = SqliteSchemaMigrator.GetAppliedVersions(context);
-        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 }, versions);
+        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 }, versions);
     }
 
     /// <summary>
@@ -519,7 +519,7 @@ public class SqlitePersistenceAndMigrationTests : IDisposable
         SqliteSchemaMigrator.Migrate(context);
 
         var appliedVersions = SqliteSchemaMigrator.GetAppliedVersions(context);
-        Assert.Equal(Enumerable.Range(1, 19).ToArray(), appliedVersions.ToArray());
+        Assert.Equal(Enumerable.Range(1, 20).ToArray(), appliedVersions.ToArray());
 
         var supplierRepo = new SqliteSupplierRepository(context);
         var productRepo = new SqliteProductRepository(context);
@@ -543,6 +543,162 @@ public class SqlitePersistenceAndMigrationTests : IDisposable
         Assert.Equal("Bodega V1", settings.BusinessName);
         Assert.Equal("COP", settings.CurrencyCode);
         Assert.Equal(8, settings.DefaultLowStockThreshold);
+    }
+
+    /// <summary>
+    /// Regression test for AUD-033: SqliteUserRepository.MapUser must throw InvalidDataException when a stored
+    /// UserGuid is corrupt instead of silently fabricating a new ephemeral GUID on each read, and SQL aggregate
+    /// queries on movements, dispatches, and store credits must match exact database counts and sums.
+    /// </summary>
+    [Fact]
+    public void SqliteRepositories_RejectCorruptUserGuid_AndComputeAggregatesViaSql()
+    {
+        var context = new SqliteDataContext(_tempDirectory);
+        context.InitializeSchema();
+
+        var userRepo = new SqliteUserRepository(context);
+        var user = new User("corrupto", "Usuario Corrupto", "PBKDF2$1000$aa$bb", UserRole.Seller);
+        userRepo.Add(user);
+
+        using (var conn = context.CreateRawOpenConnection())
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "UPDATE Users SET UserGuid = 'not-a-valid-guid' WHERE Id = @Id;";
+            cmd.Parameters.AddWithValue("@Id", user.Id);
+            cmd.ExecuteNonQuery();
+        }
+
+        Assert.Throws<InvalidDataException>(() => userRepo.GetById(user.Id));
+        Assert.Throws<InvalidDataException>(() => userRepo.GetByUsername("corrupto"));
+        Assert.Throws<InvalidDataException>(() => userRepo.GetAll().ToList());
+
+        // Verify SQLite aggregate queries for movements, dispatches, and store credits.
+        var productRepo = new SqliteProductRepository(context);
+        var movementRepo = new SqliteStockMovementRepository(context);
+        var dispatchRepo = new SqliteDispatchRepository(context);
+        var creditRepo = new SqliteStoreCreditRepository(context);
+
+        var prodA = new Product("Prod A", "SKU-A", "Cat", null, 5m, 10m);
+        var prodB = new Product("Prod B", "SKU-B", "Cat", null, 3m, 6m);
+        productRepo.Add(prodA);
+        productRepo.Add(prodB);
+
+        var t1 = new DateTime(2026, 11, 1, 9, 0, 0);
+        var t2 = new DateTime(2026, 11, 10, 15, 30, 0);
+        movementRepo.Add(new StockMovement(prodA.Id, 20, MovementType.Entry, "E1", t1));
+        movementRepo.Add(new StockMovement(prodA.Id, 7, MovementType.Exit, "S1", t2));
+        movementRepo.Add(new StockMovement(prodB.Id, 5, MovementType.Entry, "E2", t1));
+
+        Assert.Equal(13, movementRepo.GetStockSumByProductId(prodA.Id));
+        Assert.Equal(5, movementRepo.GetStockSumByProductId(prodB.Id));
+        var sums = movementRepo.GetStockSumsByProduct();
+        Assert.Equal(13, sums[prodA.Id]);
+        Assert.Equal(5, sums[prodB.Id]);
+
+        var lastDates = movementRepo.GetLastMovementDateByProduct();
+        Assert.Equal(t2, lastDates[prodA.Id]);
+        Assert.Equal(t1, lastDates[prodB.Id]);
+
+        var pending = new DispatchOrder(
+            movementId: 1, productId: prodA.Id, productSku: prodA.SKU, productName: prodA.Name,
+            quantity: 1, unitPrice: 10m, distanceKm: 1m, estimatedMinutes: 5, shippingFee: 2m,
+            paymentMethod: DispatchPaymentMethod.CashOnDelivery, recipientName: "Ana", destinationAddress: "Calle 1",
+            referenceCode: "", notes: "", createdBy: "Sistema");
+        var approved = new DispatchOrder(
+            movementId: 2, productId: prodA.Id, productSku: prodA.SKU, productName: prodA.Name,
+            quantity: 1, unitPrice: 10m, distanceKm: 1m, estimatedMinutes: 5, shippingFee: 2m,
+            paymentMethod: DispatchPaymentMethod.CashOnDelivery, recipientName: "Luis", destinationAddress: "Calle 2",
+            referenceCode: "", notes: "", createdBy: "Sistema");
+        approved.Approve("Admin", "OK");
+        dispatchRepo.Add(pending);
+        dispatchRepo.Add(approved);
+        Assert.Equal(1, dispatchRepo.CountByStatus(DispatchStatus.PendingReview));
+        Assert.Equal(1, dispatchRepo.CountByStatus(DispatchStatus.Approved));
+
+        var openCredit = new StoreCreditAccount("Cliente Uno", 100m, "Prod A", customerDocument: "CC 123456");
+        var paidCredit = new StoreCreditAccount("Cliente Dos", 50m, "Prod B", customerDocument: "CC 654321");
+        paidCredit.ApplyPayment(50m, OverpaymentHandlingMode.Reject);
+        creditRepo.AddAccount(openCredit);
+        creditRepo.AddAccount(paidCredit);
+        Assert.Equal(1, creditRepo.CountAccountsByStatus(StoreCreditStatus.Open));
+        Assert.Equal(1, creditRepo.CountAccountsByStatus(StoreCreditStatus.Paid));
+    }
+
+    /// <summary>
+    /// Regression test for AUD-036 and AUD-037: verifies the partial unique index UX_Users_SingleAdmin blocks
+    /// duplicate administrators at the SQLite layer, repository Update() methods fail when 0 rows match, and
+    /// StoreCreditAccount.DueDate persists as a timezone-independent yyyy-MM-dd calendar date.
+    /// </summary>
+    [Fact]
+    public void SqliteDatabase_EnforcesSingleAdminIndex_UpdateRowsAffected_AndTimezoneIndependentDueDate()
+    {
+        using var context = new SqliteDataContext(_tempDirectory);
+        context.InitializeSchema();
+
+        var userRepo = new SqliteUserRepository(context);
+        var productRepo = new SqliteProductRepository(context);
+        var supplierRepo = new SqliteSupplierRepository(context);
+        var dispatchRepo = new SqliteDispatchRepository(context);
+        var creditRepo = new SqliteStoreCreditRepository(context);
+
+        // 1. UX_Users_SingleAdmin blocks a second administrator while allowing multiple sellers.
+        userRepo.Add(new User("admin1", "Admin Uno", "PBKDF2$1000$aa$bb", UserRole.Administrator));
+        Assert.Throws<InvalidOperationException>(() =>
+            userRepo.Add(new User("admin2", "Admin Dos", "PBKDF2$1000$aa$bb", UserRole.Administrator)));
+        userRepo.Add(new User("seller1", "Vendedor Uno", "PBKDF2$1000$aa$bb", UserRole.Seller));
+        userRepo.Add(new User("seller2", "Vendedor Dos", "PBKDF2$1000$aa$bb", UserRole.Seller));
+
+        // 2. Update() on missing IDs fails loudly instead of silently reporting success.
+        var ghostProduct = new Product("Fantasma", "SKU-GHOST", "Cat", null, 1m, 2m);
+        ghostProduct.AssignId(9999);
+        Assert.Throws<InvalidOperationException>(() => productRepo.Update(ghostProduct));
+
+        var ghostSupplier = new Supplier("Fantasma SA", "a@b.c", "Cat", SupplierStatus.Active, "PRV-999");
+        ghostSupplier.AssignId(9999);
+        Assert.Throws<InvalidOperationException>(() => supplierRepo.Update(ghostSupplier));
+
+        var ghostDispatch = new DispatchOrder(
+            movementId: 1, productId: 1, productSku: "SKU", productName: "Prod",
+            quantity: 1, unitPrice: 10m, distanceKm: 0m, estimatedMinutes: 0, shippingFee: 0m,
+            paymentMethod: DispatchPaymentMethod.CashOnDelivery, recipientName: "N", destinationAddress: "D",
+            referenceCode: "", notes: "", createdBy: "S");
+        ghostDispatch.AssignId(9999);
+        Assert.Throws<InvalidOperationException>(() => dispatchRepo.Update(ghostDispatch));
+
+        var ghostUser = new User("fantasma", "Fantasma", "PBKDF2$1000$aa$bb", UserRole.Seller);
+        ghostUser.AssignId(9999);
+        Assert.Throws<InvalidOperationException>(() => userRepo.Update(ghostUser));
+
+        // 3. DueDate persists as yyyy-MM-dd (no timezone offset) and legacy offset rows still hydrate cleanly.
+        var credit = new StoreCreditAccount("Cliente Fecha", 100m, "Producto", customerDocument: "CC 999888");
+        var expectedDate = credit.DueDate!.Value.Date;
+        var expectedIsoDate = expectedDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        creditRepo.AddAccount(credit);
+
+        using (var conn = context.CreateRawOpenConnection())
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "SELECT DueDate FROM StoreCreditAccounts WHERE Id = @Id;";
+            cmd.Parameters.AddWithValue("@Id", credit.Id);
+            var stored = Convert.ToString(cmd.ExecuteScalar());
+            Assert.Equal(expectedIsoDate, stored);
+        }
+
+        var reloaded = creditRepo.GetAccountById(credit.Id);
+        Assert.NotNull(reloaded);
+        Assert.Equal(expectedDate, reloaded!.DueDate);
+        Assert.Equal(DateTimeKind.Unspecified, reloaded.DueDate!.Value.Kind);
+
+        using (var conn = context.CreateRawOpenConnection())
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "UPDATE StoreCreditAccounts SET DueDate = '2026-12-31T00:00:00.0000000-05:00' WHERE Id = @Id;";
+            cmd.Parameters.AddWithValue("@Id", credit.Id);
+            cmd.ExecuteNonQuery();
+        }
+
+        var reloadedLegacy = creditRepo.GetAccountById(credit.Id);
+        Assert.Equal(new DateTime(2026, 12, 31), reloadedLegacy!.DueDate);
     }
 
     /// <summary>

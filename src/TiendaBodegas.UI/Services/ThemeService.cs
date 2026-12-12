@@ -12,7 +12,7 @@ namespace TiendaBodegas.UI.Services;
 /// Applies the persisted Light/Dark/System palette by replacing the global brush tokens,
 /// so every <c>DynamicResource</c> reference refreshes without recreating windows.
 /// </summary>
-public sealed class ThemeService
+public sealed class ThemeService : IThemeService
 {
     private sealed record Token(string Name, string Light, string Dark);
 
@@ -163,6 +163,25 @@ public sealed class ThemeService
     {
         OnSettingsChanged(_settingsService.GetSettings());
     }
+
+    /// <summary>
+    /// Applies the requested dark or light theme to the running application without modifying settings.
+    /// </summary>
+    public void ApplyTheme(bool isDark)
+    {
+        _currentIsDark = isDark;
+        var app = System.Windows.Application.Current;
+        if (app == null)
+            return;
+
+        if (app.Dispatcher.CheckAccess())
+            ApplyToApplication(app, isDark);
+        else
+            app.Dispatcher.Invoke(() => ApplyToApplication(app, isDark));
+    }
+
+    /// <inheritdoc />
+    bool IThemeService.ResolveIsDark(string? themeMode) => ResolveIsDark(themeMode);
 
     /// <summary>
     /// Resolves whether the given theme mode renders dark, consulting Windows when the mode is System.

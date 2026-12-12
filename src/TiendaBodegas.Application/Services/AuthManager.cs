@@ -30,6 +30,7 @@ public sealed partial class AuthManager : IAuthService, IUserService
 
     private readonly IUserRepository _users;
     private readonly IPasswordHasher _hasher;
+    private readonly IUnitOfWork? _unitOfWork;
     private readonly string _dataDirectory;
     private readonly Func<DateTime> _utcNow;
     private readonly string _dummyHash;
@@ -49,10 +50,12 @@ public sealed partial class AuthManager : IAuthService, IUserService
         IUserRepository users,
         IPasswordHasher hasher,
         string? dataDirectory = null,
-        Func<DateTime>? utcNow = null)
+        Func<DateTime>? utcNow = null,
+        IUnitOfWork? unitOfWork = null)
     {
         _users = users;
         _hasher = hasher;
+        _unitOfWork = unitOfWork;
         _dataDirectory = string.IsNullOrWhiteSpace(dataDirectory)
             ? Path.Combine(Path.GetTempPath(), "StockFlow")
             : dataDirectory;
@@ -70,13 +73,23 @@ public sealed partial class AuthManager : IAuthService, IUserService
     /// <inheritdoc />
     public User RegisterInitialAdministrator(string username, string displayName, string password)
     {
-        if (HasAnyUser())
-            throw new InvalidOperationException("Ya existe una cuenta registrada. Inicie sesión para continuar.");
-
         var user = BuildUser(username, displayName, password, UserRole.Administrator);
         var recoveryKey = GenerateMasterRecoveryKey();
         user.SetRecoveryKeyHash(_hasher.Hash(NormalizeRecoveryKey(recoveryKey)));
-        _users.Add(user);
+
+        void PersistInitialAdmin()
+        {
+            if (HasAnyUser())
+                throw new InvalidOperationException("Ya existe una cuenta registrada. Inicie sesión para continuar.");
+
+            _users.Add(user);
+        }
+
+        if (_unitOfWork != null)
+            _unitOfWork.ExecuteInTransaction(PersistInitialAdmin);
+        else
+            PersistInitialAdmin();
+
         _pendingInitialRecoveryKey = recoveryKey;
         SetCurrent(user);
         return user;

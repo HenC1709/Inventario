@@ -552,6 +552,131 @@ public class DispatchRectificationTests : IDisposable
         Assert.Contains(cashSales, m => m.Id == storeShippingMove.Id);
     }
 
+    /// <summary>
+    /// Regression test for AUD-032: CreatePendingDispatch must reject incompatible PaymentMethod/SalePaymentMethod
+    /// combinations and undefined enum values instead of silently coercing them.
+    /// </summary>
+    [Fact]
+    public void CreatePendingDispatch_RejectsIncompatiblePaymentMethodCombinationsAndUndefinedEnums()
+    {
+        using var provider = BuildProvider();
+        DependencyInjection.InitializeDatabase(provider);
+
+        var auth = provider.GetRequiredService<IAuthService>();
+        auth.RegisterInitialAdministrator("admin", "Admin", "ClaveAdmin123");
+
+        var catalog = provider.GetRequiredService<ICatalogService>();
+        var inventory = provider.GetRequiredService<IInventoryService>();
+        var dispatchService = provider.GetRequiredService<IDispatchService>();
+
+        var product = catalog.CreateProduct("Cafe 500g", "CAF-032", "Alimentos", null, 10m, 25m);
+        inventory.RegisterEntry(product.Id, 20, "Carga inicial");
+
+        Assert.Throws<ArgumentException>(() => dispatchService.CreatePendingDispatch(new CreateDispatchRequest(
+            product.Id, 1, "Cliente Uno", "Calle 1",
+            DispatchPaymentMethod.Prepaid,
+            ReferenceCode: "REF-1",
+            SalePaymentMethod: PaymentMethodType.Cash)));
+
+        Assert.Throws<ArgumentException>(() => dispatchService.CreatePendingDispatch(new CreateDispatchRequest(
+            product.Id, 1, "Cliente Dos", "Calle 2",
+            DispatchPaymentMethod.CashOnDelivery,
+            SalePaymentMethod: PaymentMethodType.Card)));
+
+        Assert.Throws<ArgumentException>(() => dispatchService.CreatePendingDispatch(new CreateDispatchRequest(
+            product.Id, 1, "Cliente Tres", "Calle 3",
+            DispatchPaymentMethod.CashOnDelivery,
+            SalePaymentMethod: PaymentMethodType.StoreCredit)));
+
+        Assert.Throws<ArgumentException>(() => dispatchService.CreatePendingDispatch(new CreateDispatchRequest(
+            product.Id, 1, "Cliente Cuatro", "Calle 4",
+            (DispatchPaymentMethod)99,
+            ReferenceCode: "REF-4")));
+
+        Assert.Throws<ArgumentException>(() => dispatchService.CreatePendingDispatch(new CreateDispatchRequest(
+            product.Id, 1, "Cliente Cinco", "Calle 5",
+            DispatchPaymentMethod.Prepaid,
+            ReferenceCode: "REF-5",
+            SalePaymentMethod: (PaymentMethodType)99)));
+
+        // Stock must remain completely untouched after rejected requests.
+        Assert.Equal(20, inventory.GetTotalStockByProduct(product.Id));
+    }
+
+    /// <summary>
+    /// Regression test for AUD-033: DispatchesViewModel must load dispatches once per LoadData()
+    /// and filter SearchText/Status/Payment changes in memory without issuing extra GetDispatches() queries.
+    /// </summary>
+    [Fact]
+    public void DispatchesViewModel_SearchAndFilters_FilterInMemoryWithoutExtraServiceQueries()
+    {
+        using var provider = BuildProvider();
+        DependencyInjection.InitializeDatabase(provider);
+
+        var auth = provider.GetRequiredService<IAuthService>();
+        auth.RegisterInitialAdministrator("admin", "Admin", "ClaveAdmin123");
+
+        var catalog = provider.GetRequiredService<ICatalogService>();
+        var inventory = provider.GetRequiredService<IInventoryService>();
+        var realDispatch = provider.GetRequiredService<IDispatchService>();
+
+        var product = catalog.CreateProduct("Arroz 1kg", "ARR-033", "Alimentos", null, 3m, 6m);
+        inventory.RegisterEntry(product.Id, 20, "Carga inicial");
+
+        realDispatch.CreatePendingDispatch(new CreateDispatchRequest(
+            product.Id, 1, "Carlos Perez", "Calle 10", DispatchPaymentMethod.CashOnDelivery));
+        var second = realDispatch.CreatePendingDispatch(new CreateDispatchRequest(
+            product.Id, 1, "Maria Gomez", "Calle 20", DispatchPaymentMethod.Prepaid, ReferenceCode: "REF-20"));
+        realDispatch.ApproveDispatch(second.Id, "OK");
+
+        var countingService = new CountingDispatchService(realDispatch);
+        var vm = new DispatchesViewModel(countingService, inventory, new ProofPickerDialogStub(""));
+
+        Assert.Equal(1, countingService.GetDispatchesCalls);
+        Assert.Equal(2, vm.Dispatches.Count);
+        Assert.Equal(1, vm.PendingCount);
+        Assert.Equal(1, vm.ApprovedCount);
+
+        vm.SearchText = "M";
+        vm.SearchText = "Ma";
+        vm.SearchText = "Maria";
+        Assert.Single(vm.Dispatches);
+        Assert.Equal("Maria Gomez", vm.Dispatches[0].RecipientName);
+
+        vm.SearchText = string.Empty;
+        vm.FilterPendingCommand.Execute(null);
+        Assert.Single(vm.Dispatches);
+        Assert.Equal("Carlos Perez", vm.Dispatches[0].RecipientName);
+
+        vm.ResetFiltersCommand.Execute(null);
+        Assert.Equal(2, vm.Dispatches.Count);
+
+        // Zero additional DB/service calls during search and filter interactions.
+        Assert.Equal(1, countingService.GetDispatchesCalls);
+    }
+
+    private sealed class CountingDispatchService : IDispatchService
+    {
+        private readonly IDispatchService _inner;
+        public int GetDispatchesCalls { get; private set; }
+
+        public CountingDispatchService(IDispatchService inner) => _inner = inner;
+
+        public decimal CalculateShippingFee(decimal distanceKm, int estimatedMinutes) => _inner.CalculateShippingFee(distanceKm, estimatedMinutes);
+        public DispatchOrderDto CreatePendingDispatch(CreateDispatchRequest request) => _inner.CreatePendingDispatch(request);
+        public DispatchOrderDto ApproveDispatch(int dispatchId, string reviewNotes = "") => _inner.ApproveDispatch(dispatchId, reviewNotes);
+        public DispatchOrderDto MarkDispatched(int dispatchId, string reviewNotes = "") => _inner.MarkDispatched(dispatchId, reviewNotes);
+        public DispatchOrderDto StopDispatch(int dispatchId, string reason) => _inner.StopDispatch(dispatchId, reason);
+        public DispatchOrderDto ReturnDispatch(int dispatchId, string reason) => _inner.ReturnDispatch(dispatchId, reason);
+        public IEnumerable<DispatchOrderDto> GetDispatches(DispatchFilter? filter = null)
+        {
+            GetDispatchesCalls++;
+            return _inner.GetDispatches(filter);
+        }
+        public int GetPendingCount() => _inner.GetPendingCount();
+        public DispatchTicketDto BuildTicketDto(int dispatchId) => _inner.BuildTicketDto(dispatchId);
+    }
+
     private sealed class ProofPickerDialogStub : IDialogService
     {
         private readonly string _proofPath;

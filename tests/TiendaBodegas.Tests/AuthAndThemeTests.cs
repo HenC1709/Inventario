@@ -84,7 +84,7 @@ public class AuthAndThemeTests : IDisposable
         var context = provider.GetRequiredService<SqliteDataContext>();
         context.InitializeSchema();
 
-        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 }, SqliteSchemaMigrator.GetAppliedVersions(context));
+        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 }, SqliteSchemaMigrator.GetAppliedVersions(context));
     }
 
     /// <summary>
@@ -1228,7 +1228,8 @@ public class AuthAndThemeTests : IDisposable
             string? enabledPaymentMethods = null,
             decimal? addiCommissionPercent = null,
             decimal? sistecreditoCommissionPercent = null,
-            CreditFeeMode? creditFeeMode = null)
+            CreditFeeMode? creditFeeMode = null,
+            bool allowFallbackRate = false)
         {
             UpdateCalls++;
             if (UpdateCalls == 1)
@@ -1237,7 +1238,8 @@ public class AuthAndThemeTests : IDisposable
             return _inner.UpdateSettingsAsync(
                 businessName, currencyCode, defaultLowStockThreshold, themeMode, cancellationToken,
                 shippingBaseFee, shippingRatePerKm, shippingRatePerMinute,
-                enabledPaymentMethods, addiCommissionPercent, sistecreditoCommissionPercent, creditFeeMode);
+                enabledPaymentMethods, addiCommissionPercent, sistecreditoCommissionPercent, creditFeeMode,
+                allowFallbackRate);
         }
 
         public AppSettings UpdateThemeMode(string themeMode) => _inner.UpdateThemeMode(themeMode);

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO;
 using Microsoft.Data.Sqlite;
 using TiendaBodegas.Domain.Entities;
 using TiendaBodegas.Domain.Enums;
@@ -123,7 +124,21 @@ public class SqliteUserRepository : IUserRepository
                 ? user.LoginLockedUntilUtc.Value.ToString("O", CultureInfo.InvariantCulture)
                 : DBNull.Value);
 
-        user.AssignId(Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture));
+        try
+        {
+            user.AssignId(Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture));
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == 19
+            && ex.Message.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase))
+        {
+            if (ex.Message.Contains("Users.Role", StringComparison.OrdinalIgnoreCase)
+                || ex.Message.Contains("UX_Users_SingleAdmin", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Ya existe una cuenta de administrador registrada.", ex);
+            }
+
+            throw new InvalidOperationException("Ya existe una cuenta con el mismo nombre de usuario.", ex);
+        }
     }
 
     /// <inheritdoc />
@@ -164,13 +179,20 @@ public class SqliteUserRepository : IUserRepository
             user.LoginLockedUntilUtc.HasValue
                 ? user.LoginLockedUntilUtc.Value.ToString("O", CultureInfo.InvariantCulture)
                 : DBNull.Value);
-        command.ExecuteNonQuery();
+        var rowsAffected = command.ExecuteNonQuery();
+        if (rowsAffected == 0)
+            throw new InvalidOperationException($"No se encontró el usuario Id={user.Id} para actualizar.");
     }
 
     private static User MapUser(SqliteDataReader reader)
     {
-        var guidText = reader.GetString(1);
-        var parsedGuid = Guid.TryParse(guidText, out var userGuid) ? userGuid : Guid.NewGuid();
+        var userId = reader.GetInt32(0);
+        var guidText = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
+        if (!Guid.TryParse(guidText, out var parsedGuid) || parsedGuid == Guid.Empty)
+        {
+            throw new InvalidDataException(
+                $"El registro de usuario Id={userId} contiene un UserGuid inválido ('{guidText}').");
+        }
         var recoveryKeyHash = reader.IsDBNull(8) ? null : reader.GetString(8);
         var recoveryFailedAttempts = reader.IsDBNull(9) ? 0 : reader.GetInt32(9);
         DateTime? recoveryLockedUntilUtc = reader.IsDBNull(10)

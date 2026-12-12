@@ -639,6 +639,14 @@ public static class SqliteSchemaMigrator
                 SET OriginType = 3
                 WHERE OriginType = 0
                   AND (Notes LIKE 'Reintegro por envío detenido%' OR Notes LIKE 'Devolución de envío%');
+                """),
+        new SchemaMigration(
+            Version: 20,
+            Description: "Enforce single administrator invariant at database level via partial unique index on Users(Role)",
+            Sql: """
+                CREATE UNIQUE INDEX IF NOT EXISTS UX_Users_SingleAdmin
+                    ON Users (Role)
+                    WHERE Role = 0;
                 """)
     ];
 

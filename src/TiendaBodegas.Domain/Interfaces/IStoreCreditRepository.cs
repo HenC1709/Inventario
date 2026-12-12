@@ -1,4 +1,5 @@
 using TiendaBodegas.Domain.Entities;
+using TiendaBodegas.Domain.Enums;
 
 namespace TiendaBodegas.Domain.Interfaces;
 
@@ -9,6 +10,9 @@ public interface IStoreCreditRepository
 {
     /// <summary>Returns all store credit accounts ordered from newest to oldest.</summary>
     IEnumerable<StoreCreditAccount> GetAllAccounts();
+
+    /// <summary>Counts store credit accounts currently in the given status without loading full rows.</summary>
+    int CountAccountsByStatus(StoreCreditStatus status) => GetAllAccounts().Count(a => a.Status == status);
 
     /// <summary>Finds a store credit account by its identifier.</summary>
     StoreCreditAccount? GetAccountById(int id);

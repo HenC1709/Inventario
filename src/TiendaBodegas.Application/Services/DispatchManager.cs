@@ -96,10 +96,40 @@ public class DispatchManager : IDispatchService
                 ?? throw new ArgumentException("El producto especificado no existe.", nameof(request));
 
             var settings = _settingsService.GetSettings();
+
+            if (!Enum.IsDefined(typeof(DispatchPaymentMethod), request.PaymentMethod))
+                throw new ArgumentException("La modalidad de pago del envío no es válida.", nameof(request));
+
+            if (request.SalePaymentMethod.HasValue
+                && !Enum.IsDefined(typeof(PaymentMethodType), request.SalePaymentMethod.Value))
+            {
+                throw new ArgumentException("El medio de pago seleccionado para el envío no es válido.", nameof(request));
+            }
+
             var isPrepaid = request.PaymentMethod == DispatchPaymentMethod.Prepaid;
-            var salePaymentMethod = isPrepaid
-                ? (request.SalePaymentMethod is null or PaymentMethodType.Cash ? PaymentMethodType.Transfer : request.SalePaymentMethod.Value)
-                : PaymentMethodType.Cash;
+            PaymentMethodType salePaymentMethod;
+            if (isPrepaid)
+            {
+                if (request.SalePaymentMethod == PaymentMethodType.Cash)
+                {
+                    throw new ArgumentException(
+                        "Un envío con pago previo no puede registrarse en Efectivo. Seleccione Transferencia, Tarjeta, Addi, Sistecrédito o Crédito Propio.",
+                        nameof(request));
+                }
+
+                salePaymentMethod = request.SalePaymentMethod ?? PaymentMethodType.Transfer;
+            }
+            else
+            {
+                if (request.SalePaymentMethod.HasValue && request.SalePaymentMethod.Value != PaymentMethodType.Cash)
+                {
+                    throw new ArgumentException(
+                        "Un envío contra entrega solo admite cobro en Efectivo.",
+                        nameof(request));
+                }
+
+                salePaymentMethod = PaymentMethodType.Cash;
+            }
 
             if (!settings.IsPaymentMethodEnabled(salePaymentMethod))
             {
@@ -521,7 +551,7 @@ public class DispatchManager : IDispatchService
 
     /// <inheritdoc />
     public int GetPendingCount() =>
-        _dispatchRepository.GetAll().Count(o => o.Status == DispatchStatus.PendingReview);
+        _dispatchRepository.CountByStatus(DispatchStatus.PendingReview);
 
     /// <inheritdoc />
     public DispatchTicketDto BuildTicketDto(int dispatchId)
@@ -648,11 +678,8 @@ public class DispatchManager : IDispatchService
         RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanApproveDispatches, actionDescription);
     }
 
-    private int CalculateProductStock(int productId)
-    {
-        return _movementRepository.GetByProductId(productId)
-            .Sum(m => m.MovementType == MovementType.Entry ? m.Quantity : -m.Quantity);
-    }
+    private int CalculateProductStock(int productId) =>
+        _movementRepository.GetStockSumByProductId(productId);
 
     private (Guid? ActorGuid, string ActorName) ResolveCurrentActorIdentity()
     {

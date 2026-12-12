@@ -20,6 +20,7 @@ public partial class LoginViewModel : ObservableObject, IDisposable
     private readonly IAuthService _authService;
     private readonly ISettingsService? _settingsService;
     private readonly IDialogService? _dialogService;
+    private readonly IThemeService? _themeService;
     private bool _disposed;
     private bool _initialAdminRegisteredInSession;
 
@@ -336,11 +337,13 @@ public partial class LoginViewModel : ObservableObject, IDisposable
     public LoginViewModel(
         IAuthService authService,
         ISettingsService? settingsService = null,
-        IDialogService? dialogService = null)
+        IDialogService? dialogService = null,
+        IThemeService? themeService = null)
     {
         _authService = authService;
         _settingsService = settingsService;
         _dialogService = dialogService;
+        _themeService = themeService;
         IsSetupMode = !_authService.HasAnyUser();
 
         if (!IsSetupMode)
@@ -355,7 +358,8 @@ public partial class LoginViewModel : ObservableObject, IDisposable
 
         if (_settingsService != null)
         {
-            IsDarkTheme = ThemeService.ResolveIsDark(_settingsService.GetSettings().ThemeMode);
+            var mode = _settingsService.GetSettings().ThemeMode;
+            IsDarkTheme = _themeService?.ResolveIsDark(mode) ?? ThemeService.ResolveIsDark(mode);
             _settingsService.SettingsChanged += OnSettingsChanged;
         }
     }
@@ -374,7 +378,7 @@ public partial class LoginViewModel : ObservableObject, IDisposable
     }
 
     private void OnSettingsChanged(AppSettings settings) =>
-        IsDarkTheme = ThemeService.ResolveIsDark(settings.ThemeMode);
+        IsDarkTheme = _themeService?.ResolveIsDark(settings.ThemeMode) ?? ThemeService.ResolveIsDark(settings.ThemeMode);
 
     /// <summary>
     /// Toggles immediately between light and dark themes from the access window.
@@ -385,14 +389,14 @@ public partial class LoginViewModel : ObservableObject, IDisposable
         if (_settingsService != null)
         {
             var current = _settingsService.GetSettings();
-            var nextMode = ThemeService.ResolveIsDark(current.ThemeMode) ? ThemeModes.Light : ThemeModes.Dark;
+            var isCurrentlyDark = _themeService?.ResolveIsDark(current.ThemeMode) ?? ThemeService.ResolveIsDark(current.ThemeMode);
+            var nextMode = isCurrentlyDark ? ThemeModes.Light : ThemeModes.Dark;
             _settingsService.UpdateThemeMode(nextMode);
             return;
         }
 
         IsDarkTheme = !IsDarkTheme;
-        if (System.Windows.Application.Current != null)
-            ThemeService.ApplyPalette(System.Windows.Application.Current.Resources, IsDarkTheme);
+        _themeService?.ApplyTheme(IsDarkTheme);
     }
 
     /// <summary>
@@ -455,7 +459,8 @@ public partial class LoginViewModel : ObservableObject, IDisposable
                         current.BusinessName,
                         SelectedCurrencyCode,
                         current.DefaultLowStockThreshold,
-                        current.ThemeMode);
+                        current.ThemeMode,
+                        allowFallbackRate: true);
                 }
 
                 Password = string.Empty;

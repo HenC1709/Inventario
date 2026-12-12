@@ -696,6 +696,99 @@ public class DashboardReportsSettingsTests : IDisposable
         Assert.Equal(2, requestCount);
     }
 
+    /// <summary>
+    /// Regression test for AUD-032: offline fallback exchange rates must not rewrite catalog prices silently;
+    /// SettingsManager rejects them unless explicitly allowed and SettingsViewModel prompts for confirmation.
+    /// </summary>
+    [Fact]
+    public async Task CurrencyConversion_WithOfflineFallbackRate_RequiresExplicitConfirmation()
+    {
+        var fallbackRateService = new FallbackOnlyExchangeRateService(4200m);
+        using var provider = BuildSeededProvider(fallbackRateService);
+
+        var auth = provider.GetRequiredService<IAuthService>();
+        auth.RegisterInitialAdministrator("admin", "Admin", "ClaveAdmin123");
+
+        var settingsService = provider.GetRequiredService<ISettingsService>();
+        var catalog = provider.GetRequiredService<ICatalogService>();
+        var product = catalog.CreateProduct("Aceite 1L", "ACE-032", "Alimentos", null, 5m, 10m);
+
+        // Direct call without explicit allowFallbackRate must fail without mutating currency or prices.
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            settingsService.UpdateSettingsAsync("Almacén Central", "COP", 10));
+        Assert.Equal("USD", settingsService.GetSettings().CurrencyCode);
+        Assert.Equal(10m, catalog.GetAllProducts().Single(p => p.Id == product.Id).SalePrice);
+
+        // SettingsViewModel with user cancelling confirmation must keep USD and original prices.
+        var dialog = new StubReportsDialogService { ConfirmResult = false };
+        var vm = new SettingsViewModel(settingsService, fallbackRateService, dialogService: dialog);
+        vm.SelectedCurrencyCode = "COP";
+        await vm.SaveSettingsAsync();
+
+        Assert.True(vm.IsErrorMessage);
+        Assert.Contains("cancelado", vm.StatusMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("USD", settingsService.GetSettings().CurrencyCode);
+        Assert.Equal(10m, catalog.GetAllProducts().Single(p => p.Id == product.Id).SalePrice);
+
+        // SettingsViewModel with explicit user confirmation converts catalog and persists COP.
+        dialog.ConfirmResult = true;
+        await vm.SaveSettingsAsync();
+
+        Assert.False(vm.IsErrorMessage);
+        Assert.Equal("COP", settingsService.GetSettings().CurrencyCode);
+        Assert.Equal(42000m, catalog.GetAllProducts().Single(p => p.Id == product.Id).SalePrice);
+    }
+
+    /// <summary>
+    /// Regression test for AUD-038: invoking ReportsViewModel.LoadData() under a non-admin Seller session must
+    /// handle RBAC InvalidOperationException cleanly inside PopulateEmployeeAudit/PopulateModifications instead of crashing.
+    /// </summary>
+    [Fact]
+    public void ReportsViewModel_LoadDataAsSeller_HandlesUnauthorizedEmployeeAuditGracefully()
+    {
+        using var provider = BuildSeededProvider();
+        var auth = provider.GetRequiredService<IAuthService>();
+        var userService = provider.GetRequiredService<IUserService>();
+
+        auth.RegisterInitialAdministrator("admin", "Admin", "ClaveAdmin123");
+        userService.CreateUser("vendedor1", "Vendedor Uno", "ClaveVend123", UserRole.Seller);
+
+        var reportsVm = provider.GetRequiredService<ReportsViewModel>();
+        reportsVm.GenerateEmployeeAuditReportCommand.Execute(null);
+        Assert.True(reportsVm.HasGeneratedEmployeeAudit);
+
+        auth.Logout();
+        auth.Login("vendedor1", "ClaveVend123");
+
+        // Secondary entry points into PopulateEmployeeAudit() must catch RBAC InvalidOperationException cleanly.
+        reportsVm.LoadData();
+
+        Assert.True(reportsVm.IsErrorMessage);
+        Assert.Empty(reportsVm.EmployeeAuditEvents);
+        Assert.Empty(reportsVm.EmployeeAuditSummaries);
+        Assert.Empty(reportsVm.ModificationItems);
+    }
+
+    private sealed class FallbackOnlyExchangeRateService : IExchangeRateService
+    {
+        private readonly decimal _rate;
+        public FallbackOnlyExchangeRateService(decimal rate) => _rate = rate;
+
+        public Task<ExchangeRateQuote> GetExchangeRateAsync(
+            string fromCurrency,
+            string toCurrency,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new ExchangeRateQuote(
+                fromCurrency,
+                toCurrency,
+                _rate,
+                DateOnly.FromDateTime(DateTime.Today),
+                "Tasa de referencia local",
+                IsFallback: true));
+        }
+    }
+
     private sealed class DelegateHttpMessageHandler : HttpMessageHandler
     {
         private readonly Func<HttpRequestMessage, HttpResponseMessage> _responder;
@@ -737,11 +830,12 @@ public class DashboardReportsSettingsTests : IDisposable
     private sealed class StubReportsDialogService : IDialogService
     {
         public string? NextSavePath { get; set; }
+        public bool ConfirmResult { get; set; }
 
         public bool ShowProductForm(ProductFormViewModel viewModel) => false;
         public bool ShowSupplierForm(SupplierFormViewModel viewModel) => false;
         public bool ShowMovementForm(MovementFormViewModel viewModel) => false;
-        public bool Confirm(string message, string title) => false;
+        public bool Confirm(string message, string title) => ConfirmResult;
         public string? ShowSaveFileDialog(string defaultFileName, string filter) => NextSavePath;
     }
 

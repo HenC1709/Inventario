@@ -52,6 +52,7 @@ public partial class StoreCreditsViewModel : ObservableObject
     private readonly IPrinterService? _printerService;
     private readonly ICatalogService? _catalogService;
     private readonly IInventoryService? _inventoryService;
+    private readonly List<StoreCreditAccountDto> _allAccounts = new();
     private bool _isUpdatingFilters;
 
     [ObservableProperty]
@@ -440,27 +441,54 @@ public partial class StoreCreditsViewModel : ObservableObject
 
         CanCancelCredits = RolePermissions.IsAuthorized(_authService, RolePermissions.CanCancelStoreCredit);
 
-        var summary = _storeCreditService.GetSummary();
-        OpenAccountsCount = summary.OpenAccountsCount;
-        OverdueAccountsCount = summary.OverdueAccountsCount;
-        PartiallyPaidAccountsCount = summary.PartiallyPaidAccountsCount;
-        PaidAccountsCount = summary.PaidAccountsCount;
-        CancelledAccountsCount = summary.CancelledAccountsCount;
-        TotalReceivableBalance = summary.TotalReceivableBalance;
-        TotalCollectedAmount = summary.TotalHistoricalRecoveredAmount;
-        TotalHistoricalGrantedAmount = summary.TotalHistoricalGrantedAmount;
-        TotalCustomerCreditBalance = summary.TotalCustomerCreditBalance;
+        var all = _storeCreditService.GetAccounts();
+        _allAccounts.Clear();
+        _allAccounts.AddRange(all);
+
+        var openAccounts = _allAccounts.Where(a => a.Status == StoreCreditStatus.Open).ToList();
+        var nonCancelledAccounts = _allAccounts.Where(a => a.Status != StoreCreditStatus.Cancelled).ToList();
+
+        OpenAccountsCount = openAccounts.Count;
+        OverdueAccountsCount = openAccounts.Count(a => a.IsOverdue);
+        PartiallyPaidAccountsCount = openAccounts.Count(a => a.PaidAmount > 0m && a.RemainingBalance > 0m);
+        PaidAccountsCount = _allAccounts.Count(a => a.Status == StoreCreditStatus.Paid);
+        CancelledAccountsCount = _allAccounts.Count(a => a.Status == StoreCreditStatus.Cancelled);
+        TotalReceivableBalance = openAccounts.Sum(a => a.RemainingBalance);
+        TotalCollectedAmount = nonCancelledAccounts.Sum(a => a.PaidAmount);
+        TotalHistoricalGrantedAmount = nonCancelledAccounts.Sum(a => a.OriginalAmount);
+        TotalCustomerCreditBalance = nonCancelledAccounts.Sum(a => a.CustomerCreditBalance);
+
+        ApplyFilters();
+    }
+
+    private void ApplyFilters()
+    {
+        IEnumerable<StoreCreditAccountDto> query = _allAccounts;
+
+        if (SelectedStatusFilter?.OverdueOnly == true)
+            query = query.Where(a => a.IsOverdue);
+        else if (SelectedStatusFilter?.PartiallyPaidOnly == true)
+            query = query.Where(a => a.Status == StoreCreditStatus.Open && a.PaidAmount > 0m && a.RemainingBalance > 0m);
+        else if (SelectedStatusFilter?.ActiveOnly == true)
+            query = query.Where(a => a.Status == StoreCreditStatus.Open);
+        else if (SelectedStatusFilter?.Status.HasValue == true)
+            query = query.Where(a => a.Status == SelectedStatusFilter.Status.Value);
+
+        if (!string.IsNullOrWhiteSpace(SearchText))
+        {
+            var term = SearchText.Trim();
+            query = query.Where(a =>
+                a.CustomerName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || a.CustomerDocument.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || a.CustomerPhone.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || a.ProductSummary.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || a.Notes.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || a.FolioCode.Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
 
         var previousId = SelectedAccount?.Id;
-        var filtered = _storeCreditService.GetAccounts(new StoreCreditFilter(
-            Status: SelectedStatusFilter?.Status,
-            OverdueOnly: SelectedStatusFilter?.OverdueOnly == true,
-            SearchTerm: SearchText,
-            ActiveOnly: SelectedStatusFilter?.ActiveOnly == true,
-            PartiallyPaidOnly: SelectedStatusFilter?.PartiallyPaidOnly == true));
-
         Accounts.Clear();
-        foreach (var account in filtered)
+        foreach (var account in query)
             Accounts.Add(account);
 
         SelectedAccount = previousId.HasValue
@@ -876,6 +904,7 @@ public partial class StoreCreditsViewModel : ObservableObject
             _isUpdatingFilters = false;
         }
 
+        _allAccounts.Clear();
         Accounts.Clear();
         SelectedAccount = null;
         SelectedPayments.Clear();
@@ -917,19 +946,19 @@ public partial class StoreCreditsViewModel : ObservableObject
             _isUpdatingFilters = false;
         }
 
-        LoadData();
+        ApplyFilters();
     }
 
     partial void OnSearchTextChanged(string value)
     {
         if (!_isUpdatingFilters)
-            LoadData();
+            ApplyFilters();
     }
 
     partial void OnSelectedStatusFilterChanged(StoreCreditStatusFilterOption? value)
     {
         if (!_isUpdatingFilters)
-            LoadData();
+            ApplyFilters();
     }
 
     partial void OnSelectedInstallmentMethodChanged(PaymentMethodType value)
@@ -1013,8 +1042,8 @@ public partial class StoreCreditsViewModel : ObservableObject
 
             if (SelectedAccount.HasCustomerCreditBalance)
             {
-                var openCandidates = _storeCreditService.GetAccounts(new StoreCreditFilter(ActiveOnly: true))
-                    .Where(a => a.Id != SelectedAccount.Id)
+                var openCandidates = _allAccounts
+                    .Where(a => a.Status == StoreCreditStatus.Open && a.Id != SelectedAccount.Id)
                     .OrderByDescending(a => string.Equals(a.CustomerDocument, SelectedAccount.CustomerDocument, StringComparison.OrdinalIgnoreCase))
                     .ThenByDescending(a => string.Equals(a.CustomerName, SelectedAccount.CustomerName, StringComparison.OrdinalIgnoreCase))
                     .ToList();

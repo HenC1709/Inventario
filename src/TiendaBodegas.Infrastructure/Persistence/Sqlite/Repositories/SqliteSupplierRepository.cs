@@ -164,7 +164,9 @@ public class SqliteSupplierRepository : ISupplierRepository
 
         try
         {
-            command.ExecuteNonQuery();
+            var rowsAffected = command.ExecuteNonQuery();
+            if (rowsAffected == 0)
+                throw new InvalidOperationException($"No se encontró el proveedor Id={supplier.Id} para actualizar.");
         }
         catch (SqliteException ex) when (IsUniqueConstraintViolation(ex))
         {

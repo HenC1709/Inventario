@@ -158,7 +158,9 @@ public class SqliteProductRepository : IProductRepository
             """;
         command.Parameters.AddWithValue("@Id", product.Id);
         BindProductParameters(command, product);
-        command.ExecuteNonQuery();
+        var rowsAffected = command.ExecuteNonQuery();
+        if (rowsAffected == 0)
+            throw new InvalidOperationException($"No se encontró el producto Id={product.Id} para actualizar.");
     }
 
     /// <inheritdoc />

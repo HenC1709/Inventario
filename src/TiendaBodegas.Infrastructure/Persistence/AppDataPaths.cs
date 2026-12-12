@@ -24,6 +24,12 @@ public static class AppDataPaths
         "settings.json"
     ];
 
+    private static readonly string[] DatabaseSidecarFiles =
+    [
+        "tiendabodegas.db-wal",
+        "tiendabodegas.db-shm"
+    ];
+
     /// <summary>
     /// Returns the default per-user storage directory (<c>%LOCALAPPDATA%\StockFlow</c>),
     /// falling back to <c>AppBase/data</c> if LocalApplicationData is unavailable.
@@ -103,6 +109,18 @@ public static class AppDataPaths
                     pendingFiles.Add((sourcePath, targetPath + PromotingSuffix, targetPath));
             }
 
+            // Include SQLite WAL/SHM sidecars whenever tiendabodegas.db is promoted so uncommitted WAL frames are preserved.
+            if (File.Exists(Path.Combine(candidate, "tiendabodegas.db")))
+            {
+                foreach (var sidecar in DatabaseSidecarFiles)
+                {
+                    var sourcePath = Path.Combine(candidate, sidecar);
+                    var targetPath = Path.Combine(targetDirectory, sidecar);
+                    if (File.Exists(sourcePath) && !File.Exists(targetPath))
+                        pendingFiles.Add((sourcePath, targetPath + PromotingSuffix, targetPath));
+                }
+            }
+
             if (pendingFiles.Count == 0)
                 continue;
 
@@ -152,6 +170,9 @@ public static class AppDataPaths
     {
         foreach (var fileName in KnownDataFiles)
             TryDeleteFile(Path.Combine(targetDirectory, fileName + PromotingSuffix));
+
+        foreach (var sidecar in DatabaseSidecarFiles)
+            TryDeleteFile(Path.Combine(targetDirectory, sidecar + PromotingSuffix));
     }
 
     private static void TryDeleteFile(string path)

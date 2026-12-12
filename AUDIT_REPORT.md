@@ -75,13 +75,13 @@ Antes de iniciar la auditoría se verificó la existencia en `.agents/skills/` y
 | `AUD-029` | Mutación cross-thread de `ObservableCollection<ToastItem>` al cerrar y bloqueo permanente en `LoginViewModel` tras error parcial en Setup | Concurrencia / UI | Media | `resuelto` |
 | `AUD-030` | Retención de estado/contraseñas en ViewModels Singleton entre sesiones y guardado no atómico en `ProductFormViewModel` | Seguridad / Arquitectura | Media | `resuelto` |
 | `AUD-031` | Brechas graves de cobertura y fragilidad en la suite de pruebas (JSON legado, migraciones, WAL, cultura, `Dispose` inconsistente) | Pruebas | Media | `resuelto` |
-| `AUD-032` | Coerción silenciosa de `SalePaymentMethod` en envíos y conversión offline con tasa hardcodeada sin confirmación | Lógica | Baja | `confirmado` |
-| `AUD-033` | Escaneos completos (`GetAll()`) en cada pulsación de tecla y `SqliteUserRepository.MapUser` fabricando GUIDs efímeros | Rendimiento / Integridad | Baja | `confirmado` |
-| `AUD-034` | Código muerto (`JsonDataContext` en DI, repos JSON, entidad `Inventory`), `CancellationTokenSource` sin `Dispose` y violaciones menores MVVM | Arquitectura | Baja | `confirmado` |
-| `AUD-035` | Binarios/instalador sin firma Authenticode ni checksums SHA-256 y métricas obsoletas en `README.md` | Release / Documentación | Baja | `confirmado` |
-| `AUD-036` | Lectura de imágenes sin cota de tamaño/dimensiones (OOM/overflow) y carrera TOCTOU en registro del administrador inicial | Seguridad / Concurrencia | Baja | `potencial` |
-| `AUD-037` | Inconsistencia `DateTimeKind` / `DueDate` sensible a huso horario, `Update` sin validar filas y sidecars `-wal`/`-shm` externos | Persistencia | Baja | `potencial` |
-| `AUD-038` | `HttpClient` estático sin `PooledConnectionLifetime` y `ReportsViewModel.PopulateEmployeeAudit` sin `try/catch` en rutas secundarias | Arquitectura / Excepciones | Baja | `potencial` |
+| `AUD-032` | Coerción silenciosa de `SalePaymentMethod` en envíos y conversión offline con tasa hardcodeada sin confirmación | Lógica | Baja | `resuelto` |
+| `AUD-033` | Escaneos completos (`GetAll()`) en cada pulsación de tecla y `SqliteUserRepository.MapUser` fabricando GUIDs efímeros | Rendimiento / Integridad | Baja | `resuelto` |
+| `AUD-034` | Código muerto (`JsonDataContext` en DI, repos JSON, entidad `Inventory`), `CancellationTokenSource` sin `Dispose` y violaciones menores MVVM | Arquitectura | Baja | `resuelto` |
+| `AUD-035` | Binarios/instalador sin firma Authenticode ni checksums SHA-256 y métricas obsoletas en `README.md` | Release / Documentación | Baja | `resuelto` |
+| `AUD-036` | Lectura de imágenes sin cota de tamaño/dimensiones (OOM/overflow) y carrera TOCTOU en registro del administrador inicial | Seguridad / Concurrencia | Baja | `resuelto` |
+| `AUD-037` | Inconsistencia `DateTimeKind` / `DueDate` sensible a huso horario, `Update` sin validar filas y sidecars `-wal`/`-shm` externos | Persistencia | Baja | `resuelto` |
+| `AUD-038` | `HttpClient` estático sin `PooledConnectionLifetime` y `ReportsViewModel.PopulateEmployeeAudit` sin `try/catch` en rutas secundarias | Arquitectura / Excepciones | Baja | `resuelto` |
 
 ---
 
@@ -886,7 +886,7 @@ Antes de iniciar la auditoría se verificó la existencia en `.agents/skills/` y
 
 ### [AUD-032] Coerción silenciosa de `SalePaymentMethod` en envíos y conversión offline con tasa hardcodeada sin confirmación
 - **Gravedad:** Baja
-- **Estado:** `confirmado`
+- **Estado:** `resuelto`
 - **Archivo y líneas afectados:**
   - `src/TiendaBodegas.Application/Services/DispatchManager.cs:90-99`
   - `src/TiendaBodegas.Infrastructure/Services/DailyExchangeRateService.cs:18-24, 67-76, 183-194`
@@ -903,12 +903,14 @@ Antes de iniciar la auditoría se verificó la existencia en `.agents/skills/` y
   Errores engañosos si `Transfer` está deshabilitado, posible revalorización del catálogo con tasa desactualizada y ligera discrepancia de redondeo en Excel para `COP`.
 - **Propuesta de solución:**
   Validar explícitamente combinaciones de `PaymentMethod`/`SalePaymentMethod` lanzando `ArgumentException`, y solicitar confirmación explícita (o tasa manual) antes de aplicar un `ExchangeRateQuote` con `IsFallback == true`.
+- **Resolución aplicada:**
+  En `DispatchManager.CreatePendingDispatch` se agregaron validaciones `Enum.IsDefined` y rechazo explícito con `ArgumentException` para combinaciones incompatibles (`Prepaid + Cash` y `CashOnDelivery + distinto de Cash`), manteniendo el valor por defecto `Transfer` solo cuando `SalePaymentMethod` es `null`. En `ISettingsService`/`SettingsManager.UpdateSettingsAsync` se añadió el parámetro `allowFallbackRate = false` para bloquear conversiones silenciosas con tasas offline de referencia salvo confirmación explícita, conectándolo a un diálogo de confirmación en `SettingsViewModel.SaveSettingsAsync` (manteniendo `allowFallbackRate: true` únicamente en el asistente inicial de `LoginViewModel.SubmitAsync`). En `ClosedXmlExcelExportService.SetCurrencyCell` se preservan dos decimales en `COP` (`"COP" $#,##0.00`) cuando existen centavos fraccionarios, alineándose con `CurrencyFormatter.Format`. Verificado con pruebas de regresión en `DispatchRectificationTests`, `DashboardReportsSettingsTests` y `ExcelExportTests`.
 
 ---
 
 ### [AUD-033] Escaneos completos de tabla (`GetAll()`) en cada pulsación de tecla y `SqliteUserRepository.MapUser` fabricando GUIDs efímeros
 - **Gravedad:** Baja
-- **Estado:** `confirmado`
+- **Estado:** `resuelto`
 - **Archivo y líneas afectados:**
   - `src/TiendaBodegas.Application/Services/DispatchManager.cs:438-439`, `StoreCreditManager.cs:167-168`, `InventoryManager.cs:329, 403-408`
   - `src/TiendaBodegas.UI/ViewModels/DispatchesViewModel.cs:278, 286, 640-644`, `StoreCreditsViewModel.cs:232, 240, 422-426`
@@ -924,12 +926,14 @@ Antes de iniciar la auditoría se verificó la existencia en `.agents/skills/` y
   Degradación de rendimiento y latencia en UI conforme crece la base de datos, y corrupción silenciosa de identidad ante datos inválidos en `Users`.
 - **Propuesta de solución:**
   Implementar consultas SQL agregadas (`COUNT(*)`, `SUM(...) GROUP BY`), aplicar debounce/filtrado en memoria sobre caché recargada bajo demanda en buscadores, y lanzar `InvalidDataException` en `MapUser` si `UserGuid` no es parseable.
+- **Resolución aplicada:**
+  Agregadas consultas SQL agregadas en repositorios SQLite (`SqliteDispatchRepository.CountByStatus`, `SqliteStoreCreditRepository.CountAccountsByStatus`, `SqliteStockMovementRepository.GetStockSumByProductId`, `GetStockSumsByProduct` y `GetLastMovementDateByProduct`) conectadas desde `DispatchManager`, `StoreCreditManager` e `InventoryManager`. Refactorizados `DispatchesViewModel` y `StoreCreditsViewModel` para cargar una sola vez en `LoadData()` sobre una caché local (`_allDispatches` / `_allAccounts`) y aplicar búsquedas y filtros en memoria sin tocar SQLite en cada pulsación de tecla. En `SqliteUserRepository.MapUser`, un `UserGuid` inválido o vacío lanza `InvalidDataException` en lugar de fabricar `Guid.NewGuid()`. Verificado con pruebas de regresión en `SqlitePersistenceAndMigrationTests`, `DispatchRectificationTests` y `PaymentMethodsAndStoreCreditTests`.
 
 ---
 
 ### [AUD-034] Código muerto, `CancellationTokenSource` sin `IDisposable` y violaciones menores de límites MVVM
 - **Gravedad:** Baja
-- **Estado:** `confirmado`
+- **Estado:** `resuelto`
 - **Archivo y líneas afectados:**
   - `src/TiendaBodegas.UI/DependencyInjection.cs:30`
   - `src/TiendaBodegas.Infrastructure/Persistence/Repositories/{Product,Settings,StockMovement,Supplier}Repository.cs`
@@ -949,12 +953,14 @@ Antes de iniciar la auditoría se verificó la existencia en `.agents/skills/` y
   Deuda técnica, confusión arquitectónica y recurso `IDisposable` menor sin liberar en cierre.
 - **Propuesta de solución:**
   Eliminar `Domain/Entities/Inventory.cs` y el registro DI de `JsonDataContext`, implementar `IDisposable` en `SettingsViewModel`, inyectar `IThemeService` en `LoginViewModel` y usar `CurrencyFormatter` directamente desde ViewModels.
+- **Resolución aplicada:**
+  Eliminada la entidad sin uso `src/TiendaBodegas.Domain/Entities/Inventory.cs` y el registro muerto de `JsonDataContext` en `DependencyInjection.cs` (conservando `JsonDataContext` únicamente para `JsonToSqliteMigrator` y sus pruebas de compatibilidad). Implementado `IDisposable` en `SettingsViewModel` para liberar `_previewCts`/`_saveCts` y desuscribir eventos al cierre; creado `IThemeService` implementado por `ThemeService`, registrado en DI e inyectado en `LoginViewModel` eliminando el acceso directo a `System.Windows.Application.Current.Resources`; y reemplazadas todas las llamadas a `CurrencyAmountConverter.Format` en `AuditViewModel`, `DispatchesViewModel` e `InventoryViewModel` por `CurrencyFormatter.Format`. Verificado con prueba de regresión en `Mvp1ViewModelsAndDiTests`.
 
 ---
 
 ### [AUD-035] Binarios/instalador sin firma digital Authenticode ni checksums SHA-256 y desfase documental en `README.md`
 - **Gravedad:** Baja
-- **Estado:** `confirmado`
+- **Estado:** `resuelto`
 - **Archivo y líneas afectados:**
   - `scripts/publish-release.ps1:27-72`
   - `installer/StockFlow.iss:9-29`
@@ -970,12 +976,14 @@ Antes de iniciar la auditoría se verificó la existencia en `.agents/skills/` y
   Menor confianza ante Windows SmartScreen/usuarios finales, riesgo de desincronización de versión entre `.zip`, `.exe` e instalador, y documentación desactualizada.
 - **Propuesta de solución:**
   Integrar firma Authenticode + `SHA256SUMS.txt`, propagar `$Version` a MSBuild e Inno Setup, y actualizar `README.md`.
+- **Resolución aplicada:**
+  Actualizado `scripts/publish-release.ps1` para validar y propagar `$Version` hacia MSBuild (`-p:Version`, `-p:AssemblyVersion`, `-p:FileVersion`) e Inno Setup (`/DMyAppVersion=$Version`), incorporar firma Authenticode opcional/obligatoria vía `signtool.exe` (`-SignCertPath`, `-SignCertPassword`, `-SignCertThumbprint`, `-TimestampUrl`, `-RequireSignature`) para el ejecutable y el instalador, y generar `SHA256SUMS.txt` con las sumas SHA-256 de todos los artefactos publicados. Actualizado `installer/StockFlow.iss` con `#ifndef MyAppVersion`, `VersionInfoVersion` y directiva condicional `#ifdef EnableSigning` (`SignTool=signtool`, `SignedUninstaller=yes`). Actualizado `README.md` con esquema `v19`, listado de entidades limpio, documentación de `SHA256SUMS.txt`/firma y métricas exactas (`255/255` pruebas en `39` clases y `35/35` hallazgos confirmados resueltos).
 
 ---
 
 ### [AUD-036] Lectura de imágenes sin límite de tamaño/dimensiones (OOM/overflow) y carrera TOCTOU en registro del administrador inicial
 - **Gravedad:** Baja
-- **Estado:** `potencial`
+- **Estado:** `resuelto`
 - **Archivo y líneas afectados:**
   - `src/TiendaBodegas.UI/Services/WpfQrImageReader.cs:30, 56-63`
   - `src/TiendaBodegas.UI/Services/WpfBarcodeImageReader.cs:30, 55-62`
@@ -992,12 +1000,14 @@ Antes de iniciar la auditoría se verificó la existencia en `.agents/skills/` y
   Denegación de servicio local (cierre por OOM) ante imágenes maliciosas/corruptas, o ruptura potencial de la invariante de empleador único en arranque concurrente.
 - **Propuesta de solución:**
   Limitar tamaño de archivo (p. ej. ≤15 MB) y dimensiones de frame (≤8192 × 8192 usando `long` con `checked`) antes de reservar el buffer; añadir índice único parcial `UX_Users_SingleAdmin` y transacción `BEGIN IMMEDIATE`.
+- **Resolución aplicada:**
+  Agregados límites estrictos de archivo (`15 MB`), dimensiones (`8192 × 8192 px`) y aritmética `checked` de 64 bits en `WpfQrImageReader` y `WpfBarcodeImageReader` antes de decodificar o reservar el buffer de píxeles. Agregada migración SQLite `v20` con índice único parcial `UX_Users_SingleAdmin ON Users (Role) WHERE Role = 0`, transacción `BEGIN IMMEDIATE` vía `IUnitOfWork` en `AuthManager.RegisterInitialAdministrator` (conectado en `DependencyInjection.cs`) y traducción de violaciones `UNIQUE` en `SqliteUserRepository.Add`. Verificado con pruebas de regresión en `QrCodeReadingTests` y `SqlitePersistenceAndMigrationTests`.
 
 ---
 
 ### [AUD-037] Inconsistencia de `DateTimeKind` / `DueDate` sensible a zona horaria, `Update` sin validar filas afectadas y sidecars `-wal`/`-shm` externos
 - **Gravedad:** Baja
-- **Estado:** `potencial`
+- **Estado:** `resuelto`
 - **Archivo y líneas afectados:**
   - `src/TiendaBodegas.Domain/Entities/{StockMovement,DispatchOrder,ProductModification,StoreCreditAccount,StoreCreditPayment}.cs`
   - `src/TiendaBodegas.Infrastructure/Persistence/Sqlite/Repositories/SqliteStoreCreditRepository.cs:110, 217` y demás `Sqlite*Repository.cs`
@@ -1014,12 +1024,14 @@ Antes de iniciar la auditoría se verificó la existencia en `.agents/skills/` y
   Acotado a escenarios de cambio de huso horario/DST, actualización sobre registros eliminados o manipulación externa del modo WAL.
 - **Propuesta de solución:**
   Estandarizar timestamps en UTC (`DateTimeKind.Utc`), almacenar `DueDate` como `yyyy-MM-dd` sin offset, validar `ExecuteNonQuery() > 0` en `Update`, y contemplar checkpoint/sidecars al adoptar WAL.
+- **Resolución aplicada:**
+  Actualizado `SqliteStoreCreditRepository` para persistir `DueDate` como fecha calendario `yyyy-MM-dd` sin offset de zona horaria e hidratarlo como `DateTimeKind.Unspecified` manteniendo compatibilidad retroactiva con filas legadas ISO-8601. Agregada verificación de filas afectadas (`ExecuteNonQuery() == 0` -> `InvalidOperationException`) en `Update(...)` de `SqliteProductRepository`, `SqliteSupplierRepository`, `SqliteDispatchRepository` y `SqliteUserRepository`. Actualizado `AppDataPaths.PromoteLegacyDataIfTargetEmpty` para promover de forma atómica los sidecars `tiendabodegas.db-wal` y `tiendabodegas.db-shm` junto a `tiendabodegas.db`, y actualizado `SqliteBackupService.RestoreBackup` para copiar el respaldo origen (y sus posibles sidecars `-wal`/`-shm`) a un directorio temporal escribible antes de abrir y validar la base de datos. Verificado con pruebas de regresión en `SqlitePersistenceAndMigrationTests` y `BackupObservabilityAndAppDataTests`.
 
 ---
 
 ### [AUD-038] `HttpClient` estático sin `PooledConnectionLifetime` y `ReportsViewModel.PopulateEmployeeAudit` sin `try/catch` en rutas secundarias
 - **Gravedad:** Baja
-- **Estado:** `potencial`
+- **Estado:** `resuelto`
 - **Archivo y líneas afectados:**
   - `src/TiendaBodegas.Infrastructure/Services/DailyExchangeRateService.cs:26, 196-204`
   - `src/TiendaBodegas.UI/ViewModels/ReportsViewModel.cs:240, 330, 374, 407, 439, 604-642, 950-999`
@@ -1034,6 +1046,8 @@ Antes de iniciar la auditoría se verificó la existencia en `.agents/skills/` y
   Riesgo bajo de fallos transitorios de conexión tras sesiones muy prolongadas o excepción no capturada si se invoca `ReportsViewModel` fuera de la guarda de navegación.
 - **Propuesta de solución:**
   Configurar `SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(15) }` y encapsular el manejo de `InvalidOperationException` dentro de `PopulateEmployeeAudit()`.
+- **Resolución aplicada:**
+  Verificado que `DailyExchangeRateService.CreateDefaultHttpClient()` ya configura `SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }` (desde `AUD-020`). Encapsulado el manejo de `InvalidOperationException` dentro de `ReportsViewModel.PopulateEmployeeAudit()` y `ReportsViewModel.PopulateModificationsReport()` para proteger todas las rutas secundarias (`LoadData`, cambios de filtro y exportaciones) limpiando listas y mostrando mensaje controlado. Verificado con prueba de regresión en `DashboardReportsSettingsTests`.
 
 ---
 

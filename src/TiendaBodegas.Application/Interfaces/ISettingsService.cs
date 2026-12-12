@@ -44,6 +44,7 @@ public interface ISettingsService
     /// <summary>
     /// Validates and persists preferences, converting catalog prices at the daily exchange rate
     /// whenever <paramref name="currencyCode"/> differs from the previously persisted currency.
+    /// Rejects offline fallback rates unless <paramref name="allowFallbackRate"/> is explicitly confirmed.
     /// </summary>
     Task<SettingsUpdateResult> UpdateSettingsAsync(
         string businessName,
@@ -57,6 +58,7 @@ public interface ISettingsService
         string? enabledPaymentMethods = null,
         decimal? addiCommissionPercent = null,
         decimal? sistecreditoCommissionPercent = null,
-        CreditFeeMode? creditFeeMode = null);
+        CreditFeeMode? creditFeeMode = null,
+        bool allowFallbackRate = false);
 }
 

@@ -322,6 +322,28 @@ public class BackupObservabilityAndAppDataTests : IDisposable
         Assert.Empty(Directory.GetFiles(targetDir, "*.promoting"));
     }
 
+    /// <summary>
+    /// Regression test for AUD-037: promoting a legacy SQLite database must also carry its -wal and -shm sidecar files.
+    /// </summary>
+    [Fact]
+    public void AppDataPaths_PromotesDatabaseWalAndShmSidecarsTogether()
+    {
+        var legacyDir = Path.Combine(_tempDirectory, "legacy_wal");
+        var targetDir = Path.Combine(_tempDirectory, "target_wal");
+        Directory.CreateDirectory(legacyDir);
+        Directory.CreateDirectory(targetDir);
+
+        File.WriteAllText(Path.Combine(legacyDir, "tiendabodegas.db"), "db-content");
+        File.WriteAllText(Path.Combine(legacyDir, "tiendabodegas.db-wal"), "wal-content");
+        File.WriteAllText(Path.Combine(legacyDir, "tiendabodegas.db-shm"), "shm-content");
+
+        Assert.True(AppDataPaths.PromoteLegacyDataIfTargetEmpty(targetDir, legacyDir));
+        Assert.True(File.Exists(Path.Combine(targetDir, "tiendabodegas.db")));
+        Assert.True(File.Exists(Path.Combine(targetDir, "tiendabodegas.db-wal")));
+        Assert.True(File.Exists(Path.Combine(targetDir, "tiendabodegas.db-shm")));
+        Assert.Empty(Directory.GetFiles(targetDir, "*.promoting"));
+    }
+
     private static ServiceProvider BuildSeededProvider(string dataDirectory)
     {
         var services = new ServiceCollection();

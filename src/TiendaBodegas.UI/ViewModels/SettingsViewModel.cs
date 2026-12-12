@@ -31,7 +31,7 @@ public sealed record CreditFeeModeOption(CreditFeeMode Mode, string Label);
 /// ViewModel managing persisted application preferences with <see cref="System.ComponentModel.INotifyDataErrorInfo"/> validation
 /// and daily exchange-rate currency conversion.
 /// </summary>
-public partial class SettingsViewModel : ValidatableViewModel
+public partial class SettingsViewModel : ValidatableViewModel, IDisposable
 {
     private static readonly CultureInfo NumberCulture = CultureInfo.GetCultureInfo("en-US");
 
@@ -44,6 +44,7 @@ public partial class SettingsViewModel : ValidatableViewModel
     private string _savedCurrencyCode = "USD";
     private CancellationTokenSource? _previewCts;
     private CancellationTokenSource? _saveCts;
+    private bool _disposed;
 
     [ObservableProperty]
     private string _businessName = string.Empty;
@@ -251,6 +252,21 @@ public partial class SettingsViewModel : ValidatableViewModel
         CancelSaveRequest();
     }
 
+    /// <summary>
+    /// Releases pending cancellation tokens and detaches external event subscriptions on shutdown.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        CancelPendingOperations();
+        _settingsService.SettingsChanged -= OnExternalSettingsChanged;
+        if (_backupService != null)
+            _backupService.DatabaseRestored -= CancelPendingOperations;
+    }
+
     private void OnExternalSettingsChanged(AppSettings updated)
     {
         if (IsBusy)
@@ -379,6 +395,8 @@ public partial class SettingsViewModel : ValidatableViewModel
         }
 
         var enabledMethodsCsv = BuildEnabledPaymentMethodsCsv();
+        var targetCurrency = (SelectedCurrencyCode ?? string.Empty).Trim().ToUpperInvariant();
+        var currencyChanged = !string.Equals(targetCurrency, _savedCurrencyCode, StringComparison.OrdinalIgnoreCase);
 
         CancelPreviewRequest();
         CancelSaveRequest();
@@ -387,9 +405,36 @@ public partial class SettingsViewModel : ValidatableViewModel
         IsBusy = true;
         try
         {
+            var allowFallbackRate = false;
+            if (currencyChanged && _exchangeRateService != null)
+            {
+                var previewQuote = await _exchangeRateService.GetExchangeRateAsync(
+                    _savedCurrencyCode,
+                    targetCurrency,
+                    saveCts.Token);
+
+                if (saveCts.IsCancellationRequested)
+                    return;
+
+                if (previewQuote.IsFallback)
+                {
+                    var confirmed = _dialogService?.Confirm(
+                        $"No hay conexión para obtener la tasa oficial del día ({previewQuote.FromCurrency} a {previewQuote.ToCurrency}).\n\nSe usará la tasa de referencia local: 1 {previewQuote.FromCurrency} = {FormatRate(previewQuote.Rate)} {previewQuote.ToCurrency}.\n\n¿Desea convertir los precios del catálogo con esta tasa de referencia?",
+                        "Confirmar tasa de referencia sin conexión") ?? false;
+
+                    if (!confirmed)
+                    {
+                        SetErrorStatus("Cambio de moneda cancelado. No se aplicó la tasa de referencia sin conexión.");
+                        return;
+                    }
+
+                    allowFallbackRate = true;
+                }
+            }
+
             var result = await _settingsService.UpdateSettingsAsync(
                 BusinessName,
-                SelectedCurrencyCode,
+                targetCurrency,
                 threshold,
                 SelectedThemeMode,
                 cancellationToken: saveCts.Token,
@@ -399,7 +444,8 @@ public partial class SettingsViewModel : ValidatableViewModel
                 enabledPaymentMethods: enabledMethodsCsv,
                 addiCommissionPercent: addiCommission,
                 sistecreditoCommissionPercent: sistecreditoCommission,
-                creditFeeMode: SelectedCreditFeeMode);
+                creditFeeMode: SelectedCreditFeeMode,
+                allowFallbackRate: allowFallbackRate);
 
             if (saveCts.IsCancellationRequested)
                 return;

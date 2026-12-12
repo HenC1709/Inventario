@@ -56,6 +56,16 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
     }
 
     /// <inheritdoc />
+    public int CountAccountsByStatus(StoreCreditStatus status)
+    {
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM StoreCreditAccounts WHERE Status = @Status;";
+        command.Parameters.AddWithValue("@Status", (int)status);
+        return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    /// <inheritdoc />
     public StoreCreditAccount? GetAccountById(int id)
     {
         using var lease = _context.AcquireConnection();
@@ -119,7 +129,7 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
         command.Parameters.AddWithValue("@PaidAmount", account.PaidAmount.ToString(CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("@Status", (int)account.Status);
         command.Parameters.AddWithValue("@CreatedAt", account.CreatedAt.ToString("O", CultureInfo.InvariantCulture));
-        command.Parameters.AddWithValue("@DueDate", account.DueDate.HasValue ? account.DueDate.Value.ToString("O", CultureInfo.InvariantCulture) : string.Empty);
+        command.Parameters.AddWithValue("@DueDate", account.DueDate.HasValue ? account.DueDate.Value.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : string.Empty);
         command.Parameters.AddWithValue("@UpdatedAt", account.UpdatedAt.ToString("O", CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("@Notes", account.Notes);
         command.Parameters.AddWithValue("@CreatedByGuid", account.CreatedByGuid.HasValue ? account.CreatedByGuid.Value.ToString("D") : string.Empty);
@@ -463,6 +473,23 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
         });
     }
 
+    private static DateTime? ParseCalendarDate(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return null;
+
+        if (DateTime.TryParseExact(raw.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dateOnly))
+            return DateTime.SpecifyKind(dateOnly.Date, DateTimeKind.Unspecified);
+
+        // Backward compatibility for legacy rows persisted with full ISO-8601 offsets.
+        if (DateTimeOffset.TryParse(raw.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var legacyOffset))
+            return DateTime.SpecifyKind(legacyOffset.Date, DateTimeKind.Unspecified);
+
+        return DateTime.TryParse(raw.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var fallback)
+            ? DateTime.SpecifyKind(fallback.Date, DateTimeKind.Unspecified)
+            : null;
+    }
+
     private static bool IsUniqueConstraintViolation(SqliteException ex) =>
         ex.SqliteExtendedErrorCode == SqliteConstraintUniqueExtendedErrorCode
         || (ex.SqliteErrorCode == SqliteConstraintErrorCode
@@ -473,9 +500,7 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
         var movementId = reader.IsDBNull(4) ? (int?)null : reader.GetInt32(4);
         var dispatchId = reader.IsDBNull(5) ? (int?)null : reader.GetInt32(5);
         var dueDateText = reader.GetString(11);
-        DateTime? dueDate = DateTime.TryParse(dueDateText, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedDue)
-            ? parsedDue
-            : null;
+        DateTime? dueDate = ParseCalendarDate(dueDateText);
         var guidText = reader.GetString(14);
         Guid? createdByGuid = Guid.TryParse(guidText, out var parsedGuid) ? parsedGuid : null;
 

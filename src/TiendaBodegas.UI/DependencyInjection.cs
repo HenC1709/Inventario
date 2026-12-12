@@ -5,7 +5,6 @@ using TiendaBodegas.Domain.Entities;
 using TiendaBodegas.Domain.Enums;
 using TiendaBodegas.Domain.Interfaces;
 using TiendaBodegas.Infrastructure.Persistence;
-using TiendaBodegas.Infrastructure.Persistence.Json;
 using TiendaBodegas.Infrastructure.Persistence.Sqlite;
 using TiendaBodegas.Infrastructure.Persistence.Sqlite.Repositories;
 using TiendaBodegas.Infrastructure.Services;
@@ -27,7 +26,6 @@ public static class DependencyInjection
     {
         QuestPdfExportService.ConfigureLicenseOnce();
 
-        services.AddSingleton(_ => new JsonDataContext(dataDirectory));
         services.AddSingleton(_ => new SqliteDataContext(dataDirectory));
         services.AddSingleton<IUnitOfWork, SqliteUnitOfWork>();
         services.AddSingleton<IAppLogger>(sp =>
@@ -55,10 +53,12 @@ public static class DependencyInjection
         services.AddSingleton(sp => new AuthManager(
             sp.GetRequiredService<IUserRepository>(),
             sp.GetRequiredService<IPasswordHasher>(),
-            sp.GetRequiredService<SqliteDataContext>().DataDirectory));
+            sp.GetRequiredService<SqliteDataContext>().DataDirectory,
+            unitOfWork: sp.GetRequiredService<IUnitOfWork>()));
         services.AddSingleton<IAuthService>(sp => sp.GetRequiredService<AuthManager>());
         services.AddSingleton<IUserService>(sp => sp.GetRequiredService<AuthManager>());
         services.AddSingleton<ThemeService>();
+        services.AddSingleton<IThemeService>(sp => sp.GetRequiredService<ThemeService>());
         services.AddSingleton<IToastService, ToastService>();
         services.AddSingleton<IInventoryExportService, InventoryCsvExporter>();
         services.AddSingleton<IExcelExportService, ClosedXmlExcelExportService>();

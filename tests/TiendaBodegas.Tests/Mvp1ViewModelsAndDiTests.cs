@@ -2,7 +2,9 @@ using System.IO;
 using Microsoft.Extensions.DependencyInjection;
 using TiendaBodegas.Application.Interfaces;
 using TiendaBodegas.Domain.Interfaces;
+using TiendaBodegas.Infrastructure.Persistence.Json;
 using TiendaBodegas.UI;
+using TiendaBodegas.UI.Services;
 using TiendaBodegas.UI.ViewModels;
 using Xunit;
 
@@ -110,6 +112,46 @@ public class Mvp1ViewModelsAndDiTests : IDisposable
         Assert.True(mainViewModel.IsInventoryActive);
         Assert.Equal(101, inventoryVm.TotalProductsCount);
         Assert.Equal(101, mainViewModel.InventoryCount);
+    }
+
+    /// <summary>
+    /// Regression test for AUD-034: verifies JsonDataContext is no longer registered in DI, IThemeService is registered
+    /// and injected into LoginViewModel without accessing Application.Current, and SettingsViewModel implements IDisposable.
+    /// </summary>
+    [Fact]
+    public void DiAndMvvmBoundaries_NoDeadJsonContext_ThemeServiceInjected_AndSettingsViewModelDisposable()
+    {
+        using var provider = BuildServiceProvider();
+        DependencyInjection.InitializeDatabase(provider);
+
+        Assert.Null(provider.GetService<JsonDataContext>());
+
+        var themeService = provider.GetService<IThemeService>();
+        Assert.IsType<ThemeService>(themeService);
+
+        var settingsVm = provider.GetRequiredService<SettingsViewModel>();
+        Assert.IsAssignableFrom<IDisposable>(settingsVm);
+
+        var auth = provider.GetRequiredService<IAuthService>();
+        var themeSpy = new RecordingThemeService();
+        using var loginVm = new LoginViewModel(auth, settingsService: null, dialogService: null, themeService: themeSpy);
+        loginVm.ToggleThemeCommand.Execute(null);
+        Assert.Equal(1, themeSpy.ApplyThemeCalls);
+        Assert.True(themeSpy.LastAppliedIsDark);
+    }
+
+    private sealed class RecordingThemeService : IThemeService
+    {
+        public int ApplyThemeCalls { get; private set; }
+        public bool LastAppliedIsDark { get; private set; }
+        public void ApplyCurrent() { }
+        public void ApplyTheme(bool isDark)
+        {
+            ApplyThemeCalls++;
+            LastAppliedIsDark = isDark;
+        }
+        public bool ResolveIsDark(string? themeMode) =>
+            string.Equals(themeMode, "Dark", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

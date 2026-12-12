@@ -6,7 +6,6 @@ using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
 using TiendaBodegas.Application.Services;
 using TiendaBodegas.Domain.Enums;
-using TiendaBodegas.UI.Converters;
 using TiendaBodegas.UI.Services;
 
 namespace TiendaBodegas.UI.ViewModels;
@@ -39,6 +38,7 @@ public partial class DispatchesViewModel : ObservableObject
     private readonly IQrCodeService? _qrCodeService;
     private readonly IQrScannerService? _qrScannerService;
     private readonly IQrImageReader? _qrImageReader;
+    private readonly List<DispatchOrderDto> _allDispatches = new();
     private bool _isUpdatingFilters;
 
     [ObservableProperty]
@@ -212,22 +212,22 @@ public partial class DispatchesViewModel : ObservableObject
     /// <summary>Gets the formatted product subtotal of the selected dispatch.</summary>
     public string SelectedSubtotalFormatted => SelectedDispatch == null
         ? "-"
-        : CurrencyAmountConverter.Format(SelectedDispatch.SubtotalAmount, CurrencyCode);
+        : CurrencyFormatter.Format(SelectedDispatch.SubtotalAmount, CurrencyCode);
 
     /// <summary>Gets the formatted shipping fee of the selected dispatch.</summary>
     public string SelectedShippingFeeFormatted => SelectedDispatch == null
         ? "-"
-        : CurrencyAmountConverter.Format(SelectedDispatch.ShippingFee, CurrencyCode);
+        : CurrencyFormatter.Format(SelectedDispatch.ShippingFee, CurrencyCode);
 
     /// <summary>Gets the formatted grand total of the selected dispatch.</summary>
     public string SelectedTotalFormatted => SelectedDispatch == null
         ? "-"
-        : CurrencyAmountConverter.Format(SelectedDispatch.TotalAmount, CurrencyCode);
+        : CurrencyFormatter.Format(SelectedDispatch.TotalAmount, CurrencyCode);
 
     /// <summary>Gets the formatted collectable/final total adapting to COD shipping collection mode.</summary>
     public string SelectedFinalTotalFormatted => SelectedDispatch == null
         ? "-"
-        : CurrencyAmountConverter.Format(SelectedDispatch.StoreCollectableAmount, CurrencyCode);
+        : CurrencyFormatter.Format(SelectedDispatch.StoreCollectableAmount, CurrencyCode);
 
     /// <summary>
     /// Initializes a new instance of <see cref="DispatchesViewModel"/>.
@@ -281,21 +281,49 @@ public partial class DispatchesViewModel : ObservableObject
         CanManageDispatches = RolePermissions.IsAuthorized(_authService, RolePermissions.CanApproveDispatches);
 
         var all = _dispatchService.GetDispatches().ToList();
-        TotalDispatchesCount = all.Count;
-        PendingCount = all.Count(d => d.Status == DispatchStatus.PendingReview);
-        ApprovedCount = all.Count(d => d.Status == DispatchStatus.Approved);
-        DispatchedCount = all.Count(d => d.Status == DispatchStatus.Dispatched);
-        StoppedOrReturnedCount = all.Count(d => d.Status is DispatchStatus.Stopped or DispatchStatus.Returned);
+        _allDispatches.Clear();
+        _allDispatches.AddRange(all);
+
+        TotalDispatchesCount = _allDispatches.Count;
+        PendingCount = _allDispatches.Count(d => d.Status == DispatchStatus.PendingReview);
+        ApprovedCount = _allDispatches.Count(d => d.Status == DispatchStatus.Approved);
+        DispatchedCount = _allDispatches.Count(d => d.Status == DispatchStatus.Dispatched);
+        StoppedOrReturnedCount = _allDispatches.Count(d => d.Status is DispatchStatus.Stopped or DispatchStatus.Returned);
+
+        ApplyFilters();
+    }
+
+    private void ApplyFilters()
+    {
+        IEnumerable<DispatchOrderDto> query = _allDispatches;
+
+        if (SelectedStatusFilter?.StoppedOrReturnedOnly == true)
+            query = query.Where(d => d.Status is DispatchStatus.Stopped or DispatchStatus.Returned);
+        else if (SelectedStatusFilter?.Status.HasValue == true)
+            query = query.Where(d => d.Status == SelectedStatusFilter.Status.Value);
+
+        if (SelectedPaymentFilter?.Method.HasValue == true)
+            query = query.Where(d => d.PaymentMethod == SelectedPaymentFilter.Method.Value);
+
+        if (!string.IsNullOrWhiteSpace(SearchText))
+        {
+            var term = SearchText.Trim();
+            query = query.Where(d =>
+                d.RecipientName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || d.DestinationAddress.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || d.ProductName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || d.ProductSku.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || d.ReferenceCode.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || d.OriginChannel.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || d.PaymentPlatform.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || d.CourierName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || d.CreatedBy.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || d.FolioCode.Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
 
         var previousId = SelectedDispatch?.Id;
-        var filtered = _dispatchService.GetDispatches(new DispatchFilter(
-            Status: SelectedStatusFilter?.Status,
-            PaymentMethod: SelectedPaymentFilter?.Method,
-            SearchTerm: SearchText,
-            StoppedOrReturnedOnly: SelectedStatusFilter?.StoppedOrReturnedOnly == true)).ToList();
-
         Dispatches.Clear();
-        foreach (var item in filtered)
+        foreach (var item in query)
         {
             Dispatches.Add(item);
         }
@@ -341,6 +369,7 @@ public partial class DispatchesViewModel : ObservableObject
             _isUpdatingFilters = false;
         }
 
+        _allDispatches.Clear();
         Dispatches.Clear();
         SelectedDispatch = null;
         ReviewReasonText = string.Empty;
@@ -363,7 +392,7 @@ public partial class DispatchesViewModel : ObservableObject
             _isUpdatingFilters = false;
         }
 
-        LoadData();
+        ApplyFilters();
     }
 
     /// <summary>
@@ -675,19 +704,19 @@ public partial class DispatchesViewModel : ObservableObject
     partial void OnSearchTextChanged(string value)
     {
         if (!_isUpdatingFilters)
-            LoadData();
+            ApplyFilters();
     }
 
     partial void OnSelectedStatusFilterChanged(DispatchStatusFilterOption? value)
     {
         if (!_isUpdatingFilters)
-            LoadData();
+            ApplyFilters();
     }
 
     partial void OnSelectedPaymentFilterChanged(DispatchPaymentFilterOption? value)
     {
         if (!_isUpdatingFilters)
-            LoadData();
+            ApplyFilters();
     }
 
     partial void OnSelectedDispatchChanged(DispatchOrderDto? value)
@@ -712,7 +741,7 @@ public partial class DispatchesViewModel : ObservableObject
             _isUpdatingFilters = false;
         }
 
-        LoadData();
+        ApplyFilters();
     }
 
     private void NotifyActionAvailability()

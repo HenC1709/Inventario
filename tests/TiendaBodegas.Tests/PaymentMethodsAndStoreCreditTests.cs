@@ -495,6 +495,94 @@ public class PaymentMethodsAndStoreCreditTests : IDisposable
         Assert.Equal(1, creditsVm.PaidAccountsCount);
     }
 
+    /// <summary>
+    /// Regression test for AUD-033: StoreCreditsViewModel must load accounts once per LoadData()
+    /// and filter SearchText/Status changes in memory without extra GetAccounts()/GetSummary() queries.
+    /// </summary>
+    [Fact]
+    public void StoreCreditsViewModel_SearchAndFilters_FilterInMemoryWithoutExtraServiceQueries()
+    {
+        using var provider = BuildServiceProvider();
+        var auth = provider.GetRequiredService<IAuthService>();
+        auth.RegisterInitialAdministrator("admin", "Admin", "ClaveAdmin123");
+
+        var realCreditService = provider.GetRequiredService<IStoreCreditService>();
+        var first = realCreditService.CreateManualCredit(new CreateStoreCreditRequest(
+            CustomerName: "Laura Mendez",
+            OriginalAmount: 100m,
+            ProductSummary: "Pedido A",
+            CustomerDocument: "CC 111222"));
+        var second = realCreditService.CreateManualCredit(new CreateStoreCreditRequest(
+            CustomerName: "Pedro Rojas",
+            OriginalAmount: 200m,
+            ProductSummary: "Pedido B",
+            CustomerDocument: "CC 333444"));
+        realCreditService.RegisterPayment(new RegisterStoreCreditPaymentRequest(
+            StoreCreditAccountId: second.Id,
+            Amount: 200m,
+            PaymentMethod: PaymentMethodType.Cash));
+
+        var countingService = new CountingStoreCreditService(realCreditService);
+        var vm = new StoreCreditsViewModel(countingService, new StubDialogService());
+
+        Assert.Equal(1, countingService.GetAccountsCalls);
+        Assert.Equal(0, countingService.GetSummaryCalls);
+        Assert.Equal(1, vm.OpenAccountsCount);
+        Assert.Equal(1, vm.PaidAccountsCount);
+        Assert.Single(vm.Accounts);
+        Assert.Equal(first.Id, vm.Accounts[0].Id);
+
+        vm.ShowSettledHistoryCommand.Execute(null);
+        Assert.Single(vm.Accounts);
+        Assert.Equal(second.Id, vm.Accounts[0].Id);
+
+        vm.SelectedStatusFilter = vm.StatusFilters.Last();
+        Assert.Equal(2, vm.Accounts.Count);
+
+        vm.SearchText = "L";
+        vm.SearchText = "La";
+        vm.SearchText = "Laura";
+        Assert.Single(vm.Accounts);
+        Assert.Equal("Laura Mendez", vm.Accounts[0].CustomerName);
+
+        vm.ResetFiltersCommand.Execute(null);
+        Assert.Single(vm.Accounts);
+
+        // Zero additional full-table queries during search and filter changes.
+        Assert.Equal(1, countingService.GetAccountsCalls);
+        Assert.Equal(0, countingService.GetSummaryCalls);
+    }
+
+    private sealed class CountingStoreCreditService : IStoreCreditService
+    {
+        private readonly IStoreCreditService _inner;
+        public int GetAccountsCalls { get; private set; }
+        public int GetSummaryCalls { get; private set; }
+
+        public CountingStoreCreditService(IStoreCreditService inner) => _inner = inner;
+
+        public StoreCreditAccountDto CreateManualCredit(CreateStoreCreditRequest request) => _inner.CreateManualCredit(request);
+        public StoreCreditPaymentDto RegisterPayment(RegisterStoreCreditPaymentRequest request) => _inner.RegisterPayment(request);
+        public StoreCreditPaymentDto ReversePayment(ReverseStoreCreditPaymentRequest request) => _inner.ReversePayment(request);
+        public StoreCreditAccountDto CancelCredit(int accountId, string reason) => _inner.CancelCredit(accountId, reason);
+        public StoreCreditAccountDto RefundCustomerCreditBalance(RefundCustomerCreditBalanceRequest request) => _inner.RefundCustomerCreditBalance(request);
+        public StoreCreditPaymentDto ApplyCustomerCreditBalanceToCredit(ApplyCustomerCreditBalanceRequest request) => _inner.ApplyCustomerCreditBalanceToCredit(request);
+        public IReadOnlyList<StoreCreditAccountDto> GetAccounts(StoreCreditFilter? filter = null)
+        {
+            GetAccountsCalls++;
+            return _inner.GetAccounts(filter);
+        }
+        public IReadOnlyList<StoreCreditPaymentDto> GetPayments(int accountId) => _inner.GetPayments(accountId);
+        public StoreCreditSettlementReceiptDto? GetSettlementReceipt(int accountId) => _inner.GetSettlementReceipt(accountId);
+        public IReadOnlyList<StoreCreditAuditEntryDto> GetAuditHistory(int accountId) => _inner.GetAuditHistory(accountId);
+        public StoreCreditSummaryDto GetSummary()
+        {
+            GetSummaryCalls++;
+            return _inner.GetSummary();
+        }
+        public int GetOpenCount() => _inner.GetOpenCount();
+    }
+
     private ServiceProvider BuildServiceProvider()
     {
         var services = new ServiceCollection();

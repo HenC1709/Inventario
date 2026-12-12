@@ -182,7 +182,8 @@ public class SettingsManager : ISettingsService
         string? enabledPaymentMethods = null,
         decimal? addiCommissionPercent = null,
         decimal? sistecreditoCommissionPercent = null,
-        CreditFeeMode? creditFeeMode = null)
+        CreditFeeMode? creditFeeMode = null,
+        bool allowFallbackRate = false)
     {
         RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanManageSettings, "modificar la configuración del negocio");
 
@@ -214,6 +215,12 @@ public class SettingsManager : ISettingsService
                 previousCurrency,
                 targetCurrency,
                 linkedCts.Token);
+
+            if (appliedQuote.IsFallback && !allowFallbackRate)
+            {
+                throw new InvalidOperationException(
+                    $"Sin conexión para consultar la tasa oficial ({previousCurrency} a {targetCurrency}). Confirme si desea aplicar la tasa de referencia local (1 {appliedQuote.FromCurrency} = {appliedQuote.Rate:0.######} {appliedQuote.ToCurrency}).");
+            }
 
             if (!CurrencyFormatter.IsExchangeRateWithinSanityBounds(previousCurrency, targetCurrency, appliedQuote.Rate))
             {

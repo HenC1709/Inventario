@@ -386,6 +386,22 @@ public class QrCodeReadingTests : IDisposable
         Assert.Equal("https://stockflow.local/catalogo", dialogStub.LastOpenedUrl);
     }
 
+    /// <summary>
+    /// Regression test for AUD-036: WPF QR and barcode image readers must reject oversized files and payloads
+    /// before attempting bitmap decoding or huge pixel buffer allocation.
+    /// </summary>
+    [Fact]
+    public void ImageReaders_RejectOversizedImagePayloadsBeforePixelAllocation()
+    {
+        using var provider = BuildProvider();
+        var qrReader = new WpfQrImageReader(provider.GetRequiredService<IQrDecoder>());
+        var barcodeReader = new WpfBarcodeImageReader(provider.GetRequiredService<IBarcodeDecoder>());
+
+        var oversized = new byte[WpfQrImageReader.MaxImageFileBytes + 1];
+        Assert.Throws<InvalidOperationException>(() => qrReader.DecodeQrFromImageBytes(oversized));
+        Assert.Throws<InvalidOperationException>(() => barcodeReader.DecodeBarcodeFromImageBytes(oversized));
+    }
+
     private ServiceProvider BuildProvider()
     {
         var services = new ServiceCollection();

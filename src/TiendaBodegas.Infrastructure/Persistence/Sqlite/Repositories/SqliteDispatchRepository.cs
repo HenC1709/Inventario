@@ -69,6 +69,16 @@ public class SqliteDispatchRepository : IDispatchRepository
     }
 
     /// <inheritdoc />
+    public int CountByStatus(DispatchStatus status)
+    {
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM Dispatches WHERE Status = @Status;";
+        command.Parameters.AddWithValue("@Status", (int)status);
+        return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    /// <inheritdoc />
     public void Add(DispatchOrder order)
     {
         ArgumentNullException.ThrowIfNull(order);
@@ -124,7 +134,9 @@ public class SqliteDispatchRepository : IDispatchRepository
         command.Parameters.AddWithValue("@ReviewedByGuid", order.ReviewedByGuid.HasValue ? order.ReviewedByGuid.Value.ToString("D") : string.Empty);
         command.Parameters.AddWithValue("@ReviewNotes", order.ReviewNotes);
         command.Parameters.AddWithValue("@StockRestored", order.StockRestored ? 1 : 0);
-        command.ExecuteNonQuery();
+        var rowsAffected = command.ExecuteNonQuery();
+        if (rowsAffected == 0)
+            throw new InvalidOperationException($"No se encontró el envío Id={order.Id} para actualizar.");
     }
 
     /// <inheritdoc />

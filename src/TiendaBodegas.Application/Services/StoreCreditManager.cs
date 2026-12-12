@@ -733,7 +733,7 @@ public class StoreCreditManager : IStoreCreditService
 
     /// <inheritdoc />
     public int GetOpenCount() =>
-        _creditRepository.GetAllAccounts().Count(a => a.Status == StoreCreditStatus.Open);
+        _creditRepository.CountAccountsByStatus(StoreCreditStatus.Open);
 
     private void ValidateInstallmentPaymentMethod(
         PaymentMethodType paymentMethod,

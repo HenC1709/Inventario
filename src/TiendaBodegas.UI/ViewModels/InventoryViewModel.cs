@@ -8,7 +8,6 @@ using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
 using TiendaBodegas.Application.Services;
 using TiendaBodegas.Domain.Entities;
-using TiendaBodegas.UI.Converters;
 using TiendaBodegas.UI.Services;
 
 namespace TiendaBodegas.UI.ViewModels;
@@ -180,7 +179,7 @@ public partial class InventoryViewModel : ObservableObject
     /// Gets the total inventory sale valuation formatted according to the active currency.
     /// </summary>
     public string FormattedEstimatedValue =>
-        CurrencyAmountConverter.Format(EstimatedTotalValue, CurrencyCode, includeCodePrefix: false);
+        CurrencyFormatter.Format(EstimatedTotalValue, CurrencyCode, includeCodePrefix: false);
 
     /// <summary>
     /// Gets the Purchase Price column header text including the active currency code.

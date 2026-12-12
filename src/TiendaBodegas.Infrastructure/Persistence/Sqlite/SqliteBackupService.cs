@@ -126,15 +126,19 @@ public class SqliteBackupService : IDatabaseBackupService
         if (string.Equals(fullSource, fullActiveDb, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("No se puede restaurar la base de datos desde el archivo activo.");
 
-        ValidateBackupCandidate(fullSource);
+        ValidateSqliteFileHeader(fullSource);
 
         var stagingDirectory = Path.Combine(Path.GetTempPath(), $"StockFlow_RestoreStaging_{Guid.NewGuid():N}");
         string? preRestorePath = null;
 
         try
         {
+            // Copy source (plus any external -wal/-shm sidecars) into writable staging so WAL backups on read-only media validate cleanly.
+            var stagedSourcePath = CopyBackupCandidateToStaging(fullSource, stagingDirectory);
+            ValidateBackupCandidate(stagedSourcePath);
+
             // Validate migration and full relational integrity in an isolated staging database before touching live data.
-            var stagedDatabasePath = PrepareAndMigrateStagingDatabase(fullSource, stagingDirectory);
+            var stagedDatabasePath = PrepareAndMigrateStagingDatabase(stagedSourcePath, stagingDirectory);
 
             if (File.Exists(_context.DatabasePath))
             {
@@ -250,23 +254,44 @@ public class SqliteBackupService : IDatabaseBackupService
         }
     }
 
-    private static void ValidateBackupCandidate(string candidatePath)
+    private static string CopyBackupCandidateToStaging(string fullSource, string stagingDirectory)
+    {
+        var sourceCopyDir = Path.Combine(stagingDirectory, "source");
+        Directory.CreateDirectory(sourceCopyDir);
+
+        var stagedSourcePath = Path.Combine(sourceCopyDir, "candidate.db");
+        File.Copy(fullSource, stagedSourcePath, overwrite: true);
+
+        foreach (var suffix in new[] { "-wal", "-shm" })
+        {
+            var sidecarSource = fullSource + suffix;
+            if (File.Exists(sidecarSource))
+                File.Copy(sidecarSource, stagedSourcePath + suffix, overwrite: true);
+        }
+
+        return stagedSourcePath;
+    }
+
+    private static void ValidateSqliteFileHeader(string candidatePath)
     {
         var fileInfo = new FileInfo(candidatePath);
         if (fileInfo.Length < MinimumSqliteFileSizeBytes)
             throw new InvalidOperationException("El archivo seleccionado no es una copia de seguridad SQLite válida de StockFlow.");
 
         var header = new byte[SqliteHeaderMagic.Length];
-        using (var stream = File.OpenRead(candidatePath))
-        {
-            var bytesRead = stream.Read(header, 0, header.Length);
-            if (bytesRead < SqliteHeaderMagic.Length || !header.SequenceEqual(SqliteHeaderMagic))
-                throw new InvalidOperationException("El archivo seleccionado no es una copia de seguridad SQLite válida de StockFlow.");
-        }
+        using var stream = File.OpenRead(candidatePath);
+        var bytesRead = stream.Read(header, 0, header.Length);
+        if (bytesRead < SqliteHeaderMagic.Length || !header.SequenceEqual(SqliteHeaderMagic))
+            throw new InvalidOperationException("El archivo seleccionado no es una copia de seguridad SQLite válida de StockFlow.");
+    }
+
+    private static void ValidateBackupCandidate(string candidatePath)
+    {
+        ValidateSqliteFileHeader(candidatePath);
 
         try
         {
-            using var connection = new SqliteConnection(BuildConnectionString(candidatePath, SqliteOpenMode.ReadOnly));
+            using var connection = new SqliteConnection(BuildConnectionString(candidatePath, SqliteOpenMode.ReadWrite));
             connection.Open();
 
             VerifyIntegrityAndForeignKeys(connection, "El archivo de copia de seguridad está dañado o tiene referencias rotas.");

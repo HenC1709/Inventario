@@ -170,6 +170,36 @@ public class ExcelExportTests : IDisposable
         Assert.Equal("13 producto(s)", totalRow.Cell(2).GetString());
     }
 
+    /// <summary>
+    /// Regression test for AUD-032: COP Excel cells with fractional pesos must preserve two decimal places
+    /// to match CurrencyFormatter, while whole-peso cells keep the compact integer format.
+    /// </summary>
+    [Fact]
+    public void ExcelExportService_PreservesFractionalCopDecimalsWhileKeepingWholePesosClean()
+    {
+        using var provider = BuildSeededProvider();
+        var excelService = provider.GetRequiredService<IExcelExportService>();
+
+        var rows = new[]
+        {
+            new ProductStockSummaryDto(1, "Arroz Entero", "SKU-INT", "Alimentos", 1, "Prov", 30000m, 42000m, 10, 5, false, false, "En Stock"),
+            new ProductStockSummaryDto(2, "Cafe Fraccion", "SKU-DEC", "Alimentos", 1, "Prov", 30000.25m, 42000.50m, 10, 5, false, false, "En Stock")
+        };
+
+        var bytes = excelService.GenerateInventoryExcel(rows, businessName: "Tienda COP", currencyCode: "COP");
+        using var stream = new MemoryStream(bytes);
+        using var workbook = new XLWorkbook(stream);
+        var sheet = workbook.Worksheet("Inventario");
+
+        // Row 6: whole pesos -> "\"COP\" $#,##0"
+        Assert.Equal("\"COP\" $#,##0", sheet.Cell(6, 5).Style.NumberFormat.Format);
+        Assert.Equal("\"COP\" $#,##0", sheet.Cell(6, 6).Style.NumberFormat.Format);
+
+        // Row 7: fractional pesos -> "\"COP\" $#,##0.00"
+        Assert.Equal("\"COP\" $#,##0.00", sheet.Cell(7, 5).Style.NumberFormat.Format);
+        Assert.Equal("\"COP\" $#,##0.00", sheet.Cell(7, 6).Style.NumberFormat.Format);
+    }
+
     private static void AssertValidXlsxHeader(byte[] bytes)
     {
         Assert.NotNull(bytes);

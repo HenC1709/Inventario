@@ -22,4 +22,35 @@ public interface IStockMovementRepository : IRepository<StockMovement>
     /// Batch-updates movement unit prices, commissions, net amounts, and currency codes during currency re-denomination.
     /// </summary>
     void UpdateCurrencyAmountsRange(IEnumerable<StockMovement> movements) { }
+
+    /// <summary>
+    /// Computes the net stock balance (entries minus exits) for a single product without loading all movement rows.
+    /// </summary>
+    int GetStockSumByProductId(int productId) =>
+        GetByProductId(productId).Sum(m => m.MovementType switch
+        {
+            MovementType.Entry => m.Quantity,
+            MovementType.Exit => -m.Quantity,
+            _ => 0
+        });
+
+    /// <summary>
+    /// Computes net stock balances grouped by product identifier without hydrating full movement entities.
+    /// </summary>
+    IReadOnlyDictionary<int, int> GetStockSumsByProduct() =>
+        GetAll()
+            .Where(m => m.MovementType is MovementType.Entry or MovementType.Exit)
+            .GroupBy(m => m.ProductId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Sum(m => m.MovementType == MovementType.Entry ? m.Quantity : -m.Quantity));
+
+    /// <summary>
+    /// Computes the latest entry/exit movement date grouped by product identifier without hydrating full movement entities.
+    /// </summary>
+    IReadOnlyDictionary<int, DateTime> GetLastMovementDateByProduct() =>
+        GetAll()
+            .Where(m => m.MovementType is MovementType.Entry or MovementType.Exit)
+            .GroupBy(m => m.ProductId)
+            .ToDictionary(g => g.Key, g => g.Max(m => m.Date));
 }

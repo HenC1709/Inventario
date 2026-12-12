@@ -377,8 +377,7 @@ public class InventoryManager : IInventoryService
     /// </summary>
     public int GetTotalStockByProduct(int productId)
     {
-        return _movementRepository.GetByProductId(productId)
-            .Sum(GetSignedQuantity);
+        return _movementRepository.GetStockSumByProductId(productId);
     }
 
     /// <summary>
@@ -390,10 +389,7 @@ public class InventoryManager : IInventoryService
         var suppliersById = (_supplierRepository?.GetAll() ?? Enumerable.Empty<Supplier>())
             .ToDictionary(s => s.Id);
 
-        var stockByProduct = _movementRepository.GetAll()
-            .Where(m => m.MovementType is MovementType.Entry or MovementType.Exit)
-            .GroupBy(m => m.ProductId)
-            .ToDictionary(g => g.Key, g => g.Sum(GetSignedQuantity));
+        var stockByProduct = _movementRepository.GetStockSumsByProduct();
 
         return products.Select(product =>
         {
@@ -468,10 +464,7 @@ public class InventoryManager : IInventoryService
         var now = referenceDate ?? DateTime.Now;
         var cutoff = now.AddDays(-days);
 
-        var lastMovementByProduct = _movementRepository.GetAll()
-            .Where(m => m.MovementType is MovementType.Entry or MovementType.Exit)
-            .GroupBy(m => m.ProductId)
-            .ToDictionary(g => g.Key, g => g.Max(m => m.Date));
+        var lastMovementByProduct = _movementRepository.GetLastMovementDateByProduct();
 
         return GetProductStockSummary()
             .Select(item =>
