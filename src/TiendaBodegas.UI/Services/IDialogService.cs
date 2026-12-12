@@ -13,6 +13,11 @@ public interface IDialogService
     bool ShowProductForm(ProductFormViewModel viewModel);
 
     /// <summary>
+    /// Opens the modal market combo assembly form and returns whether a combo was created.
+    /// </summary>
+    bool ShowMarketComboForm(MarketComboFormViewModel viewModel) => false;
+
+    /// <summary>
     /// Opens the modal supplier form and returns whether the user saved changes.
     /// </summary>
     bool ShowSupplierForm(SupplierFormViewModel viewModel);

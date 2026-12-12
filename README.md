@@ -8,7 +8,7 @@ Aplicación de escritorio para Windows (`.NET 10` / `WPF`) orientada a la gesti�
 
 - **Arquitectura Clean Architecture + MVVM:** separación estricta entre `Domain`, `Application`, `Infrastructure` y `UI` (`CommunityToolkit.Mvvm` + `Microsoft.Extensions.DependencyInjection`), con control de acceso por roles (`Administrator` / `Seller`) aplicado en la capa de servicios (*fail-closed*).
 - **Autenticación local y recuperación segura:** pantalla Split-Screen de acceso, instalación inicial del administrador único con moneda base, hash `PBKDF2`, gestión de empleados en `Ajustes`, clave maestra de recuperación con hash, bloqueo progresivo y rotación de un solo uso (`AUD-001`), tema Claro/Oscuro y Licencia MIT (`LICENSE`).
-- **Inventario unificado:** 4 tarjetas KPI interactivas, barra de herramientas compacta con buscador siempre visible, panel desplegable de filtros (categoría, estado de stock y proveedor) con contador activo y limpieza rápida, menús agrupados de **Exportar** (`CSV` RFC-4180 y `Excel .xlsx`) y **Códigos** (`QR` y `códigos de barras`), ordenamiento multipágina y paginación adaptativa al alto de ventana.
+- **Inventario unificado y combos de mercado:** 4 tarjetas KPI interactivas, barra de herramientas compacta con buscador siempre visible, panel desplegable de filtros (categoría, estado de stock y proveedor) con contador activo y limpieza rápida, menús agrupados de **Exportar** (`CSV` RFC-4180 y `Excel .xlsx`) y **Códigos** (`QR` y `códigos de barras`), armado independiente de **Combo de mercado** con vista previa en vivo de descuento por componente, bloqueo por stock insuficiente y descuento atómico al crear el producto combo, ordenamiento multipágina y paginación adaptativa al alto de ventana.
 - **Códigos QR y códigos de barras:** generación e impresión de etiquetas `Code 128` y `EAN-13` (hojas PDF y etiquetas térmicas) y códigos QR autenticados con `HMAC-SHA256` (`QRCoder`), además de lectura por lector USB, entrada manual o imagen `PNG`/`JPG` (`ZXing.Net`).
 - **Directorio de proveedores:** códigos `PRV-XX`, estados (`Activo` / `En revisión`), formularios validados con `INotifyDataErrorInfo` y bloqueo de eliminación cuando existen productos vinculados.
 - **Ventas, movimientos y medios de pago:** vista renovada de `Movimientos de inventario` con 3 tarjetas KPI (`Ventas del día`, `Entradas`, `Salidas`), buscador en vivo, filtros por fecha/tipo/método de pago/empleado, tabla paginada con acciones rápidas (`QR`, impresión 80 mm y menú de fila) y menú compacto de acciones secundarias; soporte para Efectivo, Transferencia, Tarjeta, Addi, Sistecrédito y Crédito Propio con cálculo configurable de comisiones.
@@ -50,7 +50,7 @@ Aplicación de escritorio para Windows (`.NET 10` / `WPF`) orientada a la gesti�
 - `src/TiendaBodegas.Application`: servicios de negocio (`AuthManager`, `CatalogManager`, `DispatchManager`, `EmployeeAuditManager`, `InventoryManager`, `QrScannerManager`, `SettingsManager`, `StoreCreditManager`, `UserManager`), validadores y utilidades (`MonetaryInputParser`, `PaymentMethodCatalog`, `ProofFileValidator`, `QrPayloadBuilder`, `RolePermissions`, `InventoryCsvExporter`), DTOs e interfaces.
 - `src/TiendaBodegas.Infrastructure`: resolución de rutas de usuario (`AppDataPaths`), SQLite (`SqliteDataContext`, `SqliteSchemaMigrator` v20, `SqliteUnitOfWork`, repositorios SQLite, `SqliteBackupService`, `JsonToSqliteMigrator`), almacenamiento aislado de comprobantes (`LocalProofStorageService`), códigos QR/barras (`QrCoderService`, `ZxingQrImageReader`, `ZxingBarcodeService`), exportación PDF (`QuestPdfExportService`), exportación Excel (`ClosedXmlExcelExportService`), tasa de cambio (`DailyExchangeRateService`) y logging (`SerilogAppLogger`).
 - `src/TiendaBodegas.UI`: proyecto WPF (`StockFlow.exe`, `net10.0-windows`, v`1.1.0`) con temas Claro/Oscuro (`Themes/`, `IThemeService`/`ThemeService`), comportamientos (`Behaviors/`), convertidores (`Converters/`), impresión térmica (`WpfPrinterService`), visor interno de comprobantes (`ImagePreviewWindow`), manejo global de errores (`App.xaml.cs`), ViewModels y vistas XAML.
-- `tests/TiendaBodegas.Tests`: suite automatizada `xUnit` (`259/259` pruebas en `39` clases, `0` advertencias y `0` errores).
+- `tests/TiendaBodegas.Tests`: suite automatizada `xUnit` (`261/261` pruebas en `39` clases, `0` advertencias y `0` errores).
 - `installer/StockFlow.iss` y `scripts/publish-release.ps1`: automatización de publicación Release, paquete portable `.zip` e instalador Windows con Inno Setup 6.
 - `AUDIT_REPORT.md`: informe completo de la auditoría técnica (35 hallazgos confirmados, 3 potenciales y 11 controles conformes).
 
@@ -77,7 +77,7 @@ dotnet build TiendaBodegas.slnx
 # Ejecutar la aplicación WPF (StockFlow)
 dotnet run --project src/TiendaBodegas.UI
 
-# Ejecutar todas las pruebas automatizadas (259/259)
+# Ejecutar todas las pruebas automatizadas (261/261)
 dotnet test TiendaBodegas.slnx
 ```
 

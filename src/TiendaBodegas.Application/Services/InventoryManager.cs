@@ -582,6 +582,195 @@ public class InventoryManager : IInventoryService
         });
     }
 
+    /// <summary>
+    /// Atomically creates an independent market combo product and deducts component stock inside a single transaction.
+    /// </summary>
+    public AssembleMarketComboResultDto AssembleMarketCombo(AssembleMarketComboRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanManageCatalog, "crear combos de mercado");
+
+        var comboName = (request.Name ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(comboName))
+            throw new ArgumentException("El nombre del combo de mercado es obligatorio.", nameof(request));
+
+        if (request.SalePrice <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(request), "El precio de venta del combo debe ser mayor a cero.");
+
+        if (request.ComboQuantity <= 0)
+            throw new ArgumentOutOfRangeException(nameof(request), "La cantidad de combos a armar debe ser mayor a cero.");
+
+        if (request.MinStock < 0)
+            throw new ArgumentOutOfRangeException(nameof(request), "El stock mínimo del combo no puede ser negativo.");
+
+        if (request.Components == null || request.Components.Count == 0)
+            throw new ArgumentException("Debe agregar al menos un producto componente para armar el combo.", nameof(request));
+
+        foreach (var component in request.Components)
+        {
+            if (component.ProductId <= 0)
+                throw new ArgumentException("Todos los componentes del combo deben corresponder a productos válidos.", nameof(request));
+            if (component.QuantityPerCombo <= 0)
+                throw new ArgumentOutOfRangeException(nameof(request), "La cantidad por combo de cada componente debe ser mayor a cero.");
+        }
+
+        var category = string.IsNullOrWhiteSpace(request.Category) ? "Combos" : request.Category.Trim();
+
+        return ExecuteInTransaction(() =>
+        {
+            var aggregatedComponents = request.Components
+                .GroupBy(c => c.ProductId)
+                .Select(g => (ProductId: g.Key, QuantityPerCombo: g.Sum(x => x.QuantityPerCombo)))
+                .ToList();
+
+            var resolvedLines = new List<(Product Product, int QuantityPerCombo, int RequiredTotal, int AvailableStock)>(aggregatedComponents.Count);
+            foreach (var (productId, qtyPerCombo) in aggregatedComponents)
+            {
+                var component = _productRepository.GetById(productId)
+                    ?? throw new ArgumentException($"El producto componente Id={productId} no existe.", nameof(request));
+
+                var requiredTotal = checked(qtyPerCombo * request.ComboQuantity);
+                var available = _movementRepository.GetStockSumByProductId(component.Id);
+                if (available < requiredTotal)
+                {
+                    throw new InvalidOperationException(
+                        $"Stock insuficiente para \"{component.Name}\". Disponible: {available}, requerido para {request.ComboQuantity} combo(s): {requiredTotal}.");
+                }
+
+                resolvedLines.Add((component, qtyPerCombo, requiredTotal, available));
+            }
+
+            var sku = string.IsNullOrWhiteSpace(request.Sku)
+                ? GenerateUniqueComboSku(comboName, resolvedLines)
+                : request.Sku.Trim();
+
+            if (_productRepository.GetBySku(sku) != null)
+                throw new InvalidOperationException($"Ya existe un producto registrado con el SKU '{sku}'.");
+
+            var activeCurrency = ResolveActiveCurrency();
+            var normalizedSalePrice = PaymentMethodCatalog.NormalizeMonetaryAmount(request.SalePrice, activeCurrency);
+            var rawPurchasePrice = resolvedLines.Sum(l => l.Product.PurchasePrice * l.QuantityPerCombo);
+            var normalizedPurchasePrice = PaymentMethodCatalog.NormalizeMonetaryAmount(rawPurchasePrice, activeCurrency);
+
+            var comboProduct = new Product(
+                comboName,
+                sku,
+                category,
+                supplierId: null,
+                purchasePrice: normalizedPurchasePrice,
+                salePrice: normalizedSalePrice,
+                minStock: request.MinStock);
+            _productRepository.Add(comboProduct);
+
+            var now = DateTime.Now;
+            var (actorGuid, actorName) = ResolveCurrentActorIdentity();
+            var deductions = new List<MarketComboDeductionDto>(resolvedLines.Count);
+
+            foreach (var line in resolvedLines)
+            {
+                var exitNote = $"Descuento por armado de {request.ComboQuantity}x {comboName} ({sku})";
+                _movementRepository.Add(new StockMovement(
+                    line.Product.Id,
+                    line.RequiredTotal,
+                    MovementType.Exit,
+                    exitNote,
+                    now,
+                    actorGuid,
+                    actorName,
+                    unitPrice: line.Product.PurchasePrice,
+                    currencyCode: activeCurrency,
+                    productSku: line.Product.SKU,
+                    originType: MovementOriginType.QuickAdjustment));
+
+                var remaining = line.AvailableStock - line.RequiredTotal;
+                _modificationRepository?.Add(new ProductModification(
+                    line.Product.Id,
+                    line.Product.SKU,
+                    line.Product.Name,
+                    "Armado de combo",
+                    -line.RequiredTotal,
+                    line.AvailableStock,
+                    remaining,
+                    actorName,
+                    exitNote,
+                    now,
+                    actorGuid));
+
+                deductions.Add(new MarketComboDeductionDto(
+                    line.Product.Id,
+                    line.Product.SKU,
+                    line.Product.Name,
+                    line.RequiredTotal,
+                    line.AvailableStock,
+                    remaining));
+            }
+
+            var componentsSummary = string.Join(
+                " + ",
+                resolvedLines.Select(l => $"{l.QuantityPerCombo}x {l.Product.Name}"));
+            var entryNote = $"Armado de combo {comboName} ({sku}): {componentsSummary}";
+
+            _movementRepository.Add(new StockMovement(
+                comboProduct.Id,
+                request.ComboQuantity,
+                MovementType.Entry,
+                entryNote,
+                now,
+                actorGuid,
+                actorName,
+                unitPrice: normalizedPurchasePrice,
+                currencyCode: activeCurrency,
+                productSku: comboProduct.SKU,
+                originType: MovementOriginType.QuickAdjustment));
+
+            _modificationRepository?.Add(new ProductModification(
+                comboProduct.Id,
+                comboProduct.SKU,
+                comboProduct.Name,
+                "Armado de combo",
+                request.ComboQuantity,
+                0,
+                request.ComboQuantity,
+                actorName,
+                entryNote,
+                now,
+                actorGuid));
+
+            return new AssembleMarketComboResultDto(
+                comboProduct.Id,
+                comboProduct.SKU,
+                comboProduct.Name,
+                normalizedPurchasePrice,
+                normalizedSalePrice,
+                request.ComboQuantity,
+                deductions);
+        });
+    }
+
+    private string GenerateUniqueComboSku(
+        string comboName,
+        IReadOnlyList<(Product Product, int QuantityPerCombo, int RequiredTotal, int AvailableStock)> lines)
+    {
+        var signature = new System.Text.StringBuilder();
+        signature.Append(comboName.ToUpperInvariant());
+        foreach (var line in lines.OrderBy(l => l.Product.Id))
+            signature.Append('|').Append(line.Product.Id).Append(':').Append(line.QuantityPerCombo);
+
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(signature.ToString()));
+        var baseSku = $"CMB-{Convert.ToHexString(hash, 0, 4)}";
+        if (_productRepository.GetBySku(baseSku) == null)
+            return baseSku;
+
+        for (var suffix = 2; suffix < 1000; suffix++)
+        {
+            var candidate = $"{baseSku}-{suffix}";
+            if (_productRepository.GetBySku(candidate) == null)
+                return candidate;
+        }
+
+        return $"CMB-{Guid.NewGuid():N}"[..12].ToUpperInvariant();
+    }
+
     private string ResolveActiveCurrency() =>
         _settingsService?.GetSettings().CurrencyCode ?? "USD";
 

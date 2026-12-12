@@ -1240,6 +1240,29 @@
                     </StackPanel>
                 </Button>
 
+                <!-- Acción independiente: Crear Combo de mercado -->
+                <Button Height="38"
+                        Padding="13,0"
+                        Margin="0,0,8,0"
+                        Command="{Binding CreateMarketComboCommand}"
+                        Visibility="{Binding CanManageCatalog, Converter={StaticResource BoolToVisibility}}"
+                        Style="{StaticResource SecondaryCoolButtonStyle}"
+                        ToolTip="Armar un combo independiente de mercado descontando el stock de sus productos componentes"
+                        AutomationProperties.Name="Crear combo de mercado independiente">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Data="M 8,1.5 L 14,4.7 V 11.3 L 8,14.5 L 2,11.3 V 4.7 Z M 2,4.7 L 8,8 L 14,4.7 M 8,8 V 14.5"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.5"
+                              StrokeLineJoin="Round"
+                              Width="13"
+                              Height="13"
+                              Stretch="Uniform"
+                              Margin="0,0,7,0"
+                              VerticalAlignment="Center" />
+                        <TextBlock Text="Combo de mercado" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+
                 <!-- Acción principal distintiva -->
                 <Button Height="38"
                         Padding="16,0"

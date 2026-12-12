@@ -28,6 +28,19 @@ public class DialogService : IDialogService
     }
 
     /// <summary>
+    /// Opens <see cref="MarketComboFormWindow"/> modally over the main window.
+    /// </summary>
+    public bool ShowMarketComboForm(MarketComboFormViewModel viewModel)
+    {
+        var window = new MarketComboFormWindow(viewModel)
+        {
+            Owner = System.Windows.Application.Current?.MainWindow
+        };
+
+        return window.ShowDialog() == true;
+    }
+
+    /// <summary>
     /// Opens <see cref="SupplierFormWindow"/> modally over the main window.
     /// </summary>
     public bool ShowSupplierForm(SupplierFormViewModel viewModel)

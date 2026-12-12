@@ -63,4 +63,11 @@ public interface IInventoryService
     /// Retrieves audited product modifications matching optional filter criteria, ordered from newest to oldest.
     /// </summary>
     IEnumerable<ProductModificationDto> GetProductModifications(ProductModificationFilter? filter = null);
+
+    /// <summary>
+    /// Atomically creates an independent market combo product in inventory with <see cref="AssembleMarketComboRequest.ComboQuantity"/>
+    /// units and deducts the corresponding component product quantities from stock, failing if any component lacks stock.
+    /// </summary>
+    AssembleMarketComboResultDto AssembleMarketCombo(AssembleMarketComboRequest request) =>
+        throw new NotSupportedException("El armado de combos de mercado no está disponible en esta implementación.");
 }

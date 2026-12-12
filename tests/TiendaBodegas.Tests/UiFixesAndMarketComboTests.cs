@@ -414,6 +414,187 @@ public class UiFixesAndMarketComboTests : IDisposable
         Assert.Empty(creditService.GetAccounts());
     }
 
+    [Fact]
+    public void InventoryManager_AssembleMarketCombo_CreatesIndependentProductDeductsComponentsAndBlocksInfiniteAssembly()
+    {
+        var services = new ServiceCollection();
+        services.AddTiendaBodegasServices(_tempDirectory);
+        services.AddOfflineTestExchangeRates();
+        using var provider = services.BuildServiceProvider();
+        DependencyInjection.InitializeDatabase(provider);
+
+        var auth = provider.GetRequiredService<IAuthService>();
+        auth.RegisterInitialAdministrator("admin", "Admin", "ClaveAdmin123");
+
+        var catalog = provider.GetRequiredService<ICatalogService>();
+        var inventory = provider.GetRequiredService<IInventoryService>();
+        var barcodeScanner = provider.GetRequiredService<IBarcodeScannerService>();
+
+        var rice = catalog.CreateProduct("Arroz Combo 1kg", "ARR-CMB-1", "Alimentos", 1, 2.00m, 4.00m, minStock: 2);
+        var oil = catalog.CreateProduct("Aceite Combo 1L", "ACE-CMB-1", "Alimentos", 1, 5.00m, 9.00m, minStock: 2);
+        inventory.RegisterEntry(rice.Id, 6, "Stock inicial arroz");
+        inventory.RegisterEntry(oil.Id, 3, "Stock inicial aceite");
+
+        // Assemble 1 independent combo requiring 2 rice + 2 oil -> remaining: 4 rice, 1 oil, 1 combo.
+        var result = inventory.AssembleMarketCombo(new AssembleMarketComboRequest(
+            Name: "Combo Canasta Basica",
+            Sku: "",
+            Category: "Combos",
+            SalePrice: 15.00m,
+            ComboQuantity: 1,
+            Components:
+            [
+                new MarketComboComponentRequest(rice.Id, 2),
+                new MarketComboComponentRequest(oil.Id, 2)
+            ]));
+
+        Assert.True(result.ComboProductId > 0);
+        Assert.StartsWith("CMB-", result.ComboSku);
+        Assert.Equal(14.00m, result.PurchasePrice); // 2*2 + 2*5
+        Assert.Equal(15.00m, result.SalePrice);
+        Assert.Equal(1, result.AssembledQuantity);
+        Assert.Equal(2, result.Deductions.Count);
+
+        Assert.Equal(4, inventory.GetTotalStockByProduct(rice.Id));
+        Assert.Equal(1, inventory.GetTotalStockByProduct(oil.Id));
+        Assert.Equal(1, inventory.GetTotalStockByProduct(result.ComboProductId));
+
+        // Component deductions are internal assembly adjustments and must not pollute Cash sales filter.
+        var cashExits = inventory.GetMovementDetails(new StockMovementFilter(
+            MovementType: MovementType.Exit,
+            PaymentMethod: PaymentMethodType.Cash)).ToList();
+        Assert.DoesNotContain(cashExits, m => m.ProductId == rice.Id || m.ProductId == oil.Id);
+
+        // Attempting to assemble another combo (needs 2 oil, only 1 left) must fail and leave all stocks untouched.
+        var shortageEx = Assert.Throws<InvalidOperationException>(() =>
+            inventory.AssembleMarketCombo(new AssembleMarketComboRequest(
+                Name: "Combo Extra Imposible",
+                Sku: "CMB-IMPOSIBLE",
+                Category: "Combos",
+                SalePrice: 15.00m,
+                ComboQuantity: 1,
+                Components:
+                [
+                    new MarketComboComponentRequest(rice.Id, 2),
+                    new MarketComboComponentRequest(oil.Id, 2)
+                ])));
+        Assert.Contains("Stock insuficiente", shortageEx.Message);
+        Assert.Equal(4, inventory.GetTotalStockByProduct(rice.Id));
+        Assert.Equal(1, inventory.GetTotalStockByProduct(oil.Id));
+        Assert.DoesNotContain(catalog.GetAllProducts(), p => p.SKU == "CMB-IMPOSIBLE");
+
+        // The independent combo is immediately scannable by barcode and enforces its own stock limit on sales.
+        var scan = barcodeScanner.ResolveScannedCode(result.ComboSku);
+        Assert.True(scan.IsFound);
+        Assert.Equal(result.ComboProductId, scan.Product!.ProductId);
+        Assert.Equal(1, scan.Product.TotalStock);
+
+        inventory.RegisterExit(result.ComboProductId, 1, "Venta combo cliente");
+        Assert.Equal(0, inventory.GetTotalStockByProduct(result.ComboProductId));
+        Assert.Throws<InvalidOperationException>(() =>
+            inventory.RegisterExit(result.ComboProductId, 1, "Segundo combo sin stock"));
+    }
+
+    [Fact]
+    public void MarketComboFormViewModel_ShowsLiveStockDeductionPreview_BlocksExcessAndAssemblesViaInventory()
+    {
+        var services = new ServiceCollection();
+        services.AddTiendaBodegasServices(_tempDirectory);
+        services.AddOfflineTestExchangeRates();
+        using var provider = services.BuildServiceProvider();
+        DependencyInjection.InitializeDatabase(provider);
+
+        var auth = provider.GetRequiredService<IAuthService>();
+        auth.RegisterInitialAdministrator("admin", "Admin", "ClaveAdmin123");
+
+        var catalog = provider.GetRequiredService<ICatalogService>();
+        var inventory = provider.GetRequiredService<IInventoryService>();
+        var exportService = provider.GetRequiredService<IInventoryExportService>();
+        var settings = provider.GetRequiredService<ISettingsService>();
+        var barcodeService = provider.GetRequiredService<IBarcodeService>();
+
+        var coffee = catalog.CreateProduct("Cafe Molido 250g", "CAF-CMB-2", "Alimentos", 1, 3.00m, 6.00m, minStock: 2);
+        var sugar = catalog.CreateProduct("Azucar 1kg", "AZU-CMB-2", "Alimentos", 1, 1.50m, 3.00m, minStock: 2);
+        inventory.RegisterEntry(coffee.Id, 4, "Stock inicial cafe");
+        inventory.RegisterEntry(sugar.Id, 10, "Stock inicial azucar");
+
+        BarcodeLabelViewModel? openedLabelVm = null;
+        var dialogStub = new MarketComboDialogStub(
+            onShowComboForm: form =>
+            {
+                var coffeeOption = form.AvailableProducts.Single(p => p.ProductId == coffee.Id);
+                var sugarOption = form.AvailableProducts.Single(p => p.ProductId == sugar.Id);
+
+                // Adding 5 units of coffee when only 4 exist must be blocked immediately.
+                form.SelectedProduct = coffeeOption;
+                form.QuantityPerComboText = "5";
+                form.AddComponentCommand.Execute(null);
+                Assert.True(form.HasFormError);
+                Assert.Contains("Stock insuficiente", form.FormError);
+                Assert.Empty(form.Components);
+
+                // Valid composition: 2 coffee + 3 sugar -> max assemblable = min(4/2, 10/3) = 2 combos.
+                form.QuantityPerComboText = "2";
+                form.AddComponentCommand.Execute(null);
+                form.SelectedProduct = sugarOption;
+                form.QuantityPerComboText = "3";
+                form.AddComponentCommand.Execute(null);
+
+                Assert.Equal(2, form.Components.Count);
+                Assert.Equal(2, form.MaxAssemblableCombos);
+                Assert.True(form.CanSave);
+
+                // Requesting 3 combos exposes exact stock shortage before saving and disables Save.
+                form.ComboQuantityText = "3";
+                Assert.True(form.HasAnyStockShortage);
+                Assert.False(form.CanSave);
+                var coffeeLine = form.Components.Single(c => c.ProductId == coffee.Id);
+                Assert.Equal(6, coffeeLine.TotalToDeduct);
+                Assert.Equal(-2, coffeeLine.RemainingStock);
+                Assert.True(coffeeLine.HasInsufficientStock);
+
+                // Lowering to 2 combos restores valid preview (4 coffee deducted -> 0 left, 6 sugar -> 4 left).
+                form.ComboQuantityText = "2";
+                Assert.False(form.HasAnyStockShortage);
+                Assert.True(form.CanSave);
+                coffeeLine = form.Components.Single(c => c.ProductId == coffee.Id);
+                var sugarLine = form.Components.Single(c => c.ProductId == sugar.Id);
+                Assert.Equal(4, coffeeLine.TotalToDeduct);
+                Assert.Equal(0, coffeeLine.RemainingStock);
+                Assert.Equal(6, sugarLine.TotalToDeduct);
+                Assert.Equal(4, sugarLine.RemainingStock);
+
+                form.ComboName = "Combo Desayuno Doble";
+                form.ApplyDiscountCommand.Execute("10");
+                form.OpenBarcodeAfterSave = true;
+                form.SaveCommand.Execute(null);
+
+                Assert.NotNull(form.CreatedResult);
+                return true;
+            },
+            onShowBarcodeLabel: labelVm => openedLabelVm = labelVm);
+
+        var inventoryVm = new InventoryViewModel(
+            catalog,
+            inventory,
+            exportService,
+            dialogStub,
+            settings,
+            authService: auth,
+            barcodeService: barcodeService);
+
+        inventoryVm.CreateMarketComboCommand.Execute(null);
+
+        Assert.False(inventoryVm.IsErrorMessage);
+        Assert.Contains("Combo Desayuno Doble", inventoryVm.StatusMessage);
+        Assert.Equal(0, inventory.GetTotalStockByProduct(coffee.Id));
+        Assert.Equal(4, inventory.GetTotalStockByProduct(sugar.Id));
+        var createdCombo = Assert.Single(catalog.GetAllProducts(), p => p.Name == "Combo Desayuno Doble");
+        Assert.Equal(2, inventory.GetTotalStockByProduct(createdCombo.Id));
+        Assert.NotNull(openedLabelVm);
+        Assert.Equal("Combo Desayuno Doble", openedLabelVm!.LabelTitle);
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();
@@ -438,5 +619,18 @@ public class UiFixesAndMarketComboTests : IDisposable
         public bool Confirm(string message, string title) => true;
         public string? ShowSaveFileDialog(string defaultFileName, string filter) => null;
         public bool ShowManualStoreCreditForm(ManualStoreCreditFormViewModel viewModel) => handler(viewModel);
+    }
+
+    private sealed class MarketComboDialogStub(
+        Func<MarketComboFormViewModel, bool> onShowComboForm,
+        Action<BarcodeLabelViewModel>? onShowBarcodeLabel = null) : IDialogService
+    {
+        public bool ShowProductForm(ProductFormViewModel viewModel) => false;
+        public bool ShowMarketComboForm(MarketComboFormViewModel viewModel) => onShowComboForm(viewModel);
+        public bool ShowSupplierForm(SupplierFormViewModel viewModel) => false;
+        public bool ShowMovementForm(MovementFormViewModel viewModel) => false;
+        public bool Confirm(string message, string title) => true;
+        public string? ShowSaveFileDialog(string defaultFileName, string filter) => null;
+        public void ShowBarcodeLabel(BarcodeLabelViewModel viewModel) => onShowBarcodeLabel?.Invoke(viewModel);
     }
 }

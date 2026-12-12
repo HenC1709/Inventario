@@ -633,6 +633,43 @@ public partial class InventoryViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Opens the independent market combo assembly modal that previews component stock deductions,
+    /// creates the combo as a standalone inventory product, and deducts component stocks atomically.
+    /// </summary>
+    [RelayCommand]
+    public void CreateMarketCombo()
+    {
+        ClearStatus();
+        if (!CanManageCatalog)
+        {
+            SetErrorStatus("Solo el empleador (administrador) puede crear combos de mercado.");
+            return;
+        }
+
+        var defaultMinStock = Math.Min(2, _settingsService?.GetSettings().DefaultLowStockThreshold ?? 2);
+        var formViewModel = new MarketComboFormViewModel(
+            _inventoryService,
+            currencyCode: CurrencyCode,
+            defaultMinStock: defaultMinStock);
+
+        if (_dialogService.ShowMarketComboForm(formViewModel) && formViewModel.CreatedResult != null)
+        {
+            var result = formViewModel.CreatedResult;
+            LoadData();
+
+            if (formViewModel.OpenBarcodeAfterSave && HasBarcodeService)
+            {
+                var createdCombo = _allItems.FirstOrDefault(p => p.ProductId == result.ComboProductId);
+                if (createdCombo != null)
+                    OpenProductBarcode(createdCombo);
+            }
+
+            SetSuccessStatus(
+                $"Combo \"{result.ComboName}\" ({result.ComboSku}) creado con {result.AssembledQuantity} u. y stock descontado en {result.Deductions.Count} componente(s).");
+        }
+    }
+
+    /// <summary>
     /// Increments the product's stock by 1 unit directly from the table row without opening the product editor.
     /// </summary>
     [RelayCommand]
