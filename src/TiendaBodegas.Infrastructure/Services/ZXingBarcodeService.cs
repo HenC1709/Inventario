@@ -43,7 +43,7 @@ public sealed class ZXingBarcodeService : IBarcodeService
         ArgumentNullException.ThrowIfNull(product);
 
         var resolvedCurrency = CurrencyFormatter.NormalizeCurrencyCode(currencyCode);
-        var formattedPrice = CurrencyFormatter.Format(product.SalePrice, resolvedCurrency);
+        var formattedPrice = CurrencyFormatter.Format(product.SalePrice, resolvedCurrency, includeCodePrefix: false);
         var hasCustomOverride = !string.IsNullOrWhiteSpace(customCodeOverride);
 
         string encodedValue;

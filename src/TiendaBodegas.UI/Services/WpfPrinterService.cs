@@ -618,10 +618,6 @@ public class WpfPrinterService : IPrinterService
         ArgumentNullException.ThrowIfNull(artifact);
 
         var resolvedCopies = Math.Clamp(copies, 1, 30);
-        var settings = _settingsService?.GetSettings();
-        var resolvedBusinessName = string.IsNullOrWhiteSpace(businessName)
-            ? (string.IsNullOrWhiteSpace(settings?.BusinessName) ? DefaultBusinessName : settings.BusinessName.Trim())
-            : businessName.Trim();
 
         var document = CreateThermalBaseDocument(fontSize: 10.0);
 
@@ -633,20 +629,12 @@ public class WpfPrinterService : IPrinterService
             if (copyIndex > 0)
                 document.Blocks.Add(CreateDividerParagraph());
 
-            document.Blocks.Add(new Paragraph(new Run(resolvedBusinessName.ToUpperInvariant()))
-            {
-                TextAlignment = TextAlignment.Center,
-                FontSize = 9.5,
-                FontWeight = FontWeights.SemiBold,
-                Margin = new Thickness(0, 2, 0, 1)
-            });
-
             document.Blocks.Add(new Paragraph(new Run(artifact.Title))
             {
                 TextAlignment = TextAlignment.Center,
                 FontSize = 11.5,
                 FontWeight = FontWeights.Bold,
-                Margin = new Thickness(0, 1, 0, 2)
+                Margin = new Thickness(0, 2, 0, 2)
             });
 
             if (artifact.HasPrice)
@@ -684,28 +672,12 @@ public class WpfPrinterService : IPrinterService
                 Margin = new Thickness(0, 2, 0, 2)
             });
 
-            var footerParagraph = new Paragraph
+            document.Blocks.Add(new Paragraph(new Run(artifact.HumanReadableCode) { FontWeight = FontWeights.Bold })
             {
                 TextAlignment = TextAlignment.Center,
                 FontSize = 10.5,
-                Margin = new Thickness(0, 0, 0, 4),
-                Inlines =
-                {
-                    new Run(artifact.HumanReadableCode) { FontWeight = FontWeights.Bold }
-                }
-            };
-
-            var metaParts = new List<string> { artifact.SymbologyLabel };
-            if (!string.IsNullOrWhiteSpace(artifact.ProductSku)
-                && !string.Equals(artifact.ProductSku, artifact.EncodedValue, StringComparison.OrdinalIgnoreCase))
-            {
-                metaParts.Add($"SKU: {artifact.ProductSku}");
-            }
-
-            footerParagraph.Inlines.Add(new LineBreak());
-            footerParagraph.Inlines.Add(new Run(string.Join(" · ", metaParts)) { FontSize = 8.5 });
-
-            document.Blocks.Add(footerParagraph);
+                Margin = new Thickness(0, 0, 0, 4)
+            });
         }
 
         return document;

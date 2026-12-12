@@ -131,8 +131,8 @@
                               HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="24,18,24,22">
 
-                        <!-- Selector de modo en estudio: Etiqueta individual vs Combo de mercado -->
-                        <Border Visibility="{Binding IsCustomMode, Converter={StaticResource BoolToVisibility}}"
+                        <!-- Selector de modo oculto: Combo de mercado vive ahora en Inventario con descuento real de stock y código de barras integrado -->
+                        <Border Visibility="Collapsed"
                                 Background="{DynamicResource Pearl50Brush}"
                                 BorderBrush="{DynamicResource Pearl200Brush}"
                                 BorderThickness="1"
@@ -586,19 +586,6 @@
                                     MaxWidth="420"
                                     HorizontalAlignment="Center">
                                 <StackPanel HorizontalAlignment="Stretch">
-                                    <Grid Margin="0,0,0,4">
-                                        <TextBlock Text="{Binding BusinessName}"
-                                                   FontSize="10"
-                                                   FontWeight="Bold"
-                                                   Foreground="#57534E"
-                                                   HorizontalAlignment="Left" />
-                                        <TextBlock Text="{Binding SymbologyLabel}"
-                                                   FontSize="10"
-                                                   FontWeight="Bold"
-                                                   Foreground="#1E4E79"
-                                                   HorizontalAlignment="Right" />
-                                    </Grid>
-
                                     <TextBlock Text="{Binding LabelTitle}"
                                                FontSize="14.5"
                                                FontWeight="Bold"
@@ -629,13 +616,7 @@
                                                FontWeight="Bold"
                                                Foreground="#000000"
                                                TextAlignment="Center"
-                                               Margin="0,4,0,2" />
-
-                                    <TextBlock Text="{Binding LabelSubtitle}"
-                                               FontSize="11"
-                                               Foreground="#57534E"
-                                               TextAlignment="Center"
-                                               TextWrapping="Wrap" />
+                                               Margin="0,4,0,0" />
                                 </StackPanel>
                             </Border>
                         </Border>

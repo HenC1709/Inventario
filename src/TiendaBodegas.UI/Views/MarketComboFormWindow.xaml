@@ -2,10 +2,11 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:behaviors="clr-namespace:TiendaBodegas.UI.Behaviors"
+        xmlns:converters="clr-namespace:TiendaBodegas.UI.Converters"
         Title="{Binding Title}"
         Icon="pack://application:,,,/StockFlow;component/Assets/Inventory.ico"
-        Width="720"
-        MaxHeight="780"
+        Width="760"
+        MaxHeight="820"
         SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
@@ -20,6 +21,7 @@
         FocusManager.FocusedElement="{Binding ElementName=ComboNameTextBox}">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <converters:BytesToBitmapImageConverter x:Key="BytesToBitmapImageConverter" />
     </Window.Resources>
     <Grid Margin="16">
         <Border Background="{DynamicResource SurfaceWhiteBrush}"
@@ -42,10 +44,10 @@
                                        FontSize="18"
                                        FontWeight="Bold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" />
-                            <TextBlock Text="Se creará como producto independiente en Inventario y descontará el stock real de cada componente."
+                            <TextBlock Text="Se creará como producto independiente en Inventario, descontará el stock real de cada componente y generará su código de barras listo para imprimir."
                                        FontSize="12"
                                        Foreground="{DynamicResource TextMutedBrush}"
-                                       Margin="0,3,28,0"
+                                       Margin="0,3,32,0"
                                        TextWrapping="Wrap" />
                         </StackPanel>
 
@@ -72,7 +74,7 @@
                 <ScrollViewer Grid.Row="1"
                               VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled"
-                              MaxHeight="560">
+                              MaxHeight="600">
                     <StackPanel Margin="24,18,24,18">
                         <!-- Datos del combo -->
                         <Grid>
@@ -96,7 +98,7 @@
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="SKU / CÓDIGO (OPCIONAL)" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,5" />
                                 <TextBox Text="{Binding ComboSku, UpdateSourceTrigger=PropertyChanged}"
-                                         Tag="Auto CMB-..."
+                                         Tag="{Binding SkuPlaceholder}"
                                          Style="{StaticResource ModernTextBoxStyle}"
                                          AutomationProperties.Name="Código SKU opcional del combo" />
                             </StackPanel>
@@ -154,45 +156,41 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Vista previa de impacto en stock -->
+                        <!-- Vista previa de impacto en stock (sin solapamiento de textos) -->
                         <Border BorderBrush="{DynamicResource Pearl200Brush}"
                                 BorderThickness="1"
                                 CornerRadius="12"
                                 Margin="0,14,0,0"
-                                Padding="12,10"
+                                Padding="14,12"
                                 Background="{DynamicResource SurfaceWhiteBrush}">
                             <StackPanel>
-                                <Grid Margin="0,0,0,8">
-                                    <TextBlock Text="DESCUENTO DE INVENTARIO PREVISTO"
-                                               Style="{StaticResource FieldLabelTextStyle}"
-                                               VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding MaxAssemblableSummaryText}"
-                                               HorizontalAlignment="Right"
-                                               FontSize="12"
-                                               FontWeight="SemiBold"
-                                               TextWrapping="Wrap">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding HasAnyStockShortage}" Value="True">
-                                                        <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding HasNoComponents}" Value="True">
-                                                        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </Grid>
+                                <TextBlock Text="DESCUENTO DE INVENTARIO PREVISTO"
+                                           Style="{StaticResource FieldLabelTextStyle}" />
 
-                                <!-- Estado vacío -->
+                                <TextBlock Text="{Binding MaxAssemblableSummaryText}"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           TextWrapping="Wrap"
+                                           Margin="0,5,0,10"
+                                           Visibility="{Binding HasComponents, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasAnyStockShortage}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+
+                                <!-- Estado vacío único -->
                                 <TextBlock Text="Aún no ha agregado productos. Seleccione un producto arriba y pulse '+ Agregar' para ver cuántas unidades se descontarán."
                                            FontSize="12.5"
                                            Foreground="{DynamicResource TextMutedBrush}"
                                            TextWrapping="Wrap"
-                                           Margin="2,6,2,6"
+                                           Margin="0,6,0,2"
                                            Visibility="{Binding HasNoComponents, Converter={StaticResource BoolToVisibility}}" />
 
                                 <!-- Encabezado de columnas -->
@@ -200,10 +198,10 @@
                                       Visibility="{Binding HasComponents, Converter={StaticResource BoolToVisibility}}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="72" />
+                                        <ColumnDefinition Width="74" />
                                         <ColumnDefinition Width="92" />
                                         <ColumnDefinition Width="84" />
-                                        <ColumnDefinition Width="106" />
+                                        <ColumnDefinition Width="110" />
                                         <ColumnDefinition Width="34" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="PRODUCTO" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" />
@@ -224,10 +222,10 @@
                                                 <Grid VerticalAlignment="Center">
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="72" />
+                                                        <ColumnDefinition Width="74" />
                                                         <ColumnDefinition Width="92" />
                                                         <ColumnDefinition Width="84" />
-                                                        <ColumnDefinition Width="106" />
+                                                        <ColumnDefinition Width="110" />
                                                         <ColumnDefinition Width="34" />
                                                     </Grid.ColumnDefinitions>
 
@@ -356,11 +354,186 @@
                                    Margin="0,8,0,0"
                                    Visibility="{Binding HasSavingsSummary, Converter={StaticResource BoolToVisibility}}" />
 
-                        <CheckBox Content="Abrir etiqueta de código de barras al crear el combo"
-                                  IsChecked="{Binding OpenBarcodeAfterSave, Mode=TwoWay}"
-                                  Foreground="{DynamicResource TextSecondaryBrush}"
-                                  FontSize="12.5"
-                                  Margin="0,12,0,0" />
+                        <!-- Código de barras integrado (ahorra abrir el generador aparte) -->
+                        <Border Background="{DynamicResource Pearl50Brush}"
+                                BorderBrush="{DynamicResource Pearl200Brush}"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="14,12"
+                                Margin="0,16,0,0"
+                                Visibility="{Binding HasBarcodeService, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="CÓDIGO DE BARRAS DEL COMBO (SE GUARDA CON ESTE CÓDIGO)"
+                                                   Style="{StaticResource FieldLabelTextStyle}"
+                                                   Margin="0,0,0,6" />
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Content="Code 128"
+                                                    Command="{Binding SelectCode128Command}"
+                                                    Height="32"
+                                                    Padding="12,0"
+                                                    Margin="0,0,6,0"
+                                                    AutomationProperties.Name="Usar formato Code 128 para el combo">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource NeutralButtonStyle}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsCode128Selected}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource Cool600Brush}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Cool600Brush}" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
+                                            <Button Content="EAN-13 (13 dígitos)"
+                                                    Command="{Binding SelectEan13Command}"
+                                                    Height="32"
+                                                    Padding="12,0"
+                                                    AutomationProperties.Name="Usar formato EAN-13 para el combo">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource NeutralButtonStyle}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsEan13Selected}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource Cool600Brush}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Cool600Brush}" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Bottom">
+                                        <TextBlock Text="COPIAS"
+                                                   Style="{StaticResource FieldLabelTextStyle}"
+                                                   HorizontalAlignment="Center"
+                                                   Margin="0,0,0,5" />
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="-"
+                                                    Command="{Binding DecreaseLabelCopiesCommand}"
+                                                    Style="{StaticResource NeutralButtonStyle}"
+                                                    Width="30"
+                                                    Height="32"
+                                                    Padding="0" />
+                                            <TextBlock Text="{Binding LabelCopies}"
+                                                       MinWidth="28"
+                                                       TextAlignment="Center"
+                                                       VerticalAlignment="Center"
+                                                       FontSize="13.5"
+                                                       FontWeight="Bold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <Button Content="+"
+                                                    Command="{Binding IncreaseLabelCopiesCommand}"
+                                                    Style="{StaticResource NeutralButtonStyle}"
+                                                    Width="30"
+                                                    Height="32"
+                                                    Padding="0" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Tarjeta blanca de etiqueta de estantería en vivo -->
+                                <Border Background="#FFFFFF"
+                                        BorderBrush="#D6CFC7"
+                                        BorderThickness="1.2"
+                                        CornerRadius="10"
+                                        Padding="16,12"
+                                        MaxWidth="420"
+                                        HorizontalAlignment="Center"
+                                        Visibility="{Binding HasBarcodePreview, Converter={StaticResource BoolToVisibility}}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding BarcodeLabelTitle}"
+                                                   FontSize="14"
+                                                   FontWeight="Bold"
+                                                   Foreground="#1C1917"
+                                                   TextAlignment="Center"
+                                                   TextWrapping="Wrap" />
+
+                                        <TextBlock Text="{Binding BarcodeFormattedPrice}"
+                                                   FontSize="18"
+                                                   FontWeight="Bold"
+                                                   Foreground="#1E4E79"
+                                                   TextAlignment="Center"
+                                                   Margin="0,2,0,4"
+                                                   Visibility="{Binding BarcodeHasPrice, Converter={StaticResource BoolToVisibility}}" />
+
+                                        <Image Source="{Binding BarcodePngBytes, Converter={StaticResource BytesToBitmapImageConverter}}"
+                                               MaxWidth="340"
+                                               Height="80"
+                                               Stretch="Uniform"
+                                               HorizontalAlignment="Center"
+                                               SnapsToDevicePixels="True"
+                                               RenderOptions.BitmapScalingMode="NearestNeighbor"
+                                               AutomationProperties.Name="Vista previa del código de barras del combo" />
+
+                                        <TextBlock Text="{Binding BarcodeHumanReadableCode}"
+                                                   FontFamily="{StaticResource MonoFontFamily}"
+                                                   FontSize="13.5"
+                                                   FontWeight="Bold"
+                                                   Foreground="#000000"
+                                                   TextAlignment="Center"
+                                                   Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Acciones rápidas de etiqueta sin salir de esta ventana -->
+                                <WrapPanel Orientation="Horizontal"
+                                           HorizontalAlignment="Center"
+                                           Margin="0,10,0,0"
+                                           Visibility="{Binding HasBarcodePreview, Converter={StaticResource BoolToVisibility}}">
+                                    <Button Content="Imprimir 80 mm"
+                                            Command="{Binding PrintBarcodeLabelCommand}"
+                                            IsEnabled="{Binding CanPrintBarcodeLabel}"
+                                            Style="{StaticResource NeutralButtonStyle}"
+                                            Height="32"
+                                            Padding="12,0"
+                                            Margin="0,0,6,0" />
+                                    <Button Content="Exportar PDF"
+                                            Command="{Binding ExportBarcodePdfCommand}"
+                                            IsEnabled="{Binding CanExportBarcodePdf}"
+                                            Style="{StaticResource NeutralButtonStyle}"
+                                            Height="32"
+                                            Padding="12,0"
+                                            Margin="0,0,6,0" />
+                                    <Button Content="Guardar PNG"
+                                            Command="{Binding SaveBarcodePngCommand}"
+                                            IsEnabled="{Binding CanSaveBarcodePng}"
+                                            Style="{StaticResource NeutralButtonStyle}"
+                                            Height="32"
+                                            Padding="12,0"
+                                            Margin="0,0,6,0" />
+                                    <Button Content="Copiar código"
+                                            Command="{Binding CopyBarcodeCodeCommand}"
+                                            IsEnabled="{Binding CanSaveBarcodePng}"
+                                            Style="{StaticResource NeutralButtonStyle}"
+                                            Height="32"
+                                            Padding="12,0" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Banner de confirmación de etiqueta -->
+                        <Border Background="{DynamicResource SuccessBgBrush}"
+                                BorderBrush="{DynamicResource SuccessBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="12,9"
+                                Margin="0,12,0,0"
+                                Visibility="{Binding HasInfoMessage, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{Binding InfoMessage}"
+                                       Foreground="{DynamicResource SuccessTextBrush}"
+                                       FontSize="12"
+                                       TextWrapping="Wrap" />
+                        </Border>
 
                         <!-- Banner de error -->
                         <Border Background="{DynamicResource DangerBgBrush}"

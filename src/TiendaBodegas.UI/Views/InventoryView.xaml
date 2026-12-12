@@ -1292,25 +1292,72 @@
             <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource StatusBannerTextStyle}" />
         </Border>
 
-        <!-- Tarjeta Tabla de Inventario + Paginación -->
+        <!-- Tarjeta Tabla de Inventario + Apartado Combos + Paginación -->
         <Border Grid.Row="4" Style="{StaticResource CardBorderStyle}" Padding="0">
             <Grid>
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- Fondo redondeado para cabecera de tabla -->
+                <!-- Pestañas de apartado: Todos los productos vs Combos de mercado -->
                 <Border Grid.Row="0"
+                        Background="{DynamicResource Pearl50Brush}"
+                        BorderBrush="{DynamicResource Pearl200Brush}"
+                        BorderThickness="0,0,0,1"
+                        CornerRadius="15,15,0,0"
+                        Padding="14,9">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="{Binding AllProductsTabLabel}"
+                                Command="{Binding ShowAllProductsTabCommand}"
+                                Height="32"
+                                Padding="14,0"
+                                Margin="0,0,8,0"
+                                AutomationProperties.Name="Ver todos los productos del inventario">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource NeutralButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsAllProductsTabActive}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource Cool600Brush}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource Cool600Brush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+
+                        <Button Content="{Binding CombosTabLabel}"
+                                Command="{Binding ShowCombosTabCommand}"
+                                Height="32"
+                                Padding="14,0"
+                                AutomationProperties.Name="Ver apartado de combos de mercado">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource NeutralButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCombosTabActive}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource PrimaryActionBrush}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource PrimaryActionBrush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </StackPanel>
+                </Border>
+
+                <!-- Fondo para cabecera de tabla -->
+                <Border Grid.Row="1"
                         Background="{DynamicResource Pearl100Brush}"
                         BorderBrush="{DynamicResource Pearl300Brush}"
                         BorderThickness="0,0,0,1"
-                        CornerRadius="15,15,0,0"
                         Height="42"
                         VerticalAlignment="Top" />
 
                 <DataGrid x:Name="ProductsDataGrid"
-                          Grid.Row="0"
+                          Grid.Row="1"
                           SizeChanged="OnProductsDataGridSizeChanged"
                           ItemsSource="{Binding PagedItems}"
                           AutoGenerateColumns="False"
@@ -1522,17 +1569,29 @@
                 </DataGrid>
 
                 <!-- Estado vacío -->
-                <TextBlock Grid.Row="0"
-                           Text="No se encontraron productos con los filtros seleccionados."
-                           Foreground="{DynamicResource TextSubtleBrush}"
-                           FontSize="13"
-                           HorizontalAlignment="Center"
-                           VerticalAlignment="Center"
-                           Margin="0,42,0,0"
-                           Visibility="{Binding HasNoResults, Converter={StaticResource BoolToVisibility}}" />
+                <StackPanel Grid.Row="1"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Margin="24,48,24,16"
+                            Visibility="{Binding HasNoResults, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="{Binding EmptyResultsMessage}"
+                               Foreground="{DynamicResource TextSubtleBrush}"
+                               FontSize="13"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap"
+                               MaxWidth="440" />
+                    <Button Content="+ Crear primer combo de mercado"
+                            Command="{Binding CreateMarketComboCommand}"
+                            Style="{StaticResource SecondaryCoolButtonStyle}"
+                            Height="34"
+                            Padding="14,0"
+                            Margin="0,12,0,0"
+                            HorizontalAlignment="Center"
+                            Visibility="{Binding ShowCreateFirstComboButton, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
 
                 <!-- Pie de Tabla con Contador y Paginación -->
-                <Border Grid.Row="1"
+                <Border Grid.Row="2"
                         Background="{DynamicResource Pearl50Brush}"
                         BorderBrush="{DynamicResource Pearl200Brush}"
                         BorderThickness="0,1,0,0"

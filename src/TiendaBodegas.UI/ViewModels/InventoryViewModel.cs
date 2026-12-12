@@ -25,6 +25,7 @@ public partial class InventoryViewModel : ObservableObject
     public const string StatusLowStock = "Bajo Stock";
     public const string StatusOutOfStock = "Sin Stock";
     public const string StatusAlerts = "Alertas";
+    public const string CombosCategoryName = "Combos";
 
     public const string SortSkuKey = "Sku";
     public const string SortNameKey = "Name";
@@ -86,7 +87,19 @@ public partial class InventoryViewModel : ObservableObject
     private int _filteredItemsCount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AllProductsTabLabel))]
     private int _totalProductsCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CombosTabLabel))]
+    [NotifyPropertyChangedFor(nameof(ShowCreateFirstComboButton))]
+    private int _combosCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAllProductsTabActive))]
+    [NotifyPropertyChangedFor(nameof(EmptyResultsMessage))]
+    [NotifyPropertyChangedFor(nameof(ShowCreateFirstComboButton))]
+    private bool _isCombosTabActive;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LowStockAlertBadgeText))]
@@ -124,6 +137,25 @@ public partial class InventoryViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(InventoryScopeBadgeText))]
     private string _activeActorShortGuid = string.Empty;
+
+    /// <summary>Gets whether the All Products tab is currently selected.</summary>
+    public bool IsAllProductsTabActive => !IsCombosTabActive;
+
+    /// <summary>Gets the tab caption showing total inventory items.</summary>
+    public string AllProductsTabLabel => $"Todos los productos ({TotalProductsCount})";
+
+    /// <summary>Gets the tab caption showing assembled market combos.</summary>
+    public string CombosTabLabel => $"Combos de mercado ({CombosCount})";
+
+    /// <summary>Gets the contextual empty-state message for the active inventory tab.</summary>
+    public string EmptyResultsMessage => IsCombosTabActive && CombosCount == 0
+        ? "Aún no has creado ningún combo de mercado. Crea uno para agrupar productos y descontar su stock automáticamente."
+        : IsCombosTabActive
+            ? "No se encontraron combos de mercado con los filtros seleccionados."
+            : "No se encontraron productos con los filtros seleccionados.";
+
+    /// <summary>Gets whether the empty state should offer a direct button to create the first market combo.</summary>
+    public bool ShowCreateFirstComboButton => IsCombosTabActive && CombosCount == 0 && CanManageCatalog;
 
     /// <summary>Gets whether the signed-in user is an employee operating on the shared inventory without catalog edit rights.</summary>
     public bool IsEmployeeInventoryMode => !CanManageCatalog;
@@ -372,6 +404,8 @@ public partial class InventoryViewModel : ObservableObject
         _allItems = _inventoryService.GetProductStockSummary().ToList();
 
         TotalProductsCount = _allItems.Count;
+        CombosCount = _allItems.Count(item =>
+            string.Equals(item.Category, CombosCategoryName, StringComparison.OrdinalIgnoreCase));
         LowAndOutOfStockCount = _allItems.Count(item => item.IsLowStock || item.IsOutOfStock);
         ActiveCategoriesCount = _allItems
             .Select(item => item.Category.Trim())
@@ -450,6 +484,7 @@ public partial class InventoryViewModel : ObservableObject
         try
         {
             SearchText = string.Empty;
+            IsCombosTabActive = false;
             SelectedCategoryFilter = CategoryFilters.FirstOrDefault();
             SelectedStatusFilter = StatusFilters[0];
             SelectedSupplierFilter = SupplierFilters.FirstOrDefault();
@@ -471,6 +506,7 @@ public partial class InventoryViewModel : ObservableObject
         try
         {
             SearchText = string.Empty;
+            IsCombosTabActive = false;
             SelectedCategoryFilter = CategoryFilters.FirstOrDefault();
             SelectedStatusFilter = StatusFilters[0];
             SelectedSupplierFilter = SupplierFilters.FirstOrDefault();
@@ -632,6 +668,28 @@ public partial class InventoryViewModel : ObservableObject
         }
     }
 
+    /// <summary>Switches the inventory table to show all products.</summary>
+    [RelayCommand]
+    public void ShowAllProductsTab()
+    {
+        if (!IsCombosTabActive)
+            return;
+
+        IsCombosTabActive = false;
+        ApplyFiltersAndPagination(resetToFirstPage: true);
+    }
+
+    /// <summary>Switches the inventory table to the dedicated Combos de mercado section.</summary>
+    [RelayCommand]
+    public void ShowCombosTab()
+    {
+        if (IsCombosTabActive)
+            return;
+
+        IsCombosTabActive = true;
+        ApplyFiltersAndPagination(resetToFirstPage: true);
+    }
+
     /// <summary>
     /// Opens the independent market combo assembly modal that previews component stock deductions,
     /// creates the combo as a standalone inventory product, and deducts component stocks atomically.
@@ -646,16 +704,24 @@ public partial class InventoryViewModel : ObservableObject
             return;
         }
 
-        var defaultMinStock = Math.Min(2, _settingsService?.GetSettings().DefaultLowStockThreshold ?? 2);
+        var settings = _settingsService?.GetSettings();
+        var defaultMinStock = Math.Min(2, settings?.DefaultLowStockThreshold ?? 2);
         var formViewModel = new MarketComboFormViewModel(
             _inventoryService,
             currencyCode: CurrencyCode,
-            defaultMinStock: defaultMinStock);
+            defaultMinStock: defaultMinStock,
+            barcodeService: _barcodeService,
+            dialogService: _dialogService,
+            pdfExportService: _pdfExportService,
+            printerService: _printerService,
+            businessName: settings?.BusinessName);
 
         if (_dialogService.ShowMarketComboForm(formViewModel) && formViewModel.CreatedResult != null)
         {
             var result = formViewModel.CreatedResult;
             LoadData();
+            IsCombosTabActive = true;
+            ApplyFiltersAndPagination(resetToFirstPage: true);
 
             if (formViewModel.OpenBarcodeAfterSave && HasBarcodeService)
             {
@@ -1170,6 +1236,9 @@ public partial class InventoryViewModel : ObservableObject
 
         IEnumerable<ProductStockSummaryDto> query = _allItems.Where(item =>
         {
+            var matchesTab = !IsCombosTabActive
+                || string.Equals(item.Category, CombosCategoryName, StringComparison.OrdinalIgnoreCase);
+
             var matchesTerm = string.IsNullOrEmpty(term)
                 || item.ProductName.Contains(term, StringComparison.OrdinalIgnoreCase)
                 || item.ProductSku.Contains(term, StringComparison.OrdinalIgnoreCase)
@@ -1189,7 +1258,7 @@ public partial class InventoryViewModel : ObservableObject
                 _ => string.Equals(item.StockStatusLabel, statusFilter, StringComparison.Ordinal)
             };
 
-            return matchesTerm && matchesCategory && matchesSupplier && matchesStatus;
+            return matchesTab && matchesTerm && matchesCategory && matchesSupplier && matchesStatus;
         });
 
         query = ApplySort(query);

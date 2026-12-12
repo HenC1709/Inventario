@@ -151,12 +151,17 @@ public class BarcodeGenerationTests : IDisposable
             var doc = printer.BuildBarcodeLabelDocument(singleLabel, "Bodega Central", copies: 2);
             var text = new TextRange(doc.ContentStart, doc.ContentEnd).Text;
 
-            Assert.Contains("BODEGA CENTRAL", text);
+            // Clean shelf labels omit store name, symbology footer, and SKU/component subtitle.
+            Assert.DoesNotContain("BODEGA CENTRAL", text);
+            Assert.DoesNotContain("Code 128", text);
             Assert.Contains(singleLabel.Title, text);
             Assert.Contains(singleLabel.HumanReadableCode, text);
-            Assert.Contains("Code 128", text);
             Assert.Equal(2, doc.Blocks.OfType<BlockUIContainer>().Count(b => b.Child is Border { Child: Image }));
         });
+
+        var copLabel = barcodeService.CreateProductBarcode(products[0], BarcodeSymbology.Code128, "COP");
+        Assert.StartsWith("$", copLabel.FormattedPrice);
+        Assert.DoesNotContain("COP", copLabel.FormattedPrice);
     }
 
     /// <summary>

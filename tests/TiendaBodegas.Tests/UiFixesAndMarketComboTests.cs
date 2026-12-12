@@ -566,10 +566,23 @@ public class UiFixesAndMarketComboTests : IDisposable
 
                 form.ComboName = "Combo Desayuno Doble";
                 form.ApplyDiscountCommand.Execute("10");
+
+                // Integrated live barcode preview updates automatically and supports Code 128 / EAN-13.
+                Assert.True(form.HasBarcodePreview);
+                Assert.StartsWith("CMB-", form.BarcodeEncodedValue);
+                Assert.Equal(2, form.LabelCopies);
+
+                form.SelectEan13Command.Execute(null);
+                Assert.True(form.IsEan13Selected);
+                Assert.StartsWith("21", form.BarcodeEncodedValue);
+                Assert.Equal(13, form.BarcodeEncodedValue.Length);
+                var expectedEan13 = form.BarcodeEncodedValue;
+
                 form.OpenBarcodeAfterSave = true;
                 form.SaveCommand.Execute(null);
 
                 Assert.NotNull(form.CreatedResult);
+                Assert.Equal(expectedEan13, form.CreatedResult!.ComboSku);
                 return true;
             },
             onShowBarcodeLabel: labelVm => openedLabelVm = labelVm);
@@ -593,6 +606,17 @@ public class UiFixesAndMarketComboTests : IDisposable
         Assert.Equal(2, inventory.GetTotalStockByProduct(createdCombo.Id));
         Assert.NotNull(openedLabelVm);
         Assert.Equal("Combo Desayuno Doble", openedLabelVm!.LabelTitle);
+
+        // Creating a combo activates the dedicated Combos de mercado section showing the newly assembled combo.
+        Assert.True(inventoryVm.IsCombosTabActive);
+        Assert.Equal(1, inventoryVm.CombosCount);
+        var visibleCombo = Assert.Single(inventoryVm.PagedItems);
+        Assert.Equal(createdCombo.Id, visibleCombo.ProductId);
+
+        // Switching back to All Products displays the full catalog again.
+        inventoryVm.ShowAllProductsTabCommand.Execute(null);
+        Assert.False(inventoryVm.IsCombosTabActive);
+        Assert.True(inventoryVm.FilteredItemsCount > 1);
     }
 
     public void Dispose()

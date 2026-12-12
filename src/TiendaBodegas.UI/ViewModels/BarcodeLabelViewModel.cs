@@ -473,7 +473,7 @@ public partial class BarcodeLabelViewModel : ObservableObject
             return;
         }
 
-        var formattedPrice = CurrencyFormatter.Format(resolvedPrice, _currencyCode);
+        var formattedPrice = CurrencyFormatter.Format(resolvedPrice, _currencyCode, includeCodePrefix: false);
         var resolvedCode = string.IsNullOrWhiteSpace(CustomCodeInput)
             ? DeriveComboBarcodeValue(SelectedSymbology, resolvedName, ComboItems)
             : CustomCodeInput.Trim();
@@ -586,7 +586,7 @@ public partial class BarcodeLabelViewModel : ObservableObject
                 ? normalized
                 : BarcodeValueHelper.DeriveInternalEan13(value.ProductId, value.ProductSku))
             : value.ProductSku;
-        CustomPriceText = CurrencyFormatter.Format(value.SalePrice, _currencyCode);
+        CustomPriceText = CurrencyFormatter.Format(value.SalePrice, _currencyCode, includeCodePrefix: false);
         try
         {
             CurrentArtifact = _barcodeService.CreateProductBarcode(value, SelectedSymbology, _currencyCode);

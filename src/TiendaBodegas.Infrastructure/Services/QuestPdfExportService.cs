@@ -570,7 +570,7 @@ public class QuestPdfExportService : IPdfExportService
         }).GeneratePdf();
     }
 
-    private static void ComposeBarcodeLabelCard(IContainer container, BarcodeArtifactDto label, string businessName)
+    private static void ComposeBarcodeLabelCard(IContainer container, BarcodeArtifactDto label, string _)
     {
         container
             .Border(0.9f)
@@ -581,20 +581,7 @@ public class QuestPdfExportService : IPdfExportService
             {
                 col.Spacing(2);
 
-                col.Item().Row(top =>
-                {
-                    top.RelativeItem().Text(businessName.ToUpperInvariant())
-                        .FontSize(6.5f)
-                        .Bold()
-                        .FontColor(TextMutedHex);
-
-                    top.AutoItem().Text(label.SymbologyLabel)
-                        .FontSize(6.5f)
-                        .SemiBold()
-                        .FontColor(BrandPrimaryHex);
-                });
-
-                col.Item().Text(label.Title)
+                col.Item().AlignCenter().Text(label.Title)
                     .FontSize(8.5f)
                     .Bold()
                     .FontColor(TextPrimaryHex)
@@ -602,7 +589,7 @@ public class QuestPdfExportService : IPdfExportService
 
                 if (label.HasPrice)
                 {
-                    col.Item().Text(label.FormattedPrice)
+                    col.Item().AlignCenter().Text(label.FormattedPrice)
                         .FontSize(11)
                         .Bold()
                         .FontColor(BrandPrimaryHex);
@@ -615,14 +602,6 @@ public class QuestPdfExportService : IPdfExportService
                     .LetterSpacing(0.08f)
                     .Bold()
                     .FontColor("#000000");
-
-                if (!string.Equals(label.ProductSku, label.EncodedValue, StringComparison.OrdinalIgnoreCase)
-                    && !string.IsNullOrWhiteSpace(label.ProductSku))
-                {
-                    col.Item().AlignCenter().Text($"SKU: {label.ProductSku}")
-                        .FontSize(6.5f)
-                        .FontColor(TextMutedHex);
-                }
             });
     }
 
