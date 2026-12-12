@@ -232,6 +232,17 @@ public partial class SettingsViewModel : ValidatableViewModel
     }
 
     /// <summary>
+    /// Cancels pending operations and clears session-scoped user credentials, lists, and status messages.
+    /// </summary>
+    public void ResetSessionState()
+    {
+        CancelPendingOperations();
+        Users?.ResetSessionState();
+        StatusMessage = string.Empty;
+        IsErrorMessage = false;
+    }
+
+    /// <summary>
     /// Cancels any in-flight exchange-rate preview or settings save operation (for example on restore or sign-out).
     /// </summary>
     public void CancelPendingOperations()

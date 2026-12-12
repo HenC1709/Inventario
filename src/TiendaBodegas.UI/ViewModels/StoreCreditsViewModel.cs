@@ -861,6 +861,46 @@ public partial class StoreCreditsViewModel : ObservableObject
         }
     }
 
+    /// <summary>Clears cached credit accounts, active forms, filters, and banners between user sessions.</summary>
+    public void ResetSessionState()
+    {
+        ClearStatus();
+        _isUpdatingFilters = true;
+        try
+        {
+            SearchText = string.Empty;
+            SelectedStatusFilter = StatusFilters[0];
+        }
+        finally
+        {
+            _isUpdatingFilters = false;
+        }
+
+        Accounts.Clear();
+        SelectedAccount = null;
+        SelectedPayments.Clear();
+        SelectedAuditEntries.Clear();
+        AvailableTargetCreditsForBalance.Clear();
+        SelectedTargetCreditForBalance = null;
+        SelectedSettlementReceipt = null;
+        LastSettlementReceipt = null;
+        RecentPaymentConfirmation = null;
+        PaymentAmountText = string.Empty;
+        PaymentReferenceText = string.Empty;
+        PaymentNotesText = string.Empty;
+        CreditBalanceRefundReferenceText = string.Empty;
+        ReversalReasonText = string.Empty;
+        CancelReasonText = string.Empty;
+        IsManualCreditFormOpen = false;
+        ManualCustomerName = string.Empty;
+        ManualCustomerDocument = string.Empty;
+        ManualCustomerPhone = string.Empty;
+        ManualAmountText = string.Empty;
+        ManualProductSummary = string.Empty;
+        ManualNotes = string.Empty;
+        OnPropertyChanged(nameof(HasNoAccounts));
+    }
+
     /// <summary>Resets search text and returns to the active portfolio view.</summary>
     [RelayCommand]
     public void ResetFilters()

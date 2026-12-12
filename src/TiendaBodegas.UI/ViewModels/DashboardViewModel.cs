@@ -136,6 +136,19 @@ public partial class DashboardViewModel : ObservableObject
         LoadData();
     }
 
+    /// <summary>Clears cached summary distributions and critical alerts between user sessions.</summary>
+    public void ResetSessionState()
+    {
+        CategoryDistributions.Clear();
+        CriticalAlerts.Clear();
+        OpenCreditsCount = 0;
+        OverdueCreditsCount = 0;
+        PaidCreditsCount = 0;
+        TotalReceivableBalance = 0m;
+        OnPropertyChanged(nameof(HasNoCategories));
+        OnPropertyChanged(nameof(HasNoAlerts));
+    }
+
     /// <summary>
     /// Refreshes category stock distributions, critical replenishment alerts, and active credit totals.
     /// </summary>

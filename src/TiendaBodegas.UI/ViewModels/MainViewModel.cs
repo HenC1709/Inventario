@@ -283,19 +283,38 @@ public partial class MainViewModel : ObservableObject
             SyncFromSettings(_settingsService.GetSettings());
 
         _toastService?.Clear();
+        ResetAllViewModelsSessionState();
         RefreshPendingDispatchesCount();
         RefreshOpenStoreCreditsCount();
         ShowInventory();
     }
 
     /// <summary>
-    /// Requests sign-out of the current session.
+    /// Clears all section ViewModels, clears active session identity, and requests sign-out.
     /// </summary>
     [RelayCommand]
     public void Logout()
     {
-        _settingsViewModel.CancelPendingOperations();
+        ResetAllViewModelsSessionState();
+        _toastService?.Clear();
+        CurrentUserName = string.Empty;
+        CurrentUserRole = string.Empty;
+        CurrentUserShortGuid = string.Empty;
+        CurrentUserFullGuid = string.Empty;
         LogoutRequested?.Invoke();
+    }
+
+    private void ResetAllViewModelsSessionState()
+    {
+        _settingsViewModel.ResetSessionState();
+        _dashboardViewModel.ResetSessionState();
+        _inventoryViewModel.ResetSessionState();
+        _suppliersViewModel.ResetSessionState();
+        _movementsViewModel.ResetSessionState();
+        _dispatchesViewModel?.ResetSessionState();
+        _storeCreditsViewModel?.ResetSessionState();
+        _auditViewModel?.ResetSessionState();
+        _reportsViewModel.ResetSessionState();
     }
 
     /// <summary>

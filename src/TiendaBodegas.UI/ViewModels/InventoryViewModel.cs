@@ -443,6 +443,27 @@ public partial class InventoryViewModel : ObservableObject
     /// <summary>
     /// Clears search and dropdown filters and returns to page 1.
     /// </summary>
+    /// <summary>Clears active search/filter criteria, page rows, and status state between user sessions.</summary>
+    public void ResetSessionState()
+    {
+        ClearStatus();
+        _isUpdatingFilters = true;
+        try
+        {
+            SearchText = string.Empty;
+            SelectedCategoryFilter = CategoryFilters.FirstOrDefault();
+            SelectedStatusFilter = StatusFilters[0];
+            SelectedSupplierFilter = SupplierFilters.FirstOrDefault();
+        }
+        finally
+        {
+            _isUpdatingFilters = false;
+        }
+
+        PagedItems.Clear();
+        PageNumbers.Clear();
+    }
+
     [RelayCommand]
     public void ResetFilters()
     {

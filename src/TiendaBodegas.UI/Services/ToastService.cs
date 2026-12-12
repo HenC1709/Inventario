@@ -85,7 +85,19 @@ public sealed class ToastService : IToastService, IDisposable
 
     private readonly object _sync = new();
     private readonly Dictionary<Guid, CancellationTokenSource> _timers = new();
+    private readonly Func<Dispatcher?> _dispatcherProvider;
     private bool _disposed;
+
+    /// <summary>Initializes a new <see cref="ToastService"/> bound to the current WPF application dispatcher.</summary>
+    public ToastService()
+        : this(() => System.Windows.Application.Current?.Dispatcher)
+    {
+    }
+
+    internal ToastService(Func<Dispatcher?> dispatcherProvider)
+    {
+        _dispatcherProvider = dispatcherProvider ?? throw new ArgumentNullException(nameof(dispatcherProvider));
+    }
 
     /// <inheritdoc />
     public ObservableCollection<ToastItem> Toasts { get; } = new();
@@ -182,7 +194,7 @@ public sealed class ToastService : IToastService, IDisposable
             _timers[item.Id] = cts;
         }
 
-        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        var dispatcher = _dispatcherProvider();
         _ = AutoDismissAsync(item, delay, cts, dispatcher);
     }
 
@@ -213,10 +225,26 @@ public sealed class ToastService : IToastService, IDisposable
             cts.Dispose();
         }
 
-        if (dispatcher != null && !dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
-            _ = dispatcher.BeginInvoke(() => Toasts.Remove(item));
-        else
+        if (dispatcher == null)
+        {
             Toasts.Remove(item);
+            return;
+        }
+
+        if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+            return;
+
+        try
+        {
+            _ = dispatcher.BeginInvoke(() =>
+            {
+                if (!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+                    Toasts.Remove(item);
+            });
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     private void CancelTimer(Guid id)
@@ -231,15 +259,30 @@ public sealed class ToastService : IToastService, IDisposable
         }
     }
 
-    private static void RunOnUiThread(Action action)
+    private void RunOnUiThread(Action action)
     {
-        var dispatcher = System.Windows.Application.Current?.Dispatcher;
-        if (dispatcher == null || dispatcher.CheckAccess() || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+        var dispatcher = _dispatcherProvider();
+        if (dispatcher == null)
         {
             action();
             return;
         }
 
-        dispatcher.Invoke(action);
+        if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+            return;
+
+        if (dispatcher.CheckAccess())
+        {
+            action();
+            return;
+        }
+
+        try
+        {
+            dispatcher.Invoke(action);
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 }

@@ -191,6 +191,7 @@ public class ExcelExportTests : IDisposable
     /// </summary>
     public void Dispose()
     {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         if (Directory.Exists(_tempDirectory))
             Directory.Delete(_tempDirectory, recursive: true);
     }

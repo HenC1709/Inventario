@@ -1076,6 +1076,17 @@ public partial class ReportsViewModel : ObservableObject
         }
     }
 
+    /// <summary>Clears administrative report collections and status messages between user sessions.</summary>
+    public void ResetSessionState()
+    {
+        LowRotationItems.Clear();
+        ModificationItems.Clear();
+        EmployeeAuditSummaries.Clear();
+        EmployeeAuditEvents.Clear();
+        EmployeeAuditFilters.Clear();
+        ClearStatus();
+    }
+
     private void ClearStatus()
     {
         StatusMessage = string.Empty;

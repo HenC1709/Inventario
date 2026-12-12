@@ -449,6 +449,103 @@ public class SqlitePersistenceAndMigrationTests : IDisposable
     }
 
     /// <summary>
+    /// Regression test for AUD-031: upgrading a populated v1 SQLite database incrementally through v19
+    /// must reach the latest schema version while preserving all v1 supplier, product, movement, and settings rows.
+    /// </summary>
+    [Fact]
+    public void SqliteSchemaMigrator_UpgradesPopulatedV1DatabaseThroughLatest_PreservingData()
+    {
+        var context = new SqliteDataContext(_tempDirectory);
+        Directory.CreateDirectory(_tempDirectory);
+
+        using (var conn = context.CreateRawOpenConnection())
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE SchemaVersions (
+                    Version INTEGER PRIMARY KEY,
+                    Description TEXT NOT NULL,
+                    AppliedAtUtc TEXT NOT NULL
+                );
+                CREATE TABLE Suppliers (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    Code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                    Name TEXT NOT NULL COLLATE NOCASE,
+                    Contact TEXT NOT NULL,
+                    MainCategory TEXT NOT NULL,
+                    Status INTEGER NOT NULL CHECK (Status IN (0, 1))
+                );
+                CREATE TABLE Products (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    Name TEXT NOT NULL,
+                    SKU TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                    Category TEXT NOT NULL,
+                    SupplierId INTEGER NULL,
+                    PurchasePrice TEXT NOT NULL,
+                    SalePrice TEXT NOT NULL,
+                    MinStock INTEGER NOT NULL DEFAULT 0 CHECK (MinStock >= 0),
+                    FOREIGN KEY (SupplierId) REFERENCES Suppliers (Id) ON DELETE RESTRICT
+                );
+                CREATE TABLE StockMovements (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    Date TEXT NOT NULL,
+                    ProductId INTEGER NOT NULL,
+                    Quantity INTEGER NOT NULL CHECK (Quantity > 0),
+                    MovementType INTEGER NOT NULL CHECK (MovementType IN (0, 1)),
+                    Notes TEXT NOT NULL DEFAULT '',
+                    FOREIGN KEY (ProductId) REFERENCES Products (Id) ON DELETE RESTRICT
+                );
+                CREATE TABLE Settings (
+                    Id INTEGER PRIMARY KEY CHECK (Id = 1),
+                    BusinessName TEXT NOT NULL,
+                    CurrencyCode TEXT NOT NULL,
+                    DefaultLowStockThreshold INTEGER NOT NULL CHECK (DefaultLowStockThreshold >= 0)
+                );
+
+                INSERT INTO SchemaVersions (Version, Description, AppliedAtUtc)
+                VALUES (1, 'Initial v1 schema', '2026-01-01T00:00:00Z');
+                INSERT INTO Suppliers (Code, Name, Contact, MainCategory, Status)
+                VALUES ('PRV-V1', 'Proveedor V1', 'v1@test.local', 'Alimentos', 0);
+                INSERT INTO Products (Name, SKU, Category, SupplierId, PurchasePrice, SalePrice, MinStock)
+                VALUES ('Arroz V1', 'SKU-V1', 'Alimentos', 1, '12.5', '18.75', 5);
+                INSERT INTO StockMovements (Date, ProductId, Quantity, MovementType, Notes)
+                VALUES ('2026-01-02T10:00:00Z', 1, 14, 0, 'Carga v1');
+                INSERT INTO Settings (Id, BusinessName, CurrencyCode, DefaultLowStockThreshold)
+                VALUES (1, 'Bodega V1', 'COP', 8);
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        SqliteSchemaMigrator.Migrate(context);
+
+        var appliedVersions = SqliteSchemaMigrator.GetAppliedVersions(context);
+        Assert.Equal(Enumerable.Range(1, 19).ToArray(), appliedVersions.ToArray());
+
+        var supplierRepo = new SqliteSupplierRepository(context);
+        var productRepo = new SqliteProductRepository(context);
+        var movementRepo = new SqliteStockMovementRepository(context);
+        var settingsRepo = new SqliteSettingsRepository(context);
+
+        var supplier = Assert.Single(supplierRepo.GetAll());
+        Assert.Equal("PRV-V1", supplier.Code);
+        Assert.Equal("Proveedor V1", supplier.Name);
+
+        var product = Assert.Single(productRepo.GetAll());
+        Assert.Equal("SKU-V1", product.SKU);
+        Assert.Equal(12.5m, product.PurchasePrice);
+        Assert.Equal(18.75m, product.SalePrice);
+
+        var movement = Assert.Single(movementRepo.GetAll());
+        Assert.Equal(14, movement.Quantity);
+        Assert.Equal("Carga v1", movement.Notes);
+
+        var settings = settingsRepo.Get();
+        Assert.Equal("Bodega V1", settings.BusinessName);
+        Assert.Equal("COP", settings.CurrencyCode);
+        Assert.Equal(8, settings.DefaultLowStockThreshold);
+    }
+
+    /// <summary>
     /// Cleans up the temporary directory after each test.
     /// </summary>
     public void Dispose()

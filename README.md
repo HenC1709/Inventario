@@ -50,7 +50,7 @@ Aplicación de escritorio para Windows (`.NET 10` / `WPF`) orientada a la gesti�
 - `src/TiendaBodegas.Application`: servicios de negocio (`AuthManager`, `CatalogManager`, `DispatchManager`, `EmployeeAuditManager`, `InventoryManager`, `QrScannerManager`, `SettingsManager`, `StoreCreditManager`, `UserManager`), validadores y utilidades (`MonetaryInputParser`, `PaymentMethodCatalog`, `ProofFileValidator`, `QrPayloadBuilder`, `RolePermissions`, `InventoryCsvExporter`), DTOs e interfaces.
 - `src/TiendaBodegas.Infrastructure`: resolución de rutas de usuario (`AppDataPaths`), SQLite (`SqliteDataContext`, `SqliteSchemaMigrator` v15, `SqliteUnitOfWork`, repositorios SQLite, `SqliteBackupService`, `JsonToSqliteMigrator`), almacenamiento aislado de comprobantes (`LocalProofStorageService`), códigos QR/barras (`QrCoderService`, `ZxingQrImageReader`, `ZxingBarcodeService`), exportación PDF (`QuestPdfExportService`), exportación Excel (`ClosedXmlExcelExportService`), tasa de cambio (`DailyExchangeRateService`) y logging (`SerilogAppLogger`).
 - `src/TiendaBodegas.UI`: proyecto WPF (`StockFlow.exe`, `net10.0-windows`, v`1.1.0`) con temas Claro/Oscuro (`Themes/`), comportamientos (`Behaviors/`), convertidores (`Converters/`), impresión térmica (`WpfPrinterService`), visor interno de comprobantes (`ImagePreviewWindow`), manejo global de errores (`App.xaml.cs`), ViewModels y vistas XAML.
-- `tests/TiendaBodegas.Tests`: suite automatizada `xUnit` (`241/241` pruebas en `39` clases, `0` advertencias y `0` errores).
+- `tests/TiendaBodegas.Tests`: suite automatizada `xUnit` (`248/248` pruebas en `39` clases, `0` advertencias y `0` errores).
 - `installer/StockFlow.iss` y `scripts/publish-release.ps1`: automatización de publicación Release, paquete portable `.zip` e instalador Windows con Inno Setup 6.
 - `AUDIT_REPORT.md`: informe completo de la auditoría técnica (35 hallazgos confirmados, 3 potenciales y 11 controles conformes).
 
@@ -77,7 +77,7 @@ dotnet build TiendaBodegas.slnx
 # Ejecutar la aplicación WPF (StockFlow)
 dotnet run --project src/TiendaBodegas.UI
 
-# Ejecutar todas las pruebas automatizadas (241/241)
+# Ejecutar todas las pruebas automatizadas (248/248)
 dotnet test TiendaBodegas.slnx
 ```
 
@@ -127,7 +127,7 @@ En diciembre de 2026 se realizó una auditoría técnica estática con cinco rev
 - **Aplicabilidad de skills AWS:** se confirmó que StockFlow es una aplicación Windows 100 % local sin SDKs, recursos ni infraestructura en AWS (0 referencias en el código). Las cinco skills de nube quedaron documentadas como no aplicables en `AUDIT_REPORT.md`, aplicando en su lugar controles equivalentes de seguridad local, integridad transaccional, arquitectura Clean/MVVM y calidad de pruebas.
 - **Resultado del diagnóstico:** **35 hallazgos confirmados** (`3` Críticos, `13` Altos, `15` Medios, `4` Bajos), `3` potenciales y `11` controles conformes.
 
-### Avance de remediación (28 de 35 confirmados resueltos)
+### Avance de remediación (31 de 35 confirmados resueltos)
 
 #### Críticos (`3 / 3` completados)
 - [x] **AUD-001:** Clave maestra de recuperación con hash `PBKDF2`, anti-enumeración de usuarios, bloqueo progresivo y rotación de un solo uso (Migración `v11`).
@@ -149,7 +149,7 @@ En diciembre de 2026 se realizó una auditoría técnica estática con cinco rev
 - [x] **AUD-015:** Corrección de `App.OnDispatcherUnhandledException` bajo `OnExplicitShutdown` y cierre controlado de `Serilog`.
 - [x] **AUD-016:** Aislamiento de llamadas HTTP externas y estado estático compartido en pruebas unitarias.
 
-#### Medios (`12 / 15` completados)
+#### Medios (`15 / 15` completados)
 - [x] **AUD-017:** Bloqueo progresivo en login, política reforzada de contraseñas y mitigación de *timing side-channel*.
 - [x] **AUD-018:** Saneamiento contra inyección de fórmulas CSV/DDE (`=`, `+`, `-`, `@`) en todas las exportaciones CSV.
 - [x] **AUD-019:** Protección de clave HMAC-SHA256 de QR (DPAPI/aislamiento), endurecimiento de verificación y parseo seguro.
@@ -162,9 +162,9 @@ En diciembre de 2026 se realizó una auditoría técnica estática con cinco rev
 - [x] **AUD-026:** Retiro de la ruta heredada `InventoryManager.RegisterDispatch` y su fallback en UI, y separación de `DispatchId` y `MovementId` en `DispatchTicketDto` (QR, ticket 80 mm y auditoría consistentes).
 - [x] **AUD-027:** Manejo controlado de `ArgumentException` en `BarcodeLabelViewModel`, `FormatException`/`FileFormatException` en escáneres de imagen, protección contra overflow de 32 bits en decodificadores ZXing y validación UTF-8 / captura de `DataTooLongException` en `QrCoderService`.
 - [x] **AUD-028:** Manejo controlado de fallos de impresión (`ReportsViewModel`, `DispatchesViewModel`), reintento breve en portapapeles ante `COMException` y captura de `Win32Exception` en `DialogService`/ViewModels, traducción de violaciones FK (SQLite Error 19) en repositorios de catálogo y promoción atómica `.promoting` en `AppDataPaths`.
-- [ ] **AUD-029:** Mutación cross-thread de `ObservableCollection<ToastItem>` al cerrar y bloqueo permanente en `LoginViewModel` tras error parcial en Setup.
-- [ ] **AUD-030:** Retención de estado/contraseñas en ViewModels Singleton entre sesiones y guardado no atómico en `ProductFormViewModel`.
-- [ ] **AUD-031:** Brechas de cobertura y fragilidad en la suite de pruebas (JSON legado, migraciones, WAL, cultura y `Dispose` consistente).
+- [x] **AUD-029:** Protección contra mutación cross-thread de `Toasts` durante el cierre del `Dispatcher` en `ToastService` y reintento seguro de `UpdateSettingsAsync` sin re-registrar al administrador en `LoginViewModel.SubmitAsync`.
+- [x] **AUD-030:** Purga completa de estado, filtros y búferes de contraseñas/claves en ViewModels Singleton al cerrar o cambiar sesión (`ResetSessionState()` en `MainViewModel.Logout()`/`StartSession()`) y recálculo del delta de stock en vivo dentro de la transacción en `ProductFormViewModel.Save()`.
+- [x] **AUD-031:** `CultureInfo.InvariantCulture` en `MovementTextFormatter` y `WpfPrinterService`, migración de las 4 clases núcleo de pruebas a SQLite real, `SqliteConnection.ClearAllPools()` en `Dispose()` de todas las pruebas SQLite, eliminación de `Task.Delay(350)` en `AuthAndThemeTests` y nuevas pruebas de cultura (`de-DE`), migración incremental `v1` a `v19` y resiliencia de `DailyExchangeRateService` (`248/248` pruebas).
 
 #### Bajos y Potenciales (`0 / 4` confirmados y `3` potenciales pendientes)
 - [ ] **Bajos (`AUD-032` a `AUD-035`):** 4 confirmados pendientes (coerción silenciosa en envíos, escaneos completos y GUIDs efímeros, limpieza de código muerto/MVVM y firma/checksums de release + métricas).

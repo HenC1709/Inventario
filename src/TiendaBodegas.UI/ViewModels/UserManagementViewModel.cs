@@ -117,6 +117,22 @@ public partial class UserManagementViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Clears passwords, recovery keys, user lists, and status messages when a session ends or switches user.
+    /// </summary>
+    public void ResetSessionState()
+    {
+        NewUsername = string.Empty;
+        NewDisplayName = string.Empty;
+        NewPassword = string.Empty;
+        ResetPasswordText = string.Empty;
+        GeneratedRecoveryKey = string.Empty;
+        HasAdminRecoveryKey = false;
+        Users.Clear();
+        StatusMessage = string.Empty;
+        IsErrorMessage = false;
+    }
+
+    /// <summary>
     /// Reloads the user list; leaves it empty when the active session lacks administrator rights.
     /// </summary>
     public void LoadData()

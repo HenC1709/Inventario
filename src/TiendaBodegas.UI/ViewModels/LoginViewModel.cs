@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net.Http;
 using System.Text;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -20,6 +21,7 @@ public partial class LoginViewModel : ObservableObject, IDisposable
     private readonly ISettingsService? _settingsService;
     private readonly IDialogService? _dialogService;
     private bool _disposed;
+    private bool _initialAdminRegisteredInSession;
 
     [ObservableProperty]
     private string _username = string.Empty;
@@ -431,15 +433,19 @@ public partial class LoginViewModel : ObservableObject, IDisposable
         {
             if (IsSetupMode)
             {
-                if (!string.Equals(Password, ConfirmPassword, StringComparison.Ordinal))
+                if (!_initialAdminRegisteredInSession)
                 {
-                    ErrorMessage = "Las contraseñas no coinciden.";
-                    ValidationFailed?.Invoke();
-                    return;
-                }
+                    if (!string.Equals(Password, ConfirmPassword, StringComparison.Ordinal))
+                    {
+                        ErrorMessage = "Las contraseñas no coinciden.";
+                        ValidationFailed?.Invoke();
+                        return;
+                    }
 
-                _authService.RegisterInitialAdministrator(Username, DisplayName, Password);
-                _authService.SetRememberedUsername(Username.Trim());
+                    _authService.RegisterInitialAdministrator(Username, DisplayName, Password);
+                    _authService.SetRememberedUsername(Username.Trim());
+                    _initialAdminRegisteredInSession = true;
+                }
 
                 if (_settingsService != null)
                 {
@@ -475,7 +481,7 @@ public partial class LoginViewModel : ObservableObject, IDisposable
             ConfirmPassword = string.Empty;
             RequestClose?.Invoke(true);
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or HttpRequestException)
         {
             if (!IsSetupMode)
             {

@@ -588,6 +588,36 @@ public partial class AuditViewModel : ObservableObject
     /// <summary>
     /// Resets date range, employee GUID, category, and search filters to show all audited activity.
     /// </summary>
+    /// <summary>Clears cached audit data, selections, and active filters between user sessions.</summary>
+    public void ResetSessionState()
+    {
+        ClearStatus();
+        StopDebounceTimer();
+        _isUpdatingFilters = true;
+        try
+        {
+            FromDate = null;
+            ToDate = null;
+            SelectedDatePreset = AuditDatePreset.All;
+            SearchQuery = string.Empty;
+            SelectedEmployeeSummary = null;
+            SelectedAuditEvent = null;
+            SelectedCategoryFilter = CategoryFilters[0];
+            EmployeeFilters.Clear();
+            SelectedEmployeeFilter = null;
+        }
+        finally
+        {
+            _isUpdatingFilters = false;
+        }
+
+        EmployeeSummaries.Clear();
+        AuditEvents.Clear();
+        CriticalEvents.Clear();
+        ActiveFilterChips.Clear();
+        SelectedEventDiffRows.Clear();
+    }
+
     [RelayCommand]
     public void ClearFilters()
     {

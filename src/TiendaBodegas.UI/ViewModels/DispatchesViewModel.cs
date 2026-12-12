@@ -325,6 +325,27 @@ public partial class DispatchesViewModel : ObservableObject
     [RelayCommand]
     public void FilterStoppedOrReturned() => ToggleQuickStatusFilter(StatusFilters.First(f => f.StoppedOrReturnedOnly));
 
+    /// <summary>Clears cached dispatches, filters, and review draft state between user sessions.</summary>
+    public void ResetSessionState()
+    {
+        ClearStatus();
+        _isUpdatingFilters = true;
+        try
+        {
+            SearchText = string.Empty;
+            SelectedStatusFilter = StatusFilters[0];
+            SelectedPaymentFilter = PaymentFilters[0];
+        }
+        finally
+        {
+            _isUpdatingFilters = false;
+        }
+
+        Dispatches.Clear();
+        SelectedDispatch = null;
+        ReviewReasonText = string.Empty;
+    }
+
     /// <summary>Clears filters and displays all dispatch orders.</summary>
     [RelayCommand]
     public void ResetFilters()

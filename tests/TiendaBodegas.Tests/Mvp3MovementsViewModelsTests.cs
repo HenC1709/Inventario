@@ -1,10 +1,13 @@
+using System.Globalization;
 using System.IO;
+using System.Windows.Documents;
+using Microsoft.Data.Sqlite;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
 using TiendaBodegas.Application.Services;
 using TiendaBodegas.Domain.Enums;
-using TiendaBodegas.Infrastructure.Persistence.Json;
-using TiendaBodegas.Infrastructure.Persistence.Repositories;
+using TiendaBodegas.Infrastructure.Persistence.Sqlite;
+using TiendaBodegas.Infrastructure.Persistence.Sqlite.Repositories;
 using TiendaBodegas.UI.Converters;
 using TiendaBodegas.UI.Services;
 using TiendaBodegas.UI.ViewModels;
@@ -22,18 +25,20 @@ public class Mvp3MovementsViewModelsTests : IDisposable
     private readonly InventoryManager _inventoryManager;
 
     /// <summary>
-    /// Initializes an isolated JSON persistence context and application services for each test run.
+    /// Initializes an isolated SQLite persistence context and application services for each test run.
     /// </summary>
     public Mvp3MovementsViewModelsTests()
     {
         _tempDirectory = Path.Combine(Path.GetTempPath(), "TiendaBodegasMvp3Tests_" + Guid.NewGuid().ToString("N"));
-        var context = new JsonDataContext(_tempDirectory);
-        var supplierRepo = new SupplierRepository(context);
-        var productRepo = new ProductRepository(context);
-        var movementRepo = new StockMovementRepository(context);
+        var context = new SqliteDataContext(_tempDirectory);
+        context.InitializeSchema();
+        var unitOfWork = new SqliteUnitOfWork(context);
+        var supplierRepo = new SqliteSupplierRepository(context);
+        var productRepo = new SqliteProductRepository(context);
+        var movementRepo = new SqliteStockMovementRepository(context);
 
-        _catalogManager = new CatalogManager(productRepo, supplierRepo, movementRepo);
-        _inventoryManager = new InventoryManager(movementRepo, productRepo, supplierRepo);
+        _catalogManager = new CatalogManager(productRepo, supplierRepo, movementRepo, unitOfWork: unitOfWork);
+        _inventoryManager = new InventoryManager(movementRepo, productRepo, supplierRepo, unitOfWork: unitOfWork);
     }
 
     /// <summary>
@@ -354,10 +359,100 @@ public class Mvp3MovementsViewModelsTests : IDisposable
     }
 
     /// <summary>
+    /// Regression test for AUD-031: verifies date labels, commission percentages, QR payloads, and thermal ticket
+    /// rendering remain culture-invariant even when <see cref="CultureInfo.CurrentCulture"/> uses comma decimals (de-DE).
+    /// </summary>
+    [Fact]
+    public void CultureInvariance_MovementTextFormatterQrAndPrinter_MatchUnderGermanCulture()
+    {
+        var previousCulture = CultureInfo.CurrentCulture;
+        var previousUiCulture = CultureInfo.CurrentUICulture;
+        var german = CultureInfo.GetCultureInfo("de-DE");
+
+        try
+        {
+            CultureInfo.CurrentCulture = german;
+            CultureInfo.CurrentUICulture = german;
+
+            var movementDate = new DateTime(2026, 11, 10, 14, 5, 0);
+            var now = new DateTime(2026, 11, 21, 17, 30, 0);
+            var movement = new StockMovementDisplayDto(
+                Id: 42,
+                Date: movementDate,
+                MovementType: MovementType.Exit,
+                MovementTypeLabel: "Salida",
+                ProductId: 1,
+                ProductSku: "SKU-042",
+                ProductName: "Cafe Especial",
+                ProductDisplay: "#1 - Cafe Especial",
+                Quantity: 2,
+                UnitPrice: 100m,
+                TotalAmount: 213m,
+                Notes: "Venta credito externo",
+                PaymentMethod: PaymentMethodType.Addi,
+                CommissionPercent: 6.5m,
+                CommissionAmount: 13m,
+                NetAmount: 200m,
+                FeeAddedToCustomer: true);
+
+            Assert.Equal("10/11/2026, 02:05 PM", MovementTextFormatter.BuildDateLabel(movementDate, now));
+            var subtitle = MovementTextFormatter.BuildSubtitle(movement, now);
+            Assert.Contains("+6.5% Addi", subtitle);
+            Assert.DoesNotContain("+6,5%", subtitle);
+
+            var hmacKey = new byte[32];
+            var (payload, _) = QrPayloadBuilder.BuildStoreCreditSettlementPayload(
+                creditId: 7,
+                paymentId: 3,
+                receiptCode: "REC-7",
+                totalPaid: 125.5m,
+                settledAt: movementDate,
+                hmacKey: hmacKey);
+            Assert.Contains("|125.5|", payload);
+            Assert.DoesNotContain("|125,5|", payload);
+
+            string? renderedTicketText = null;
+            Exception? threadException = null;
+            var staThread = new Thread(() =>
+            {
+                try
+                {
+                    CultureInfo.CurrentCulture = german;
+                    CultureInfo.CurrentUICulture = german;
+
+                    var printer = new WpfPrinterService(settingsService: null, printExecutor: (_, _) => true);
+                    var doc = printer.BuildMovementTicketDocument(movement, businessName: "Tienda Test", currencyCode: "USD");
+                    renderedTicketText = new TextRange(doc.ContentStart, doc.ContentEnd).Text;
+                }
+                catch (Exception ex)
+                {
+                    threadException = ex;
+                }
+            });
+            staThread.SetApartmentState(ApartmentState.STA);
+            staThread.Start();
+            staThread.Join();
+
+            if (threadException != null)
+                throw threadException;
+
+            Assert.NotNull(renderedTicketText);
+            Assert.Contains("Recargo Addi (6.5%)", renderedTicketText);
+            Assert.DoesNotContain("(6,5%)", renderedTicketText);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+            CultureInfo.CurrentUICulture = previousUiCulture;
+        }
+    }
+
+    /// <summary>
     /// Cleans up the temporary test directory after execution.
     /// </summary>
     public void Dispose()
     {
+        SqliteConnection.ClearAllPools();
         if (Directory.Exists(_tempDirectory))
             Directory.Delete(_tempDirectory, recursive: true);
     }

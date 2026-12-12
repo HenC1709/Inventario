@@ -194,7 +194,9 @@ public partial class ProductFormViewModel : ValidatableViewModel
 
                     if (_inventoryService != null)
                     {
-                        var delta = targetStock - _initialStock;
+                        // Read live stock inside the transaction so concurrent movements never drift or duplicate adjustments.
+                        var currentStock = _inventoryService.GetTotalStockByProduct(_editingProductId.Value);
+                        var delta = targetStock - currentStock;
                         if (delta > 0)
                             _inventoryService.RegisterEntry(_editingProductId.Value, delta, "Ajuste manual desde inventario");
                         else if (delta < 0)

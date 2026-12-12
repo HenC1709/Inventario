@@ -1,10 +1,12 @@
 using System.IO;
+using Microsoft.Data.Sqlite;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Services;
 using TiendaBodegas.Domain.Entities;
 using TiendaBodegas.Domain.Enums;
-using TiendaBodegas.Infrastructure.Persistence.Json;
-using TiendaBodegas.Infrastructure.Persistence.Repositories;
+using TiendaBodegas.Domain.Interfaces;
+using TiendaBodegas.Infrastructure.Persistence.Sqlite;
+using TiendaBodegas.Infrastructure.Persistence.Sqlite.Repositories;
 using Xunit;
 
 namespace TiendaBodegas.Tests;
@@ -16,20 +18,22 @@ public class InventoryManagerTests : IDisposable
 {
     private readonly string _tempDirectory;
     private readonly InventoryManager _inventoryManager;
-    private readonly ProductRepository _productRepository;
+    private readonly IProductRepository _productRepository;
     private readonly Supplier _supplier;
     private readonly Product _product;
 
     /// <summary>
-    /// Initializes an isolated data context, seed entities, and <see cref="InventoryManager"/> for each test.
+    /// Initializes an isolated SQLite data context, seed entities, and <see cref="InventoryManager"/> for each test.
     /// </summary>
     public InventoryManagerTests()
     {
         _tempDirectory = Path.Combine(Path.GetTempPath(), "TiendaBodegasTests_" + Guid.NewGuid().ToString("N"));
-        var context = new JsonDataContext(_tempDirectory);
-        var supplierRepo = new SupplierRepository(context);
-        _productRepository = new ProductRepository(context);
-        var movementRepo = new StockMovementRepository(context);
+        var context = new SqliteDataContext(_tempDirectory);
+        context.InitializeSchema();
+        var unitOfWork = new SqliteUnitOfWork(context);
+        var supplierRepo = new SqliteSupplierRepository(context);
+        _productRepository = new SqliteProductRepository(context);
+        var movementRepo = new SqliteStockMovementRepository(context);
 
         _supplier = new Supplier("Distribuidora Norte", "contacto@norte.com", "Alimentos", SupplierStatus.Active);
         supplierRepo.Add(_supplier);
@@ -37,7 +41,7 @@ public class InventoryManagerTests : IDisposable
         _product = new Product("Aceite 1L", "ACE-001", "Alimentos", _supplier.Id, 16.00m, 25.00m, minStock: 10);
         _productRepository.Add(_product);
 
-        _inventoryManager = new InventoryManager(movementRepo, _productRepository, supplierRepo);
+        _inventoryManager = new InventoryManager(movementRepo, _productRepository, supplierRepo, unitOfWork: unitOfWork);
     }
 
     /// <summary>
@@ -199,6 +203,7 @@ public class InventoryManagerTests : IDisposable
     /// </summary>
     public void Dispose()
     {
+        SqliteConnection.ClearAllPools();
         if (Directory.Exists(_tempDirectory))
             Directory.Delete(_tempDirectory, recursive: true);
     }

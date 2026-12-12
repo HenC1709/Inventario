@@ -199,7 +199,7 @@ public class WpfPrinterService : IPrinterService
         if (isExit && movement.FeeAddedToCustomer && movement.CommissionAmount > 0m)
         {
             var feeRow = new TableRow();
-            feeRow.Cells.Add(new TableCell(new Paragraph(new Run($"Recargo {movement.PaymentMethodLabel} ({movement.CommissionPercent:0.##}%)"))
+            feeRow.Cells.Add(new TableCell(new Paragraph(new Run($"Recargo {movement.PaymentMethodLabel} ({movement.CommissionPercent.ToString("0.##", CultureInfo.InvariantCulture)}%)"))
             {
                 Margin = new Thickness(0, 2, 0, 0),
                 FontSize = 9.5
@@ -460,7 +460,7 @@ public class WpfPrinterService : IPrinterService
                 ? ticket.PaymentMethodLabel
                 : ticket.SalePaymentMethodLabel;
             var surchargeRow = new TableRow();
-            surchargeRow.Cells.Add(new TableCell(new Paragraph(new Run($"Recargo {providerLabel} ({ticket.CommissionPercent:0.##}%)"))
+            surchargeRow.Cells.Add(new TableCell(new Paragraph(new Run($"Recargo {providerLabel} ({ticket.CommissionPercent.ToString("0.##", CultureInfo.InvariantCulture)}%)"))
             {
                 Margin = new Thickness(0, 2, 0, 0),
                 FontSize = 9.5

@@ -553,10 +553,23 @@ public class AuthAndThemeTests : IDisposable
         service.Dismiss(fourth);
         Assert.Equal(2, service.Toasts.Count);
 
-        var transient = service.Show("Temporal", ToastKind.Success, duration: TimeSpan.FromMilliseconds(80));
+        var dismissed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        ToastItem? transient = null;
+        service.Toasts.CollectionChanged += (_, args) =>
+        {
+            if (transient != null
+                && args.OldItems != null
+                && args.OldItems.Contains(transient))
+            {
+                dismissed.TrySetResult();
+            }
+        };
+
+        transient = service.Show("Temporal", ToastKind.Success, duration: TimeSpan.FromMilliseconds(40));
         Assert.Contains(transient, service.Toasts);
 
-        await Task.Delay(350);
+        var completed = await Task.WhenAny(dismissed.Task, Task.Delay(TimeSpan.FromSeconds(3)));
+        Assert.Same(dismissed.Task, completed);
         Assert.DoesNotContain(transient, service.Toasts);
     }
 
@@ -962,6 +975,182 @@ public class AuthAndThemeTests : IDisposable
             throw threadException;
     }
 
+    /// <summary>
+    /// Regression test for AUD-029: ToastService must never mutate Toasts from a ThreadPool thread
+    /// once its WPF Dispatcher has started or finished shutting down.
+    /// </summary>
+    [Fact]
+    public async Task ToastService_DoesNotMutateToastsOffUiThread_WhenDispatcherIsShuttingDown()
+    {
+        var ready = new ManualResetEventSlim(false);
+        System.Windows.Threading.Dispatcher? staDispatcher = null;
+        var staThreadId = 0;
+
+        var staThread = new Thread(() =>
+        {
+            staThreadId = Environment.CurrentManagedThreadId;
+            staDispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            ready.Set();
+            System.Windows.Threading.Dispatcher.Run();
+        });
+        staThread.SetApartmentState(ApartmentState.STA);
+        staThread.Start();
+        ready.Wait();
+
+        var crossThreadMutationDetected = false;
+        using var service = new ToastService(() => staDispatcher);
+        service.Toasts.CollectionChanged += (_, _) =>
+        {
+            if (Environment.CurrentManagedThreadId != staThreadId)
+                crossThreadMutationDetected = true;
+        };
+
+        ToastItem? shown = null;
+        staDispatcher!.Invoke(() =>
+        {
+            shown = service.Show("Cierre seguro", ToastKind.Info, duration: TimeSpan.FromMilliseconds(60));
+        });
+
+        Assert.NotNull(shown);
+        Assert.Single(service.Toasts);
+
+        // Shut down the STA dispatcher before the 60 ms auto-dismiss timer elapses.
+        staDispatcher.InvokeShutdown();
+        staThread.Join();
+
+        // Wait past timer expiration and also invoke Dismiss/Clear from a non-UI thread.
+        await Task.Delay(180);
+        service.Dismiss(shown);
+        service.Clear();
+
+        Assert.False(crossThreadMutationDetected);
+    }
+
+    /// <summary>
+    /// Regression test for AUD-029: if UpdateSettingsAsync fails during initial setup after the administrator
+    /// was registered, retrying SubmitAsync must skip re-registering the administrator and complete setup cleanly.
+    /// </summary>
+    [Fact]
+    public async Task LoginViewModel_SetupRetryAfterSettingsFailure_RetriesOnlySettingsAndRevealsRecoveryKey()
+    {
+        using var provider = BuildProvider();
+        DependencyInjection.InitializeDatabase(provider);
+
+        var auth = provider.GetRequiredService<IAuthService>();
+        var realSettings = provider.GetRequiredService<ISettingsService>();
+        var flakySettings = new FailOnceSettingsService(realSettings);
+
+        using var setupVm = new LoginViewModel(auth, flakySettings);
+        Assert.True(setupVm.IsSetupMode);
+
+        setupVm.Username = "admin";
+        setupVm.DisplayName = "Henry Admin";
+        setupVm.Password = "ClaveSegura123";
+        setupVm.ConfirmPassword = "ClaveSegura123";
+        setupVm.SelectCurrencyCommand.Execute("COP");
+
+        // Attempt 1: administrator is created, then UpdateSettingsAsync fails transiently.
+        await setupVm.SubmitAsync();
+        Assert.True(auth.HasAnyUser());
+        Assert.True(setupVm.HasError);
+        Assert.Contains("Fallo transitorio", setupVm.ErrorMessage);
+        Assert.False(setupVm.IsRecoveryKeyRevealMode);
+        Assert.Equal(1, flakySettings.UpdateCalls);
+
+        // Attempt 2: retries only UpdateSettingsAsync without throwing "Ya existe una cuenta registrada".
+        await setupVm.SubmitAsync();
+        Assert.False(setupVm.HasError);
+        Assert.Equal(2, flakySettings.UpdateCalls);
+        Assert.Equal("COP", realSettings.GetSettings().CurrencyCode);
+        Assert.True(setupVm.IsRecoveryKeyRevealMode);
+        Assert.False(string.IsNullOrWhiteSpace(setupVm.GeneratedRecoveryKey));
+    }
+
+    /// <summary>
+    /// Regression test for AUD-030: logging out and switching to a seller session must clear plaintext password buffers,
+    /// recovery keys, admin-only collections, and residual search filters from all singleton ViewModels.
+    /// </summary>
+    [Fact]
+    public void MainViewModel_LogoutAndSessionSwitch_ClearsSensitivePasswordsAdminDataAndFilters()
+    {
+        using var provider = BuildProvider();
+        DependencyInjection.InitializeDatabase(provider);
+
+        var auth = provider.GetRequiredService<IAuthService>();
+        var userService = provider.GetRequiredService<IUserService>();
+        var catalog = provider.GetRequiredService<ICatalogService>();
+        var inventory = provider.GetRequiredService<IInventoryService>();
+
+        var admin = auth.RegisterInitialAdministrator("admin", "Admin Principal", "ClaveAdmin123");
+        Assert.NotNull(admin);
+        userService.CreateUser("cajero1", "Cajero Turno", "ClaveCajero123", UserRole.Seller);
+
+        var supplier = catalog.CreateSupplier("Proveedor Uno", "prov@test.local", "Alimentos");
+        var product = catalog.CreateProduct("Leche 1L", "LEC-030", "Alimentos", supplier.Id, 2m, 4m);
+        inventory.RegisterEntry(product.Id, 10, "Ingreso admin");
+
+        var mainVm = provider.GetRequiredService<MainViewModel>();
+        var settingsVm = provider.GetRequiredService<SettingsViewModel>();
+        var suppliersVm = provider.GetRequiredService<SuppliersViewModel>();
+        var auditVm = provider.GetRequiredService<AuditViewModel>();
+        var reportsVm = provider.GetRequiredService<ReportsViewModel>();
+        var movementsVm = provider.GetRequiredService<MovementsViewModel>();
+        var inventoryVm = provider.GetRequiredService<InventoryViewModel>();
+
+        mainVm.StartSession();
+        mainVm.ShowSuppliersCommand.Execute(null);
+        mainVm.ShowAuditCommand.Execute(null);
+        mainVm.ShowReportsCommand.Execute(null);
+        mainVm.ShowSalesCommand.Execute(null);
+        mainVm.ShowSettingsCommand.Execute(null);
+
+        var usersVm = Assert.IsType<UserManagementViewModel>(settingsVm.Users);
+        usersVm.NewUsername = "temporal";
+        usersVm.NewDisplayName = "Temporal";
+        usersVm.NewPassword = "PasswordSecreta1";
+        usersVm.ResetPasswordText = "ResetSecreta2";
+        usersVm.GeneratedRecoveryKey = "ABCD-EFGH-IJKL-MNOP";
+        suppliersVm.SearchText = "Proveedor";
+        auditVm.SearchQuery = "Leche";
+        movementsVm.SearchText = "Ingreso";
+        inventoryVm.SearchText = "LEC-030";
+
+        Assert.NotEmpty(usersVm.Users);
+        Assert.NotEmpty(suppliersVm.Suppliers);
+        Assert.NotEmpty(movementsVm.Movements);
+
+        mainVm.LogoutCommand.Execute(null);
+
+        Assert.Equal(string.Empty, usersVm.NewUsername);
+        Assert.Equal(string.Empty, usersVm.NewDisplayName);
+        Assert.Equal(string.Empty, usersVm.NewPassword);
+        Assert.Equal(string.Empty, usersVm.ResetPasswordText);
+        Assert.Equal(string.Empty, usersVm.GeneratedRecoveryKey);
+        Assert.Empty(usersVm.Users);
+        Assert.Empty(suppliersVm.Suppliers);
+        Assert.Empty(auditVm.AuditEvents);
+        Assert.Empty(reportsVm.LowRotationItems);
+        Assert.Empty(movementsVm.Movements);
+        Assert.Equal(string.Empty, suppliersVm.SearchText);
+        Assert.Equal(string.Empty, auditVm.SearchQuery);
+        Assert.Equal(string.Empty, movementsVm.SearchText);
+        Assert.Equal(string.Empty, inventoryVm.SearchText);
+
+        // Switch to Seller session and verify clean start with zero retained admin data or filters.
+        var seller = auth.Login("cajero1", "ClaveCajero123");
+        Assert.NotNull(seller);
+        mainVm.StartSession();
+
+        Assert.False(mainVm.CanAccessSettings);
+        Assert.False(mainVm.CanAccessSuppliers);
+        Assert.False(mainVm.CanAccessAudit);
+        Assert.Equal(string.Empty, inventoryVm.SearchText);
+        Assert.Equal(string.Empty, usersVm.NewPassword);
+        Assert.Empty(usersVm.Users);
+        Assert.Empty(suppliersVm.Suppliers);
+        Assert.Empty(auditVm.AuditEvents);
+    }
+
     private ServiceProvider BuildProvider()
     {
         var services = new ServiceCollection();
@@ -993,6 +1182,65 @@ public class AuthAndThemeTests : IDisposable
         public string? ShowSaveFileDialog(string defaultFileName, string filter) => SaveFilePath;
         public void OpenLocalFile(string filePath) => OpenedFilePath = filePath;
         public void CopyTextToClipboard(string text) => CopiedText = text;
+    }
+
+    private sealed class FailOnceSettingsService : ISettingsService
+    {
+        private readonly ISettingsService _inner;
+        public int UpdateCalls { get; private set; }
+
+        public FailOnceSettingsService(ISettingsService inner) => _inner = inner;
+
+        public event Action<AppSettings>? SettingsChanged
+        {
+            add => _inner.SettingsChanged += value;
+            remove => _inner.SettingsChanged -= value;
+        }
+
+        public AppSettings GetSettings() => _inner.GetSettings();
+
+        public AppSettings UpdateSettings(
+            string businessName,
+            string currencyCode,
+            int defaultLowStockThreshold,
+            string? themeMode = null,
+            decimal? shippingBaseFee = null,
+            decimal? shippingRatePerKm = null,
+            decimal? shippingRatePerMinute = null,
+            string? enabledPaymentMethods = null,
+            decimal? addiCommissionPercent = null,
+            decimal? sistecreditoCommissionPercent = null,
+            CreditFeeMode? creditFeeMode = null) =>
+            _inner.UpdateSettings(
+                businessName, currencyCode, defaultLowStockThreshold, themeMode,
+                shippingBaseFee, shippingRatePerKm, shippingRatePerMinute,
+                enabledPaymentMethods, addiCommissionPercent, sistecreditoCommissionPercent, creditFeeMode);
+
+        public Task<TiendaBodegas.Application.DTOs.SettingsUpdateResult> UpdateSettingsAsync(
+            string businessName,
+            string currencyCode,
+            int defaultLowStockThreshold,
+            string? themeMode = null,
+            CancellationToken cancellationToken = default,
+            decimal? shippingBaseFee = null,
+            decimal? shippingRatePerKm = null,
+            decimal? shippingRatePerMinute = null,
+            string? enabledPaymentMethods = null,
+            decimal? addiCommissionPercent = null,
+            decimal? sistecreditoCommissionPercent = null,
+            CreditFeeMode? creditFeeMode = null)
+        {
+            UpdateCalls++;
+            if (UpdateCalls == 1)
+                throw new InvalidOperationException("Fallo transitorio al guardar la moneda inicial.");
+
+            return _inner.UpdateSettingsAsync(
+                businessName, currencyCode, defaultLowStockThreshold, themeMode, cancellationToken,
+                shippingBaseFee, shippingRatePerKm, shippingRatePerMinute,
+                enabledPaymentMethods, addiCommissionPercent, sistecreditoCommissionPercent, creditFeeMode);
+        }
+
+        public AppSettings UpdateThemeMode(string themeMode) => _inner.UpdateThemeMode(themeMode);
     }
 
     private static void SqliteDataContextCleanup() => Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();

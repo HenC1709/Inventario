@@ -33,7 +33,7 @@ public static class MovementTextFormatter
         if (date.Date == now.Date.AddDays(-1))
             return $"Ayer, {time}";
 
-        return $"{date:dd/MM/yyyy}, {time}";
+        return $"{date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}, {time}";
     }
 
     /// <summary>
@@ -47,7 +47,7 @@ public static class MovementTextFormatter
         if (movement.MovementType == MovementType.Exit)
         {
             if (movement.HasCommission && movement.FeeAddedToCustomer)
-                text = $"{text} • +{movement.CommissionPercent:0.##}% {movement.PaymentMethodLabel}";
+                text = $"{text} • +{movement.CommissionPercent.ToString("0.##", CultureInfo.InvariantCulture)}% {movement.PaymentMethodLabel}";
 
             if (movement.HasCustomerName)
                 text = $"{text} • Cliente: {movement.CustomerName}";

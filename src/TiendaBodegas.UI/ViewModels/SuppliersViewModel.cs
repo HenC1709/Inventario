@@ -52,6 +52,18 @@ public partial class SuppliersViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Clears cached suppliers, selection, search filter, and status state between sessions.
+    /// </summary>
+    public void ResetSessionState()
+    {
+        _allSuppliers = new List<Supplier>();
+        Suppliers.Clear();
+        SelectedSupplier = null;
+        SearchText = string.Empty;
+        ClearStatus();
+    }
+
+    /// <summary>
     /// Reloads all suppliers from the catalog service and applies the current search filter.
     /// </summary>
     public void LoadData()

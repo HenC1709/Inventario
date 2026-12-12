@@ -264,6 +264,39 @@ public partial class MovementsViewModel : ObservableObject
         ApplyFilters();
     }
 
+    /// <summary>Clears movement lists, active filters, and KPIs when a session ends or switches user.</summary>
+    public void ResetSessionState()
+    {
+        _isUpdatingFilters = true;
+        try
+        {
+            SearchText = string.Empty;
+            SelectedDatePreset = DateFilterPresets[0];
+            FromDate = null;
+            ToDate = null;
+            SelectedMovementTypeFilter = MovementTypeFilters[0];
+            SelectedPaymentMethodFilter = PaymentMethodFilters[0];
+            EmployeeFilters.Clear();
+            SelectedEmployeeFilter = null;
+            CurrentPage = 1;
+            TotalPages = 1;
+        }
+        finally
+        {
+            _isUpdatingFilters = false;
+        }
+
+        Movements.Clear();
+        PagedMovements.Clear();
+        TodaySalesAmount = 0m;
+        EntriesCount = 0;
+        ExitsUnitsCount = 0;
+        ClearStatus();
+        OnPropertyChanged(nameof(HasNoMovements));
+        OnPropertyChanged(nameof(HasActiveFilters));
+        OnPropertyChanged(nameof(PaginationInfoText));
+    }
+
     /// <summary>
     /// Clears all active history filters and reloads movements within the active role scope.
     /// </summary>

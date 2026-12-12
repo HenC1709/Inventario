@@ -620,6 +620,93 @@ public class DashboardReportsSettingsTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Regression test for AUD-031: verifies <see cref="DailyExchangeRateService"/> handles timeouts, malformed JSON,
+    /// invalid rates, same-day cache hits, and day-rollover cache invalidation cleanly.
+    /// </summary>
+    [Fact]
+    public async Task DailyExchangeRateService_HandlesTimeoutMalformedJsonInvalidRatesAndDayRollover()
+    {
+        var currentDay = new DateOnly(2026, 11, 10);
+        var mode = "timeout";
+        var requestCount = 0;
+
+        using var handler = new DelegateHttpMessageHandler(request =>
+        {
+            requestCount++;
+            return mode switch
+            {
+                "timeout" => throw new TaskCanceledException("Simulated HTTP timeout"),
+                "malformed" => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{not valid json", Encoding.UTF8, "application/json")
+                },
+                "negative" => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """{"result":"success","rates":{"COP":-4100}}""",
+                        Encoding.UTF8,
+                        "application/json")
+                },
+                "day1" => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """{"result":"success","rates":{"COP":4100}}""",
+                        Encoding.UTF8,
+                        "application/json")
+                },
+                _ => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """{"result":"success","rates":{"COP":4150}}""",
+                        Encoding.UTF8,
+                        "application/json")
+                }
+            };
+        });
+        using var httpClient = new HttpClient(handler);
+        var service = new DailyExchangeRateService(httpClient, () => currentDay);
+
+        var timeoutQuote = await service.GetExchangeRateAsync("USD", "COP");
+        Assert.True(timeoutQuote.IsFallback);
+        Assert.True(timeoutQuote.Rate > 0m);
+
+        mode = "malformed";
+        var malformedQuote = await service.GetExchangeRateAsync("USD", "COP");
+        Assert.True(malformedQuote.IsFallback);
+
+        mode = "negative";
+        var negativeQuote = await service.GetExchangeRateAsync("USD", "COP");
+        Assert.True(negativeQuote.IsFallback);
+
+        mode = "day1";
+        requestCount = 0;
+        var day1First = await service.GetExchangeRateAsync("USD", "COP");
+        var day1Second = await service.GetExchangeRateAsync("USD", "COP");
+        Assert.False(day1First.IsFallback);
+        Assert.Equal(4100m, day1First.Rate);
+        Assert.Equal(4100m, day1Second.Rate);
+        Assert.Equal(1, requestCount);
+
+        currentDay = currentDay.AddDays(1);
+        mode = "day2";
+        var day2Quote = await service.GetExchangeRateAsync("USD", "COP");
+        Assert.False(day2Quote.IsFallback);
+        Assert.Equal(4150m, day2Quote.Rate);
+        Assert.Equal(2, requestCount);
+    }
+
+    private sealed class DelegateHttpMessageHandler : HttpMessageHandler
+    {
+        private readonly Func<HttpRequestMessage, HttpResponseMessage> _responder;
+
+        public DelegateHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder)
+            => _responder = responder;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(_responder(request));
+    }
+
     private ServiceProvider BuildSeededProvider(IExchangeRateService? exchangeRateService = null)
     {
         var provider = BuildServiceProviderOnly(exchangeRateService);
@@ -642,6 +729,7 @@ public class DashboardReportsSettingsTests : IDisposable
     /// </summary>
     public void Dispose()
     {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         if (Directory.Exists(_tempDirectory))
             Directory.Delete(_tempDirectory, recursive: true);
     }

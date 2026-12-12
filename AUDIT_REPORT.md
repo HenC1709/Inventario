@@ -72,9 +72,9 @@ Antes de iniciar la auditoría se verificó la existencia en `.agents/skills/` y
 | `AUD-026` | Ruta heredada `InventoryManager.RegisterDispatch` emite tickets con QR incompatible y doble conteo en auditoría | Lógica / Arquitectura | Media | `resuelto` |
 | `AUD-027` | Excepciones no controladas en códigos/imágenes (`BarcodeLabelViewModel`, `FileFormatException`, overflow ZXing, `DataTooLongException`) | Excepciones / Casos límite | Media | `resuelto` |
 | `AUD-028` | Excepciones no manejadas en impresión, portapapeles (`COMException`), `Process.Start`, FK en `CatalogManager` y promoción incompleta en `AppDataPaths` | Excepciones / Persistencia | Media | `resuelto` |
-| `AUD-029` | Mutación cross-thread de `ObservableCollection<ToastItem>` al cerrar y bloqueo permanente en `LoginViewModel` tras error parcial en Setup | Concurrencia / UI | Media | `confirmado` |
-| `AUD-030` | Retención de estado/contraseñas en ViewModels Singleton entre sesiones y guardado no atómico en `ProductFormViewModel` | Seguridad / Arquitectura | Media | `confirmado` |
-| `AUD-031` | Brechas graves de cobertura y fragilidad en la suite de pruebas (JSON legado, migraciones, WAL, cultura, `Dispose` inconsistente) | Pruebas | Media | `confirmado` |
+| `AUD-029` | Mutación cross-thread de `ObservableCollection<ToastItem>` al cerrar y bloqueo permanente en `LoginViewModel` tras error parcial en Setup | Concurrencia / UI | Media | `resuelto` |
+| `AUD-030` | Retención de estado/contraseñas en ViewModels Singleton entre sesiones y guardado no atómico en `ProductFormViewModel` | Seguridad / Arquitectura | Media | `resuelto` |
+| `AUD-031` | Brechas graves de cobertura y fragilidad en la suite de pruebas (JSON legado, migraciones, WAL, cultura, `Dispose` inconsistente) | Pruebas | Media | `resuelto` |
 | `AUD-032` | Coerción silenciosa de `SalePaymentMethod` en envíos y conversión offline con tasa hardcodeada sin confirmación | Lógica | Baja | `confirmado` |
 | `AUD-033` | Escaneos completos (`GetAll()`) en cada pulsación de tecla y `SqliteUserRepository.MapUser` fabricando GUIDs efímeros | Rendimiento / Integridad | Baja | `confirmado` |
 | `AUD-034` | Código muerto (`JsonDataContext` en DI, repos JSON, entidad `Inventory`), `CancellationTokenSource` sin `Dispose` y violaciones menores MVVM | Arquitectura | Baja | `confirmado` |
@@ -805,7 +805,7 @@ Antes de iniciar la auditoría se verificó la existencia en `.agents/skills/` y
 
 ### [AUD-029] Mutación cross-thread de `ObservableCollection<ToastItem>` al cerrar en `ToastService` y bloqueo permanente en `LoginViewModel` tras error parcial en Setup
 - **Gravedad:** Media
-- **Estado:** `confirmado`
+- **Estado:** `resuelto`
 - **Archivo y líneas afectados:**
   - `src/TiendaBodegas.UI/Services/ToastService.cs:186, 189-220, 234-244`
   - `src/TiendaBodegas.UI/ViewModels/LoginViewModel.cs:107, 289, 363-402`
@@ -821,12 +821,14 @@ Antes de iniciar la auditoría se verificó la existencia en `.agents/skills/` y
   Excepciones no observadas al cerrar y bloqueo del flujo de instalación inicial ante errores transitorios de configuración.
 - **Propuesta de solución:**
   En `ToastService`, retornar sin mutar `Toasts` cuando `dispatcher != null && (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)` (ejecutando directo solo si `dispatcher == null`). En `LoginViewModel`, detectar si el administrador ya fue registrado en esa sesión para reintentar únicamente `UpdateSettingsAsync`.
+- **Resolución aplicada:**
+  Actualizados `AutoDismissAsync` y `RunOnUiThread` en `ToastService` para retornar sin mutar `Toasts` cuando el `Dispatcher` está cerrándose o cerrado (ejecutando en línea solo cuando `dispatcher == null` o `CheckAccess()`); agregado seguimiento `_initialAdminRegisteredInSession` y captura de `IOException`/`HttpRequestException` en `LoginViewModel.SubmitAsync` para reintentar solo `UpdateSettingsAsync` tras un fallo parcial en Setup. Verificado con pruebas de regresión en `AuthAndThemeTests`.
 
 ---
 
 ### [AUD-030] Retención de estado y contraseñas en texto plano en ViewModels Singleton entre sesiones y guardado no atómico en `ProductFormViewModel`
 - **Gravedad:** Media
-- **Estado:** `confirmado`
+- **Estado:** `resuelto`
 - **Archivo y líneas afectados:**
   - `src/TiendaBodegas.UI/DependencyInjection.cs:75-86`
   - `src/TiendaBodegas.UI/App.xaml.cs:43, 70-75`
@@ -846,12 +848,14 @@ Antes de iniciar la auditoría se verificó la existencia en `.agents/skills/` y
   Exposición innecesaria de contraseñas/datos administrativos en memoria tras cambio de sesión, contaminación de filtros entre turnos y auditorías duplicadas en edición de productos.
 - **Propuesta de solución:**
   Limpiar todos los ViewModels al cambiar/cerrar sesión (`ResetSessionState()` o scopes DI por sesión), diferir la carga inicial hasta autenticar, evitar el enlace tecla-a-tecla de contraseñas si no es imprescindible, y coordinar metadatos + ajuste de stock en una sola operación transaccional.
+- **Resolución aplicada:**
+  Agregado `ResetSessionState()` a todos los ViewModels Singleton de sección y gestión de usuarios (`UserManagementViewModel`, `SettingsViewModel`, `SuppliersViewModel`, `AuditViewModel`, `ReportsViewModel`, `MovementsViewModel`, `DispatchesViewModel`, `StoreCreditsViewModel`, `InventoryViewModel`, `DashboardViewModel`) e invocado desde `MainViewModel.Logout()` y `MainViewModel.StartSession()` junto con limpieza de toasts y metadatos de sesión (la resolución diferida de `MainViewModel` tras el login y la ejecución transaccional en `ProductFormViewModel` ya estaban activas). En `ProductFormViewModel.Save()` se recalculó el delta de stock contra `GetTotalStockByProduct` vivo dentro de `_unitOfWork.ExecuteInTransaction` en lugar de usar `_initialStock` congelado. Verificado con pruebas de regresión en `AuthAndThemeTests` y `Mvp2CrudViewModelsTests`.
 
 ---
 
 ### [AUD-031] Brechas críticas de cobertura y fragilidad en la suite de pruebas (JSON legado, migraciones, WAL, cultura y `Dispose()` inconsistente)
 - **Gravedad:** Media
-- **Estado:** `confirmado`
+- **Estado:** `resuelto`
 - **Archivo y líneas afectados:**
   - `tests/TiendaBodegas.Tests/CatalogManagerTests.cs`, `InventoryManagerTests.cs`, `Mvp2CrudViewModelsTests.cs`, `Mvp3MovementsViewModelsTests.cs`, `InventoryViewModelTests.cs`, `DashboardReportsSettingsTests.cs`
   - `tests/TiendaBodegas.Tests/PaymentMethodsAndStoreCreditTests.cs:501-511`
@@ -873,6 +877,8 @@ Antes de iniciar la auditoría se verificó la existencia en `.agents/skills/` y
   Regresiones en persistencia SQLite, migraciones, RBAC y casos límite críticos no son detectadas por la suite automatizada.
 - **Propuesta de solución:**
   Migrar las pruebas núcleo a SQLite con una clase base `SqliteTestBase`, fijar `CultureInfo.InvariantCulture` en formateadores/QR/impresión, inyectar `TimeProvider` en servicios dependientes de reloj/timers, y añadir pruebas específicas para cada brecha crítica listada.
+- **Resolución aplicada:**
+  Fijado `CultureInfo.InvariantCulture` en `MovementTextFormatter` (`BuildDateLabel` y porcentaje de comisión en `BuildSubtitle`) y `WpfPrinterService` (porcentaje de comisión en tickets); migradas las 4 clases núcleo de pruebas desde JSON legado a SQLite real (`CatalogManagerTests`, `InventoryManagerTests`, `Mvp2CrudViewModelsTests`, `Mvp3MovementsViewModelsTests`); agregado `SqliteConnection.ClearAllPools()` al `Dispose()` de las 6 clases SQLite que lo omitían (eliminando el `catch (IOException)` silencioso en `PaymentMethodsAndStoreCreditTests`); sustituido `Task.Delay(350)` por espera determinista con `TaskCompletionSource` en `AuthAndThemeTests`; y agregadas pruebas específicas de invarianza cultural bajo `de-DE`, migración incremental `v1` a `v19` con datos y resiliencia/cambio de día en `DailyExchangeRateService` (`248/248` pruebas superadas en `39` clases).
 
 ---
 

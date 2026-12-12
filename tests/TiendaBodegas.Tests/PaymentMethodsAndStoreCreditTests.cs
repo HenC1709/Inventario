@@ -530,14 +530,9 @@ public class PaymentMethodsAndStoreCreditTests : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        try
-        {
-            if (Directory.Exists(_tempDirectory))
-                Directory.Delete(_tempDirectory, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        if (Directory.Exists(_tempDirectory))
+            Directory.Delete(_tempDirectory, recursive: true);
     }
 
     private sealed class StubDialogService : IDialogService
