@@ -42,13 +42,11 @@ public partial class LoginWindow : Window
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        AnimationHelper.PlayScanResultReveal(BrandLogoMark, durationMs: 320);
-        AnimationHelper.PlayStaggeredEntrance(BrandPanelContent, delayMs: 30, offsetX: -18, offsetY: 0, durationMs: 300);
-        AnimationHelper.PlayStaggeredEntrance(WelcomeCardBorder, delayMs: 115, offsetX: 0, offsetY: 14, durationMs: 300);
+        BrandPanel.PlayEntranceAnimations();
         AnimationHelper.PlayStaggeredEntrance(FormHeaderHost, delayMs: 75, offsetX: 0, offsetY: 12, durationMs: 270);
         AnimationHelper.PlayStaggeredEntrance(FormContentHost, delayMs: 135, offsetX: 0, offsetY: 16, durationMs: 290);
 
-        UpdateStrengthSegments(_viewModel.PasswordStrengthScore);
+        SetupForm.UpdateStrengthSegments(_viewModel.PasswordStrengthScore);
         FocusInitialField();
     }
 
@@ -93,7 +91,7 @@ public partial class LoginWindow : Window
                 var offsetX = _viewModel.IsRecoveryMode ? 24.0 : -24.0;
                 AnimationHelper.PlayDirectionalTransition(FormContentHost, offsetX: offsetX, offsetY: 0, fromOpacity: 0.0, durationMs: 270);
                 AnimationHelper.PlayDirectionalTransition(FormHeaderHost, offsetX: offsetX * 0.55, offsetY: 0, fromOpacity: 0.25, durationMs: 250);
-                AnimationHelper.PlayDirectionalTransition(WelcomeCardBorder, offsetX: 0, offsetY: 10, fromOpacity: 0.45, durationMs: 260);
+                BrandPanel.PlayModeTransition();
                 FocusActiveModeField();
                 break;
 
@@ -104,43 +102,34 @@ public partial class LoginWindow : Window
             case nameof(LoginViewModel.IsRecoveryKeyRevealMode) when _viewModel.IsRecoveryKeyRevealMode:
                 AnimationHelper.PlayDirectionalTransition(FormContentHost, offsetX: 24.0, offsetY: 0, fromOpacity: 0.0, durationMs: 270);
                 AnimationHelper.PlayDirectionalTransition(FormHeaderHost, offsetX: 13.0, offsetY: 0, fromOpacity: 0.25, durationMs: 250);
-                AnimationHelper.PlayBannerReveal(RecoveryKeyRevealCard, durationMs: 200);
-                GeneratedRecoveryKeyBox.Focus();
+                RecoveryKeyReveal.PlayRevealAndFocus();
                 break;
 
             case nameof(LoginViewModel.IsDarkTheme):
                 AnimationHelper.PlayMicroSwap(ThemeToggleIcon, fromAngle: -160, durationMs: 320);
-                AnimationHelper.PlayPulse(BrandLogoMark, fromScale: 0.9, durationMs: 260);
+                BrandPanel.PlayThemePulse();
                 break;
 
             case nameof(LoginViewModel.IsPasswordVisible):
-                AnimationHelper.PlayMicroSwap(SetupPasswordEyeIcon, fromAngle: 0, durationMs: 130);
-                AnimationHelper.PlayMicroSwap(LoginPasswordEyeIcon, fromAngle: 0, durationMs: 130);
+                SetupForm.AnimatePasswordEyeToggle();
+                SignInForm.AnimatePasswordEyeToggle();
                 break;
 
             case nameof(LoginViewModel.IsConfirmPasswordVisible):
-                AnimationHelper.PlayMicroSwap(SetupConfirmEyeIcon, fromAngle: 0, durationMs: 130);
+                SetupForm.AnimateConfirmEyeToggle();
                 break;
 
             case nameof(LoginViewModel.PasswordStrengthScore):
-                UpdateStrengthSegments(_viewModel.PasswordStrengthScore);
+                SetupForm.UpdateStrengthSegments(_viewModel.PasswordStrengthScore);
                 break;
         }
-    }
-
-    private void UpdateStrengthSegments(int score)
-    {
-        AnimationHelper.AnimateScaleX(StrengthFill1, score >= 1 ? 1.0 : 0.0);
-        AnimationHelper.AnimateScaleX(StrengthFill2, score >= 2 ? 1.0 : 0.0);
-        AnimationHelper.AnimateScaleX(StrengthFill3, score >= 3 ? 1.0 : 0.0);
-        AnimationHelper.AnimateScaleX(StrengthFill4, score >= 4 ? 1.0 : 0.0);
     }
 
     private void FocusInitialField()
     {
         if (_viewModel.IsSetupMode)
         {
-            SetupUsernameTextBox.Focus();
+            SetupForm.FocusInitialField();
             return;
         }
 
@@ -151,10 +140,7 @@ public partial class LoginWindow : Window
     {
         if (_viewModel.IsRecoveryMode)
         {
-            if (string.IsNullOrWhiteSpace(_viewModel.Username))
-                RecoveryUsernameTextBox.Focus();
-            else
-                RecoveryCodeTextBox.Focus();
+            RecoveryForm.FocusActiveField(!string.IsNullOrWhiteSpace(_viewModel.Username));
             return;
         }
 
@@ -163,16 +149,7 @@ public partial class LoginWindow : Window
 
     private void FocusLoginField()
     {
-        if (string.IsNullOrWhiteSpace(_viewModel.Username))
-        {
-            LoginUsernameTextBox.Focus();
-            return;
-        }
-
-        if (_viewModel.IsPasswordVisible)
-            LoginPasswordTextBox.Focus();
-        else
-            LoginPasswordBox.Focus();
+        SignInForm.FocusActiveField(!string.IsNullOrWhiteSpace(_viewModel.Username), _viewModel.IsPasswordVisible);
     }
 
     private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
