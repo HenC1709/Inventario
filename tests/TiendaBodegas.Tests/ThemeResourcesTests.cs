@@ -12,6 +12,7 @@ namespace TiendaBodegas.Tests;
 /// <summary>
 /// Unit tests verifying that global WPF design tokens and control styles load cleanly via Pack URIs.
 /// </summary>
+[Collection(WpfStaticStateCollection.Name)]
 public class ThemeResourcesTests
 {
     /// <summary>
@@ -26,10 +27,7 @@ public class ThemeResourcesTests
         {
             try
             {
-                if (!UriParser.IsKnownScheme("pack"))
-                    _ = PackUriHelper.UriSchemePack;
-
-                System.Windows.Application.ResourceAssembly ??= typeof(App).Assembly;
+                WpfTestResources.EnsurePackAndResourceAssembly();
 
                 var colors = new ResourceDictionary
                 {
@@ -65,7 +63,16 @@ public class ThemeResourcesTests
                 Assert.IsType<Style>(controls["ModernDataGridStyle"]);
                 Assert.IsType<Style>(controls["KpiPrimaryFocusCardStyle"]);
                 Assert.IsType<Style>(controls["KpiAlertCardStyle"]);
+                Assert.IsType<Style>(controls["KpiCardButtonStyle"]);
+                Assert.IsType<Style>(controls["WarmPanelBorderStyle"]);
+                Assert.IsType<Style>(controls["InteractiveCoolPanelBorderStyle"]);
                 Assert.IsType<Style>(controls["TerracottaProgressBarStyle"]);
+
+                var displayFont = Assert.IsType<FontFamily>(colors["DisplayFontFamily"]);
+                Assert.Contains("Bahnschrift", displayFont.Source, StringComparison.OrdinalIgnoreCase);
+
+                var vectorLogo = new TiendaBodegas.UI.Views.Controls.StockFlowLogo();
+                Assert.NotNull(vectorLogo.Content);
             }
             catch (Exception ex)
             {
@@ -93,10 +100,7 @@ public class ThemeResourcesTests
         {
             try
             {
-                if (!UriParser.IsKnownScheme("pack"))
-                    _ = PackUriHelper.UriSchemePack;
-
-                System.Windows.Application.ResourceAssembly ??= typeof(App).Assembly;
+                WpfTestResources.EnsurePackAndResourceAssembly();
 
                 var controls = new ResourceDictionary
                 {
@@ -142,10 +146,7 @@ public class ThemeResourcesTests
         {
             try
             {
-                if (!UriParser.IsKnownScheme("pack"))
-                    _ = PackUriHelper.UriSchemePack;
-
-                System.Windows.Application.ResourceAssembly ??= typeof(App).Assembly;
+                WpfTestResources.EnsurePackAndResourceAssembly();
 
                 var iconUri = new Uri("pack://application:,,,/StockFlow;component/Assets/Inventory.ico", UriKind.Absolute);
                 var frame = BitmapFrame.Create(iconUri);

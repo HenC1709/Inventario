@@ -13,6 +13,8 @@ public class InventoryCsvExporter : IInventoryExportService
     private const string InventoryHeader = "SKU,Producto,Categoría,Proveedor,Precio Compra,Precio Venta,Stock,Stock Mínimo,Estado";
     private const string ValuationHeader = "Categoría,Productos,Stock Total,Costo Compra Total,Valor Venta Total,Margen Estimado";
     private const string LowRotationHeader = "SKU,Producto,Categoría,Stock Actual,Último Movimiento,Días Sin Rotación";
+    private const string ModificationsHeader = "Fecha,SKU,Producto,Acción,Variación,Stock Anterior,Stock Nuevo,Usuario,Detalle,GUID Usuario";
+    private const string EmployeeAuditHeader = "Fecha,Usuario,GUID Usuario,Categoría,Acción,Referencia,SKU,Producto,Variación,Monto,Detalle";
 
     /// <summary>
     /// Builds a CSV document containing headers and one formatted row per inventory item.
@@ -125,14 +127,105 @@ public class InventoryCsvExporter : IInventoryExportService
     }
 
     /// <summary>
-    /// Escapes a CSV field according to RFC-4180 when it contains commas, quotes, or line breaks.
+    /// Builds a CSV document listing audited product modifications with stock transitions and user attribution.
+    /// </summary>
+    public string GenerateModificationsCsv(IEnumerable<ProductModificationDto> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+
+        var builder = new StringBuilder();
+        builder.AppendLine(ModificationsHeader);
+
+        foreach (var item in items)
+        {
+            var fields = new[]
+            {
+                EscapeCsvField(item.Date.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)),
+                EscapeCsvField(item.ProductSku),
+                EscapeCsvField(item.ProductName),
+                EscapeCsvField(item.ActionType),
+                EscapeCsvField(item.SignedDeltaText),
+                item.PreviousStock.ToString(CultureInfo.InvariantCulture),
+                item.NewStock.ToString(CultureInfo.InvariantCulture),
+                EscapeCsvField(item.PerformedBy),
+                EscapeCsvField(item.Notes),
+                EscapeCsvField(item.FullActorGuid)
+            };
+
+            builder.AppendLine(string.Join(",", fields));
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>
+    /// Builds a CSV document listing per-employee audit events with full actor GUID attribution.
+    /// </summary>
+    public string GenerateEmployeeAuditCsv(IEnumerable<EmployeeAuditEventDto> events)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+
+        var builder = new StringBuilder();
+        builder.AppendLine(EmployeeAuditHeader);
+
+        foreach (var item in events)
+        {
+            var amountText = item.MonetaryAmount.HasValue
+                ? item.MonetaryAmount.Value.ToString("0.00", CultureInfo.InvariantCulture)
+                : string.Empty;
+
+            var fields = new[]
+            {
+                EscapeCsvField(item.Date.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)),
+                EscapeCsvField(item.ActorName),
+                EscapeCsvField(item.FullActorGuid),
+                EscapeCsvField(item.Category),
+                EscapeCsvField(item.ActionLabel),
+                EscapeCsvField(item.Reference),
+                EscapeCsvField(item.ProductSku),
+                EscapeCsvField(item.ProductName),
+                EscapeCsvField(item.SignedDeltaText),
+                amountText,
+                EscapeCsvField(item.Notes)
+            };
+
+            builder.AppendLine(string.Join(",", fields));
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>
+    /// Escapes a CSV field according to RFC-4180 and neutralizes spreadsheet formula injection prefixes.
     /// </summary>
     private static string EscapeCsvField(string? value)
     {
         var text = value ?? string.Empty;
+        if (NeedsFormulaNeutralization(text))
+            text = "'" + text;
+
         if (!text.Contains(',') && !text.Contains('"') && !text.Contains('\r') && !text.Contains('\n'))
             return text;
 
         return "\"" + text.Replace("\"", "\"\"") + "\"";
+    }
+
+    private static bool NeedsFormulaNeutralization(string text)
+    {
+        if (text.Length == 0)
+            return false;
+
+        if (text[0] is '\t' or '\r')
+            return true;
+
+        foreach (var ch in text)
+        {
+            if (char.IsWhiteSpace(ch))
+                continue;
+
+            return ch is '=' or '+' or '-' or '@';
+        }
+
+        return false;
     }
 }

@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Application.Services;
 using TiendaBodegas.Domain.Entities;
 
 namespace TiendaBodegas.UI.ViewModels;
@@ -14,6 +15,7 @@ public partial class ProductFormViewModel : ValidatableViewModel
 {
     private readonly ICatalogService _catalogService;
     private readonly IInventoryService? _inventoryService;
+    private readonly IUnitOfWork? _unitOfWork;
     private readonly int? _editingProductId;
     private readonly int _initialStock;
     private readonly string _currencySymbol;
@@ -91,8 +93,8 @@ public partial class ProductFormViewModel : ValidatableViewModel
     /// Gets a currency-appropriate numeric placeholder for price text boxes.
     /// </summary>
     public string PricePlaceholder => string.Equals(_currencyCode, "COP", StringComparison.OrdinalIgnoreCase)
-        ? "Ej. 18000"
-        : "0.00";
+        ? "Ej. 18.000"
+        : "0,00";
 
     /// <summary>
     /// Raised when the form requests closing with the dialog outcome (true = saved, false = cancelled).
@@ -108,10 +110,12 @@ public partial class ProductFormViewModel : ValidatableViewModel
         Product? productToEdit = null,
         int defaultMinStock = 10,
         string currencySymbol = "$",
-        string currencyCode = "USD")
+        string currencyCode = "USD",
+        IUnitOfWork? unitOfWork = null)
     {
         _catalogService = catalogService;
         _inventoryService = inventoryService;
+        _unitOfWork = unitOfWork;
         _currencyCode = string.IsNullOrWhiteSpace(currencyCode) ? "USD" : currencyCode.Trim().ToUpperInvariant();
         _currencySymbol = string.IsNullOrWhiteSpace(currencySymbol)
             ? (string.Equals(_currencyCode, "EUR", StringComparison.OrdinalIgnoreCase) ? "€" : "$")
@@ -174,41 +178,51 @@ public partial class ProductFormViewModel : ValidatableViewModel
 
         try
         {
-            if (_editingProductId.HasValue)
+            Action persistWork = () =>
             {
-                _catalogService.UpdateProduct(
-                    _editingProductId.Value,
-                    Name,
-                    Sku,
-                    Category,
-                    SelectedSupplier?.Id,
-                    purchasePrice,
-                    salePrice,
-                    minStock);
-
-                if (_inventoryService != null)
+                if (_editingProductId.HasValue)
                 {
-                    var delta = targetStock - _initialStock;
-                    if (delta > 0)
-                        _inventoryService.RegisterEntry(_editingProductId.Value, delta, "Ajuste manual desde inventario");
-                    else if (delta < 0)
-                        _inventoryService.RegisterExit(_editingProductId.Value, -delta, "Ajuste manual desde inventario");
-                }
-            }
-            else
-            {
-                var created = _catalogService.CreateProduct(
-                    Name,
-                    Sku,
-                    Category,
-                    SelectedSupplier?.Id,
-                    purchasePrice,
-                    salePrice,
-                    minStock);
+                    _catalogService.UpdateProduct(
+                        _editingProductId.Value,
+                        Name,
+                        Sku,
+                        Category,
+                        SelectedSupplier?.Id,
+                        purchasePrice,
+                        salePrice,
+                        minStock);
 
-                if (_inventoryService != null && targetStock > 0)
-                    _inventoryService.RegisterEntry(created.Id, targetStock, "Stock inicial");
-            }
+                    if (_inventoryService != null)
+                    {
+                        // Read live stock inside the transaction so concurrent movements never drift or duplicate adjustments.
+                        var currentStock = _inventoryService.GetTotalStockByProduct(_editingProductId.Value);
+                        var delta = targetStock - currentStock;
+                        if (delta > 0)
+                            _inventoryService.RegisterEntry(_editingProductId.Value, delta, "Ajuste manual desde inventario");
+                        else if (delta < 0)
+                            _inventoryService.RegisterExit(_editingProductId.Value, -delta, "Ajuste manual desde inventario");
+                    }
+                }
+                else
+                {
+                    var created = _catalogService.CreateProduct(
+                        Name,
+                        Sku,
+                        Category,
+                        SelectedSupplier?.Id,
+                        purchasePrice,
+                        salePrice,
+                        minStock);
+
+                    if (_inventoryService != null && targetStock > 0)
+                        _inventoryService.RegisterEntry(created.Id, targetStock, "Stock inicial");
+                }
+            };
+
+            if (_unitOfWork != null)
+                _unitOfWork.ExecuteInTransaction(persistWork);
+            else
+                persistWork();
 
             RequestClose?.Invoke(true);
         }
@@ -320,64 +334,7 @@ public partial class ProductFormViewModel : ValidatableViewModel
 
     private static bool TryParseNonNegativeDecimal(string? text, string currencyCode, out decimal value)
     {
-        value = 0m;
-        if (string.IsNullOrWhiteSpace(text))
-            return false;
-
-        var trimmed = text.Trim()
-            .Replace("COP", string.Empty, StringComparison.OrdinalIgnoreCase)
-            .Replace("USD", string.Empty, StringComparison.OrdinalIgnoreCase)
-            .Replace("EUR", string.Empty, StringComparison.OrdinalIgnoreCase)
-            .Replace("$", string.Empty, StringComparison.Ordinal)
-            .Replace("€", string.Empty, StringComparison.Ordinal)
-            .Replace(" ", string.Empty, StringComparison.Ordinal);
-
-        if (string.IsNullOrEmpty(trimmed))
-            return false;
-
-        var dotCount = trimmed.Count(c => c == '.');
-        var commaCount = trimmed.Count(c => c == ',');
-
-        if (dotCount > 0 && commaCount > 0)
-        {
-            if (trimmed.LastIndexOf(',') > trimmed.LastIndexOf('.'))
-                trimmed = trimmed.Replace(".", string.Empty, StringComparison.Ordinal).Replace(',', '.');
-            else
-                trimmed = trimmed.Replace(",", string.Empty, StringComparison.Ordinal);
-        }
-        else if (commaCount > 1)
-        {
-            trimmed = trimmed.Replace(",", string.Empty, StringComparison.Ordinal);
-        }
-        else if (dotCount > 1)
-        {
-            trimmed = trimmed.Replace(".", string.Empty, StringComparison.Ordinal);
-        }
-        else if (commaCount == 1)
-        {
-            var parts = trimmed.Split(',');
-            trimmed = IsThousandsGroup(parts[0], parts[1])
-                ? parts[0] + parts[1]
-                : parts[0] + "." + parts[1];
-        }
-        else if (dotCount == 1 && string.Equals(currencyCode, "COP", StringComparison.OrdinalIgnoreCase))
-        {
-            var parts = trimmed.Split('.');
-            if (IsThousandsGroup(parts[0], parts[1]))
-                trimmed = parts[0] + parts[1];
-        }
-
-        return decimal.TryParse(trimmed, NumberStyles.Number, CultureInfo.InvariantCulture, out value)
-            && value >= 0m;
-    }
-
-    private static bool IsThousandsGroup(string integerPart, string trailingPart)
-    {
-        return trailingPart.Length == 3
-            && trailingPart.All(char.IsDigit)
-            && integerPart.Length is >= 1 and <= 3
-            && integerPart.All(char.IsDigit)
-            && !string.Equals(integerPart, "0", StringComparison.Ordinal);
+        return MonetaryInputParser.TryParseNonNegative(text, currencyCode, out value);
     }
 
     private static bool TryParsePositiveDecimal(string? text, string currencyCode, out decimal value)

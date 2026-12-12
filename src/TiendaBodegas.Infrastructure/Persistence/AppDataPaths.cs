@@ -13,6 +13,8 @@ public static class AppDataPaths
     /// </summary>
     public const string AppFolderName = "StockFlow";
 
+    private const string PromotingSuffix = ".promoting";
+
     private static readonly string[] KnownDataFiles =
     [
         "tiendabodegas.db",
@@ -20,6 +22,12 @@ public static class AppDataPaths
         "productos.json",
         "tickets.json",
         "settings.json"
+    ];
+
+    private static readonly string[] DatabaseSidecarFiles =
+    [
+        "tiendabodegas.db-wal",
+        "tiendabodegas.db-shm"
     ];
 
     /// <summary>
@@ -92,20 +100,54 @@ public static class AppDataPaths
             if (!ContainsAnyKnownDataFile(candidate))
                 continue;
 
-            var copiedAny = false;
+            var pendingFiles = new List<(string SourcePath, string StagingPath, string TargetPath)>();
             foreach (var fileName in KnownDataFiles)
             {
                 var sourcePath = Path.Combine(candidate, fileName);
                 var targetPath = Path.Combine(targetDirectory, fileName);
                 if (File.Exists(sourcePath) && !File.Exists(targetPath))
+                    pendingFiles.Add((sourcePath, targetPath + PromotingSuffix, targetPath));
+            }
+
+            // Include SQLite WAL/SHM sidecars whenever tiendabodegas.db is promoted so uncommitted WAL frames are preserved.
+            if (File.Exists(Path.Combine(candidate, "tiendabodegas.db")))
+            {
+                foreach (var sidecar in DatabaseSidecarFiles)
                 {
-                    File.Copy(sourcePath, targetPath, overwrite: false);
-                    copiedAny = true;
+                    var sourcePath = Path.Combine(candidate, sidecar);
+                    var targetPath = Path.Combine(targetDirectory, sidecar);
+                    if (File.Exists(sourcePath) && !File.Exists(targetPath))
+                        pendingFiles.Add((sourcePath, targetPath + PromotingSuffix, targetPath));
                 }
             }
 
-            if (copiedAny)
+            if (pendingFiles.Count == 0)
+                continue;
+
+            CleanupStagingFiles(targetDirectory);
+            var stagedPaths = new List<string>(pendingFiles.Count);
+            try
+            {
+                // Stage every file under a .promoting suffix first so a partial I/O error never marks the target populated.
+                foreach (var (sourcePath, stagingPath, _) in pendingFiles)
+                {
+                    File.Copy(sourcePath, stagingPath, overwrite: true);
+                    stagedPaths.Add(stagingPath);
+                }
+
+                foreach (var (_, stagingPath, targetPath) in pendingFiles)
+                {
+                    File.Move(stagingPath, targetPath, overwrite: false);
+                }
+
                 return true;
+            }
+            catch
+            {
+                foreach (var stagingPath in stagedPaths)
+                    TryDeleteFile(stagingPath);
+                throw;
+            }
         }
 
         return false;
@@ -122,5 +164,29 @@ public static class AppDataPaths
     private static bool ContainsAnyKnownDataFile(string directory)
     {
         return KnownDataFiles.Any(fileName => File.Exists(Path.Combine(directory, fileName)));
+    }
+
+    private static void CleanupStagingFiles(string targetDirectory)
+    {
+        foreach (var fileName in KnownDataFiles)
+            TryDeleteFile(Path.Combine(targetDirectory, fileName + PromotingSuffix));
+
+        foreach (var sidecar in DatabaseSidecarFiles)
+            TryDeleteFile(Path.Combine(targetDirectory, sidecar + PromotingSuffix));
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
     }
 }

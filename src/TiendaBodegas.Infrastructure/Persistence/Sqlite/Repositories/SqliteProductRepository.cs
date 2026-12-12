@@ -10,6 +10,8 @@ namespace TiendaBodegas.Infrastructure.Persistence.Sqlite.Repositories;
 /// </summary>
 public class SqliteProductRepository : IProductRepository
 {
+    private const int SqliteConstraintErrorCode = 19;
+
     private readonly SqliteDataContext _context;
 
     /// <summary>
@@ -24,8 +26,8 @@ public class SqliteProductRepository : IProductRepository
     public IEnumerable<Product> GetAll()
     {
         var products = new List<Product>();
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             SELECT Id, Name, SKU, Category, SupplierId, PurchasePrice, SalePrice, MinStock
             FROM Products
@@ -44,8 +46,8 @@ public class SqliteProductRepository : IProductRepository
     /// <inheritdoc />
     public Product? GetById(int id)
     {
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             SELECT Id, Name, SKU, Category, SupplierId, PurchasePrice, SalePrice, MinStock
             FROM Products
@@ -63,8 +65,8 @@ public class SqliteProductRepository : IProductRepository
         if (string.IsNullOrEmpty(sku))
             return null;
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             SELECT Id, Name, SKU, Category, SupplierId, PurchasePrice, SalePrice, MinStock
             FROM Products
@@ -82,8 +84,8 @@ public class SqliteProductRepository : IProductRepository
         if (string.IsNullOrEmpty(name))
             return null;
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             SELECT Id, Name, SKU, Category, SupplierId, PurchasePrice, SalePrice, MinStock
             FROM Products
@@ -99,8 +101,8 @@ public class SqliteProductRepository : IProductRepository
     public IEnumerable<Product> GetBySupplierId(int supplierId)
     {
         var products = new List<Product>();
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             SELECT Id, Name, SKU, Category, SupplierId, PurchasePrice, SalePrice, MinStock
             FROM Products
@@ -123,8 +125,8 @@ public class SqliteProductRepository : IProductRepository
     {
         ArgumentNullException.ThrowIfNull(product);
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             INSERT INTO Products (Name, SKU, Category, SupplierId, PurchasePrice, SalePrice, MinStock)
             VALUES (@Name, @Sku, @Category, @SupplierId, @PurchasePrice, @SalePrice, @MinStock);
@@ -141,8 +143,8 @@ public class SqliteProductRepository : IProductRepository
     {
         ArgumentNullException.ThrowIfNull(product);
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             UPDATE Products
             SET Name = @Name,
@@ -156,7 +158,9 @@ public class SqliteProductRepository : IProductRepository
             """;
         command.Parameters.AddWithValue("@Id", product.Id);
         BindProductParameters(command, product);
-        command.ExecuteNonQuery();
+        var rowsAffected = command.ExecuteNonQuery();
+        if (rowsAffected == 0)
+            throw new InvalidOperationException($"No se encontró el producto Id={product.Id} para actualizar.");
     }
 
     /// <inheritdoc />
@@ -168,40 +172,47 @@ public class SqliteProductRepository : IProductRepository
         if (list.Count == 0)
             return;
 
-        using var connection = _context.CreateOpenConnection();
-        using var transaction = connection.BeginTransaction();
-
-        foreach (var product in list)
+        _context.ExecuteInTransaction(() =>
         {
-            using var command = connection.CreateCommand();
-            command.Transaction = transaction;
-            command.CommandText = """
-                UPDATE Products
-                SET Name = @Name,
-                    SKU = @Sku,
-                    Category = @Category,
-                    SupplierId = @SupplierId,
-                    PurchasePrice = @PurchasePrice,
-                    SalePrice = @SalePrice,
-                    MinStock = @MinStock
-                WHERE Id = @Id;
-                """;
-            command.Parameters.AddWithValue("@Id", product.Id);
-            BindProductParameters(command, product);
-            command.ExecuteNonQuery();
-        }
-
-        transaction.Commit();
+            using var lease = _context.AcquireConnection();
+            foreach (var product in list)
+            {
+                using var command = lease.CreateCommand();
+                command.CommandText = """
+                    UPDATE Products
+                    SET Name = @Name,
+                        SKU = @Sku,
+                        Category = @Category,
+                        SupplierId = @SupplierId,
+                        PurchasePrice = @PurchasePrice,
+                        SalePrice = @SalePrice,
+                        MinStock = @MinStock
+                    WHERE Id = @Id;
+                    """;
+                command.Parameters.AddWithValue("@Id", product.Id);
+                BindProductParameters(command, product);
+                command.ExecuteNonQuery();
+            }
+        });
     }
 
     /// <inheritdoc />
     public void Delete(int id)
     {
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = "DELETE FROM Products WHERE Id = @Id;";
         command.Parameters.AddWithValue("@Id", id);
-        command.ExecuteNonQuery();
+        try
+        {
+            command.ExecuteNonQuery();
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == SqliteConstraintErrorCode)
+        {
+            throw new InvalidOperationException(
+                "No se puede eliminar un producto que tiene movimientos, envíos o registros asociados.",
+                ex);
+        }
     }
 
     private static void BindProductParameters(SqliteCommand command, Product product)

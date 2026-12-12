@@ -1,0 +1,61 @@
+{
+  "skills": {
+    "aws-auth": {
+      "commit": "b7e175c3bbdf403667bd10f8b9ca350375a9e8f9",
+      "computedHash": "e6a1bd9d2084dd84ae24410c6cf3733ecb8e64cc97d651a715dccf389d648efe",
+      "skillPath": "skills/core-skills/aws-auth/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "aws-database": {
+      "commit": "b7e175c3bbdf403667bd10f8b9ca350375a9e8f9",
+      "computedHash": "b9e6336fdec1f431d50d76406c7b80a9a0a3aec31d191173a0d4346537d3edc8",
+      "skillPath": "skills/core-skills/aws-database/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "aws-investigation": {
+      "commit": "b7e175c3bbdf403667bd10f8b9ca350375a9e8f9",
+      "computedHash": "29750d82f4e7782927911db94e2b236768392ffab4b578c0aeb448d2fbd56f85",
+      "skillPath": "skills/core-skills/aws-investigation/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "aws-observability": {
+      "commit": "b7e175c3bbdf403667bd10f8b9ca350375a9e8f9",
+      "computedHash": "f071ba309e4b5229573030cffa429bafb48102503ab94377823709d15d038a0e",
+      "skillPath": "skills/core-skills/aws-observability/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "aws-security": {
+      "commit": "b7e175c3bbdf403667bd10f8b9ca350375a9e8f9",
+      "computedHash": "308162ec5bdcff3e6cadf6c3ba6ef652b1b29901cd007bc61b7f47de8cea32f4",
+      "skillPath": "skills/core-skills/aws-security/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "aws-well-architected-review": {
+      "commit": "b7e175c3bbdf403667bd10f8b9ca350375a9e8f9",
+      "computedHash": "b906ab59a73d274c059d089a9368b33053defd13b4a95550f0fc957c9a617025",
+      "skillPath": "skills/core-skills/aws-well-architected-review/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "creating-secrets-using-best-practices": {
+      "commit": "b7e175c3bbdf403667bd10f8b9ca350375a9e8f9",
+      "computedHash": "66129e2d462ab99f364a0e2ab232e1df8bb8402cecc640b5c15b11e72ad06965",
+      "skillPath": "skills/specialized-skills/security-and-identity-skills/creating-secrets-using-best-practices/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    },
+    "troubleshooting-application-failures": {
+      "commit": "b7e175c3bbdf403667bd10f8b9ca350375a9e8f9",
+      "computedHash": "25db36194ba7b7145bebbf659e81d632e06fc282ef9340850b36bda7367e6e2a",
+      "skillPath": "skills/specialized-skills/operations-skills/troubleshooting-application-failures/SKILL.md",
+      "source": "aws/agent-toolkit-for-aws",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

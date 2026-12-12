@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Application.Services;
 using TiendaBodegas.Domain.Entities;
 using TiendaBodegas.UI.Services;
 
@@ -14,6 +15,7 @@ public partial class SuppliersViewModel : ObservableObject
 {
     private readonly ICatalogService _catalogService;
     private readonly IDialogService _dialogService;
+    private readonly IAuthService? _authService;
     private List<Supplier> _allSuppliers = new();
 
     [ObservableProperty]
@@ -35,13 +37,30 @@ public partial class SuppliersViewModel : ObservableObject
     public ObservableCollection<Supplier> Suppliers { get; } = new();
 
     /// <summary>
-    /// Initializes a new instance of <see cref="SuppliersViewModel"/> and loads initial data.
+    /// Initializes a new instance of <see cref="SuppliersViewModel"/> and loads initial data when authorized.
     /// </summary>
-    public SuppliersViewModel(ICatalogService catalogService, IDialogService dialogService)
+    public SuppliersViewModel(
+        ICatalogService catalogService,
+        IDialogService dialogService,
+        IAuthService? authService = null)
     {
         _catalogService = catalogService;
         _dialogService = dialogService;
-        LoadData();
+        _authService = authService;
+        if (RolePermissions.IsAuthorized(_authService, RolePermissions.CanAccessSuppliers))
+            LoadData();
+    }
+
+    /// <summary>
+    /// Clears cached suppliers, selection, search filter, and status state between sessions.
+    /// </summary>
+    public void ResetSessionState()
+    {
+        _allSuppliers = new List<Supplier>();
+        Suppliers.Clear();
+        SelectedSupplier = null;
+        SearchText = string.Empty;
+        ClearStatus();
     }
 
     /// <summary>
@@ -49,6 +68,13 @@ public partial class SuppliersViewModel : ObservableObject
     /// </summary>
     public void LoadData()
     {
+        if (!RolePermissions.IsAuthorized(_authService, RolePermissions.CanAccessSuppliers))
+        {
+            _allSuppliers = new List<Supplier>();
+            Suppliers.Clear();
+            return;
+        }
+
         _allSuppliers = _catalogService.GetAllSuppliers().ToList();
         ApplyFilter();
     }

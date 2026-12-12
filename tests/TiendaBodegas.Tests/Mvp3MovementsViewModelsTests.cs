@@ -1,10 +1,13 @@
+using System.Globalization;
 using System.IO;
+using System.Windows.Documents;
+using Microsoft.Data.Sqlite;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
 using TiendaBodegas.Application.Services;
 using TiendaBodegas.Domain.Enums;
-using TiendaBodegas.Infrastructure.Persistence.Json;
-using TiendaBodegas.Infrastructure.Persistence.Repositories;
+using TiendaBodegas.Infrastructure.Persistence.Sqlite;
+using TiendaBodegas.Infrastructure.Persistence.Sqlite.Repositories;
 using TiendaBodegas.UI.Converters;
 using TiendaBodegas.UI.Services;
 using TiendaBodegas.UI.ViewModels;
@@ -22,18 +25,20 @@ public class Mvp3MovementsViewModelsTests : IDisposable
     private readonly InventoryManager _inventoryManager;
 
     /// <summary>
-    /// Initializes an isolated JSON persistence context and application services for each test run.
+    /// Initializes an isolated SQLite persistence context and application services for each test run.
     /// </summary>
     public Mvp3MovementsViewModelsTests()
     {
         _tempDirectory = Path.Combine(Path.GetTempPath(), "TiendaBodegasMvp3Tests_" + Guid.NewGuid().ToString("N"));
-        var context = new JsonDataContext(_tempDirectory);
-        var supplierRepo = new SupplierRepository(context);
-        var productRepo = new ProductRepository(context);
-        var movementRepo = new StockMovementRepository(context);
+        var context = new SqliteDataContext(_tempDirectory);
+        context.InitializeSchema();
+        var unitOfWork = new SqliteUnitOfWork(context);
+        var supplierRepo = new SqliteSupplierRepository(context);
+        var productRepo = new SqliteProductRepository(context);
+        var movementRepo = new SqliteStockMovementRepository(context);
 
-        _catalogManager = new CatalogManager(productRepo, supplierRepo, movementRepo);
-        _inventoryManager = new InventoryManager(movementRepo, productRepo, supplierRepo);
+        _catalogManager = new CatalogManager(productRepo, supplierRepo, movementRepo, unitOfWork: unitOfWork);
+        _inventoryManager = new InventoryManager(movementRepo, productRepo, supplierRepo, unitOfWork: unitOfWork);
     }
 
     /// <summary>
@@ -155,7 +160,21 @@ public class Mvp3MovementsViewModelsTests : IDisposable
     {
         var constructorParams = typeof(MovementsViewModel).GetConstructors().Single().GetParameters();
         Assert.Equal(
-            new[] { typeof(IInventoryService), typeof(ICatalogService), typeof(IDialogService), typeof(ISettingsService), typeof(IPrinterService) },
+            new[]
+            {
+                typeof(IInventoryService),
+                typeof(ICatalogService),
+                typeof(IDialogService),
+                typeof(ISettingsService),
+                typeof(IPrinterService),
+                typeof(IAuthService),
+                typeof(IUserService),
+                typeof(IQrCodeService),
+                typeof(IQrScannerService),
+                typeof(IQrImageReader),
+                typeof(IBarcodeScannerService),
+                typeof(IBarcodeImageReader)
+            },
             constructorParams.Select(p => p.ParameterType).ToArray());
 
         var dialogStub = new StubMovementDialogService();
@@ -287,10 +306,153 @@ public class Mvp3MovementsViewModelsTests : IDisposable
     }
 
     /// <summary>
+    /// Verifies redesigned MovementsViewModel KPIs, live search, date presets, pagination, and clipboard summary copy.
+    /// </summary>
+    [Fact]
+    public void MovementsViewModel_ComputesKpisFiltersSearchPaginatesAndCopiesSummary()
+    {
+        var milk = _catalogManager.CreateProduct("Leche Entera 1L", "LEC-001", "Lácteos", null, 2.00m, 5.00m);
+        var sponge = _catalogManager.CreateProduct("Esponjas", "ESP-001", "Hogar", null, 1.00m, 2.50m);
+
+        _inventoryManager.RegisterEntry(milk.Id, 50, "Reposición leche");
+        _inventoryManager.RegisterEntry(sponge.Id, 40, "Reposición esponjas");
+        for (var i = 0; i < 10; i++)
+            _inventoryManager.RegisterExit(milk.Id, 1, $"Venta #{i + 1}");
+
+        var dialogStub = new StubMovementDialogService();
+        var vm = new MovementsViewModel(_inventoryManager, _catalogManager, dialogStub);
+
+        Assert.Equal(12, vm.Movements.Count);
+        Assert.Equal(10, vm.PagedMovements.Count);
+        Assert.Equal(2, vm.TotalPages);
+        Assert.Equal("1 / 2", vm.PageIndicatorText);
+        Assert.Equal("Mostrando 10 de 12 movimientos", vm.PaginationInfoText);
+        Assert.Equal(50.00m, vm.TodaySalesAmount);
+        Assert.Equal(2, vm.EntriesCount);
+        Assert.Equal("10 uds.", vm.ExitsUnitsLabel);
+
+        vm.NextPageCommand.Execute(null);
+        Assert.Equal(2, vm.CurrentPage);
+        Assert.Equal(2, vm.PagedMovements.Count);
+        Assert.Equal("2 / 2", vm.PageIndicatorText);
+
+        vm.PreviousPageCommand.Execute(null);
+        Assert.Equal(1, vm.CurrentPage);
+
+        vm.SearchText = "Esponjas";
+        var found = Assert.Single(vm.Movements);
+        Assert.Equal("Entrada", found.OperationKindLabel);
+        Assert.Equal("Esponjas · ×40", found.ProductQuantityLine);
+        Assert.True(vm.HasActiveFilters);
+
+        vm.CopyMovementSummaryCommand.Execute(found);
+        Assert.Contains(found.FolioCode, dialogStub.LastCopiedText);
+        Assert.Contains("Esponjas", dialogStub.LastCopiedText);
+
+        vm.SelectedDatePreset = vm.DateFilterPresets.First(p => p.Key == "Custom");
+        Assert.True(vm.IsCustomDateRangeSelected);
+
+        vm.ClearFiltersCommand.Execute(null);
+        Assert.False(vm.HasActiveFilters);
+        Assert.False(vm.IsCustomDateRangeSelected);
+        Assert.Equal(12, vm.Movements.Count);
+    }
+
+    /// <summary>
+    /// Regression test for AUD-031: verifies date labels, commission percentages, QR payloads, and thermal ticket
+    /// rendering remain culture-invariant even when <see cref="CultureInfo.CurrentCulture"/> uses comma decimals (de-DE).
+    /// </summary>
+    [Fact]
+    public void CultureInvariance_MovementTextFormatterQrAndPrinter_MatchUnderGermanCulture()
+    {
+        var previousCulture = CultureInfo.CurrentCulture;
+        var previousUiCulture = CultureInfo.CurrentUICulture;
+        var german = CultureInfo.GetCultureInfo("de-DE");
+
+        try
+        {
+            CultureInfo.CurrentCulture = german;
+            CultureInfo.CurrentUICulture = german;
+
+            var movementDate = new DateTime(2026, 11, 10, 14, 5, 0);
+            var now = new DateTime(2026, 11, 21, 17, 30, 0);
+            var movement = new StockMovementDisplayDto(
+                Id: 42,
+                Date: movementDate,
+                MovementType: MovementType.Exit,
+                MovementTypeLabel: "Salida",
+                ProductId: 1,
+                ProductSku: "SKU-042",
+                ProductName: "Cafe Especial",
+                ProductDisplay: "#1 - Cafe Especial",
+                Quantity: 2,
+                UnitPrice: 100m,
+                TotalAmount: 213m,
+                Notes: "Venta credito externo",
+                PaymentMethod: PaymentMethodType.Addi,
+                CommissionPercent: 6.5m,
+                CommissionAmount: 13m,
+                NetAmount: 200m,
+                FeeAddedToCustomer: true);
+
+            Assert.Equal("10/11/2026, 02:05 PM", MovementTextFormatter.BuildDateLabel(movementDate, now));
+            var subtitle = MovementTextFormatter.BuildSubtitle(movement, now);
+            Assert.Contains("+6.5% Addi", subtitle);
+            Assert.DoesNotContain("+6,5%", subtitle);
+
+            var hmacKey = new byte[32];
+            var (payload, _) = QrPayloadBuilder.BuildStoreCreditSettlementPayload(
+                creditId: 7,
+                paymentId: 3,
+                receiptCode: "REC-7",
+                totalPaid: 125.5m,
+                settledAt: movementDate,
+                hmacKey: hmacKey);
+            Assert.Contains("|125.5|", payload);
+            Assert.DoesNotContain("|125,5|", payload);
+
+            string? renderedTicketText = null;
+            Exception? threadException = null;
+            var staThread = new Thread(() =>
+            {
+                try
+                {
+                    CultureInfo.CurrentCulture = german;
+                    CultureInfo.CurrentUICulture = german;
+
+                    var printer = new WpfPrinterService(settingsService: null, printExecutor: (_, _) => true);
+                    var doc = printer.BuildMovementTicketDocument(movement, businessName: "Tienda Test", currencyCode: "USD");
+                    renderedTicketText = new TextRange(doc.ContentStart, doc.ContentEnd).Text;
+                }
+                catch (Exception ex)
+                {
+                    threadException = ex;
+                }
+            });
+            staThread.SetApartmentState(ApartmentState.STA);
+            staThread.Start();
+            staThread.Join();
+
+            if (threadException != null)
+                throw threadException;
+
+            Assert.NotNull(renderedTicketText);
+            Assert.Contains("Recargo Addi (6.5%)", renderedTicketText);
+            Assert.DoesNotContain("(6,5%)", renderedTicketText);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+            CultureInfo.CurrentUICulture = previousUiCulture;
+        }
+    }
+
+    /// <summary>
     /// Cleans up the temporary test directory after execution.
     /// </summary>
     public void Dispose()
     {
+        SqliteConnection.ClearAllPools();
         if (Directory.Exists(_tempDirectory))
             Directory.Delete(_tempDirectory, recursive: true);
     }
@@ -301,10 +463,12 @@ public class Mvp3MovementsViewModelsTests : IDisposable
     private sealed class StubMovementDialogService : IDialogService
     {
         public Func<MovementFormViewModel, bool>? OnShowMovementForm { get; set; }
+        public string LastCopiedText { get; private set; } = string.Empty;
         public bool ShowProductForm(ProductFormViewModel viewModel) => false;
         public bool ShowSupplierForm(SupplierFormViewModel viewModel) => false;
         public bool ShowMovementForm(MovementFormViewModel viewModel) => OnShowMovementForm?.Invoke(viewModel) ?? false;
         public bool Confirm(string message, string title) => false;
         public string? ShowSaveFileDialog(string defaultFileName, string filter) => null;
+        public void CopyTextToClipboard(string text) => LastCopiedText = text;
     }
 }

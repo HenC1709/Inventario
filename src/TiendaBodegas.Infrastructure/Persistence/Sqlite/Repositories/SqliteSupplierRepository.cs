@@ -11,6 +11,9 @@ namespace TiendaBodegas.Infrastructure.Persistence.Sqlite.Repositories;
 /// </summary>
 public class SqliteSupplierRepository : ISupplierRepository
 {
+    private const int SqliteConstraintErrorCode = 19;
+    private const int SqliteConstraintUniqueExtendedErrorCode = 2067;
+
     private readonly SqliteDataContext _context;
 
     /// <summary>
@@ -25,8 +28,8 @@ public class SqliteSupplierRepository : ISupplierRepository
     public IEnumerable<Supplier> GetAll()
     {
         var suppliers = new List<Supplier>();
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             SELECT Id, Code, Name, Contact, MainCategory, Status
             FROM Suppliers
@@ -45,8 +48,8 @@ public class SqliteSupplierRepository : ISupplierRepository
     /// <inheritdoc />
     public Supplier? GetById(int id)
     {
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             SELECT Id, Code, Name, Contact, MainCategory, Status
             FROM Suppliers
@@ -64,8 +67,8 @@ public class SqliteSupplierRepository : ISupplierRepository
         if (string.IsNullOrEmpty(code))
             return null;
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             SELECT Id, Code, Name, Contact, MainCategory, Status
             FROM Suppliers
@@ -83,8 +86,8 @@ public class SqliteSupplierRepository : ISupplierRepository
         if (string.IsNullOrEmpty(name))
             return null;
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             SELECT Id, Code, Name, Contact, MainCategory, Status
             FROM Suppliers
@@ -101,42 +104,39 @@ public class SqliteSupplierRepository : ISupplierRepository
     {
         ArgumentNullException.ThrowIfNull(supplier);
 
-        using var connection = _context.CreateOpenConnection();
-        using var transaction = connection.BeginTransaction();
-
-        var needsGeneratedCode = string.IsNullOrWhiteSpace(supplier.Code);
-        var initialCode = needsGeneratedCode ? $"__TMP_{Guid.NewGuid():N}" : supplier.Code;
-
-        int newId;
-        using (var insertCommand = connection.CreateCommand())
+        var (newId, persistedCode) = _context.ExecuteInTransaction(() =>
         {
-            insertCommand.Transaction = transaction;
-            insertCommand.CommandText = """
-                INSERT INTO Suppliers (Code, Name, Contact, MainCategory, Status)
-                VALUES (@Code, @Name, @Contact, @MainCategory, @Status);
-                SELECT last_insert_rowid();
-                """;
-            insertCommand.Parameters.AddWithValue("@Code", initialCode);
-            insertCommand.Parameters.AddWithValue("@Name", supplier.Name);
-            insertCommand.Parameters.AddWithValue("@Contact", supplier.Contact);
-            insertCommand.Parameters.AddWithValue("@MainCategory", supplier.MainCategory);
-            insertCommand.Parameters.AddWithValue("@Status", (int)supplier.Status);
-            newId = Convert.ToInt32(insertCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
-        }
+            using var lease = _context.AcquireConnection();
 
-        supplier.AssignId(newId);
+            var resolvedCode = string.IsNullOrWhiteSpace(supplier.Code)
+                ? ResolveNextAvailableCode(lease)
+                : supplier.Code.Trim();
 
-        if (needsGeneratedCode)
-        {
-            using var updateCodeCommand = connection.CreateCommand();
-            updateCodeCommand.Transaction = transaction;
-            updateCodeCommand.CommandText = "UPDATE Suppliers SET Code = @Code WHERE Id = @Id;";
-            updateCodeCommand.Parameters.AddWithValue("@Code", supplier.Code);
-            updateCodeCommand.Parameters.AddWithValue("@Id", newId);
-            updateCodeCommand.ExecuteNonQuery();
-        }
+            try
+            {
+                using var insertCommand = lease.CreateCommand();
+                insertCommand.CommandText = """
+                    INSERT INTO Suppliers (Code, Name, Contact, MainCategory, Status)
+                    VALUES (@Code, @Name, @Contact, @MainCategory, @Status);
+                    SELECT last_insert_rowid();
+                    """;
+                insertCommand.Parameters.AddWithValue("@Code", resolvedCode);
+                insertCommand.Parameters.AddWithValue("@Name", supplier.Name);
+                insertCommand.Parameters.AddWithValue("@Contact", supplier.Contact);
+                insertCommand.Parameters.AddWithValue("@MainCategory", supplier.MainCategory);
+                insertCommand.Parameters.AddWithValue("@Status", (int)supplier.Status);
 
-        transaction.Commit();
+                var insertedId = Convert.ToInt32(insertCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
+                return (insertedId, resolvedCode);
+            }
+            catch (SqliteException ex) when (IsUniqueConstraintViolation(ex))
+            {
+                throw new InvalidOperationException("Ya existe un proveedor con el mismo código.", ex);
+            }
+        });
+
+        // Mutate the in-memory entity only after the transaction has succeeded.
+        supplier.AssignId(newId, persistedCode);
     }
 
     /// <inheritdoc />
@@ -144,8 +144,8 @@ public class SqliteSupplierRepository : ISupplierRepository
     {
         ArgumentNullException.ThrowIfNull(supplier);
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
             UPDATE Suppliers
             SET Code = @Code,
@@ -156,23 +156,83 @@ public class SqliteSupplierRepository : ISupplierRepository
             WHERE Id = @Id;
             """;
         command.Parameters.AddWithValue("@Id", supplier.Id);
-        command.Parameters.AddWithValue("@Code", supplier.Code);
+        command.Parameters.AddWithValue("@Code", supplier.Code.Trim());
         command.Parameters.AddWithValue("@Name", supplier.Name);
         command.Parameters.AddWithValue("@Contact", supplier.Contact);
         command.Parameters.AddWithValue("@MainCategory", supplier.MainCategory);
         command.Parameters.AddWithValue("@Status", (int)supplier.Status);
-        command.ExecuteNonQuery();
+
+        try
+        {
+            var rowsAffected = command.ExecuteNonQuery();
+            if (rowsAffected == 0)
+                throw new InvalidOperationException($"No se encontró el proveedor Id={supplier.Id} para actualizar.");
+        }
+        catch (SqliteException ex) when (IsUniqueConstraintViolation(ex))
+        {
+            throw new InvalidOperationException("Ya existe un proveedor con el mismo código.", ex);
+        }
     }
 
     /// <inheritdoc />
     public void Delete(int id)
     {
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = "DELETE FROM Suppliers WHERE Id = @Id;";
         command.Parameters.AddWithValue("@Id", id);
-        command.ExecuteNonQuery();
+        try
+        {
+            command.ExecuteNonQuery();
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == SqliteConstraintErrorCode)
+        {
+            throw new InvalidOperationException(
+                "No se puede eliminar un proveedor que tiene productos asociados.",
+                ex);
+        }
     }
+
+    private static string ResolveNextAvailableCode(SqliteConnectionLease lease)
+    {
+        int startSequence;
+        using (var seqCommand = lease.CreateCommand())
+        {
+            seqCommand.CommandText = """
+                SELECT MAX(
+                    COALESCE((SELECT MAX(Id) FROM Suppliers), 0),
+                    COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'Suppliers'), 0)
+                ) + 1;
+                """;
+            startSequence = Convert.ToInt32(seqCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
+        }
+
+        var existingCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var codesCommand = lease.CreateCommand())
+        {
+            codesCommand.CommandText = "SELECT Code FROM Suppliers WHERE Code LIKE 'PRV-%';";
+            using var reader = codesCommand.ExecuteReader();
+            while (reader.Read())
+            {
+                existingCodes.Add(reader.GetString(0));
+            }
+        }
+
+        var candidate = Math.Max(1, startSequence);
+        while (true)
+        {
+            var candidateCode = Supplier.FormatDefaultCode(candidate);
+            if (!existingCodes.Contains(candidateCode))
+                return candidateCode;
+
+            candidate = checked(candidate + 1);
+        }
+    }
+
+    private static bool IsUniqueConstraintViolation(SqliteException ex) =>
+        ex.SqliteExtendedErrorCode == SqliteConstraintUniqueExtendedErrorCode
+        || (ex.SqliteErrorCode == SqliteConstraintErrorCode
+            && ex.Message.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase));
 
     private static Supplier MapSupplier(SqliteDataReader reader)
     {

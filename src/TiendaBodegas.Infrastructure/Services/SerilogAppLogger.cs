@@ -13,7 +13,7 @@ namespace TiendaBodegas.Infrastructure.Services;
 public class SerilogAppLogger : IAppLogger, IDisposable
 {
     private readonly Logger _logger;
-    private bool _disposed;
+    private int _disposed;
 
     /// <summary>
     /// Gets the directory where daily rolling log files (<c>stockflow-*.log</c>) are written.
@@ -47,21 +47,21 @@ public class SerilogAppLogger : IAppLogger, IDisposable
     /// <inheritdoc />
     public void Info(string message)
     {
-        if (!_disposed)
+        if (Volatile.Read(ref _disposed) == 0)
             _logger.Information("{Message}", message);
     }
 
     /// <inheritdoc />
     public void Warning(string message)
     {
-        if (!_disposed)
+        if (Volatile.Read(ref _disposed) == 0)
             _logger.Warning("{Message}", message);
     }
 
     /// <inheritdoc />
     public void Error(string message, Exception? exception = null)
     {
-        if (_disposed)
+        if (Volatile.Read(ref _disposed) != 0)
             return;
 
         if (exception != null)
@@ -75,10 +75,9 @@ public class SerilogAppLogger : IAppLogger, IDisposable
     /// </summary>
     public void Dispose()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
-        _disposed = true;
         _logger.Dispose();
         GC.SuppressFinalize(this);
     }

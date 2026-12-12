@@ -77,7 +77,7 @@ public class JsonDataContext
             var json = File.ReadAllText(movementsPath);
             var loadedMovements = JsonSerializer.Deserialize<List<StockMovement>>(json) ?? new();
             StockMovements = loadedMovements
-                .Where(m => m.MovementType is MovementType.Entry or MovementType.Exit)
+                .Where(m => m is null || m.MovementType is MovementType.Entry or MovementType.Exit)
                 .ToList();
         }
 

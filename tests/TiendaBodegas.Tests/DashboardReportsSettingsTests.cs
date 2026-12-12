@@ -48,32 +48,42 @@ public class DashboardReportsSettingsTests : IDisposable
         var dashboardVm = provider.GetRequiredService<DashboardViewModel>();
         var inventoryVm = provider.GetRequiredService<InventoryViewModel>();
 
+        var inventoryService = provider.GetRequiredService<IInventoryService>();
+        var allItems = inventoryService.GetProductStockSummary().ToList();
+        var expectedAlertsCount = allItems.Count(item => item.IsLowStock || item.IsOutOfStock);
+        var expectedTopCategory = allItems
+            .GroupBy(item => item.Category, StringComparer.OrdinalIgnoreCase)
+            .Select(group => (Category: group.Key, TotalUnits: group.Sum(i => i.TotalStock)))
+            .OrderByDescending(entry => entry.TotalUnits)
+            .ThenBy(entry => entry.Category, StringComparer.OrdinalIgnoreCase)
+            .First();
+
         mainVm.ShowDashboardCommand.Execute(null);
 
         Assert.IsType<DashboardViewModel>(mainVm.CurrentViewModel);
         Assert.Equal(4, dashboardVm.CategoryDistributions.Count);
         Assert.False(dashboardVm.HasNoCategories);
         Assert.False(dashboardVm.HasNoAlerts);
-        Assert.Equal(5, dashboardVm.TotalAlertsCount);
-        Assert.Equal(5, dashboardVm.CriticalAlerts.Count);
+        Assert.Equal(expectedAlertsCount, dashboardVm.TotalAlertsCount);
+        Assert.Equal(Math.Min(5, expectedAlertsCount), dashboardVm.CriticalAlerts.Count);
 
         var topCategory = dashboardVm.CategoryDistributions[0];
-        Assert.Equal("Hogar", topCategory.Category);
-        Assert.Equal(213, topCategory.TotalUnits);
+        Assert.Equal(expectedTopCategory.Category, topCategory.Category);
+        Assert.Equal(expectedTopCategory.TotalUnits, topCategory.TotalUnits);
         Assert.Equal(100.0, topCategory.Percentage);
-        Assert.Equal("213 uds.", topCategory.UnitsLabel);
+        Assert.Equal($"{expectedTopCategory.TotalUnits} uds.", topCategory.UnitsLabel);
 
         Assert.Equal(0, dashboardVm.CriticalAlerts[0].TotalStock);
 
         dashboardVm.ReviewCriticalProductsCommand.Execute(null);
         Assert.IsType<InventoryViewModel>(mainVm.CurrentViewModel);
         Assert.True(mainVm.IsInventoryActive);
-        Assert.Equal(5, inventoryVm.FilteredItemsCount);
+        Assert.Equal(expectedAlertsCount, inventoryVm.FilteredItemsCount);
 
         mainVm.ShowDashboardCommand.Execute(null);
         dashboardVm.GoToInventoryCommand.Execute(null);
         Assert.IsType<InventoryViewModel>(mainVm.CurrentViewModel);
-        Assert.Equal(12, inventoryVm.TotalProductsCount);
+        Assert.Equal(allItems.Count, inventoryVm.TotalProductsCount);
     }
 
     /// <summary>
@@ -171,7 +181,7 @@ public class DashboardReportsSettingsTests : IDisposable
 
         reportsVm.GenerateLowRotationReportCommand.Execute(null);
         Assert.True(reportsVm.HasGeneratedAudit);
-        Assert.Equal(2, reportsVm.LowRotationItems.Count);
+        Assert.Equal(4, reportsVm.LowRotationItems.Count);
         Assert.False(reportsVm.HasNoLowRotationItems);
 
         dialogStub.NextSavePath = auditPath;
@@ -210,6 +220,10 @@ public class DashboardReportsSettingsTests : IDisposable
             Assert.NotEmpty(settingsVm.GetErrors(nameof(SettingsViewModel.BusinessName)).Cast<string>());
             Assert.NotEmpty(settingsVm.GetErrors(nameof(SettingsViewModel.LowStockThresholdText)).Cast<string>());
 
+            var expectedUsdTotal = inventory.GetProductStockSummary().Sum(item => item.SalePrice * item.TotalStock);
+            var expectedCopFormatted = CurrencyFormatter.Format(expectedUsdTotal * 4000m, "COP", includeCodePrefix: false);
+            var expectedEurFormatted = CurrencyFormatter.Format(expectedUsdTotal, "EUR", includeCodePrefix: false);
+
             // Switch USD -> COP at 1 USD = 4,000 COP
             settingsVm.BusinessName = "Bodega Central Norte";
             settingsVm.SelectedCurrencyCode = "COP";
@@ -223,7 +237,7 @@ public class DashboardReportsSettingsTests : IDisposable
             Assert.Equal("$", inventoryVm.CurrencySymbol);
             Assert.Equal("PRECIO COMPRA (COP)", inventoryVm.PurchasePriceHeader);
             Assert.Equal("PRECIO VENTA (COP)", inventoryVm.SalePriceHeader);
-            Assert.Equal("$10,420,400", inventoryVm.FormattedEstimatedValue);
+            Assert.Equal(expectedCopFormatted, inventoryVm.FormattedEstimatedValue);
 
             var coffeeInCop = catalog.GetAllProducts().First(p => p.SKU == "SKU-10482");
             Assert.Equal(34000m, coffeeInCop.PurchasePrice);
@@ -267,7 +281,7 @@ public class DashboardReportsSettingsTests : IDisposable
             Assert.Equal("€", inventoryVm.CurrencySymbol);
             Assert.Equal("PRECIO COMPRA (EUR)", inventoryVm.PurchasePriceHeader);
             Assert.Equal("PRECIO VENTA (EUR)", inventoryVm.SalePriceHeader);
-            Assert.Equal("€2,605.10", inventoryVm.FormattedEstimatedValue);
+            Assert.Equal(expectedEurFormatted, inventoryVm.FormattedEstimatedValue);
             Assert.Equal("EUR", movementsVm.CurrencyCode);
             Assert.Equal("€", movementsVm.CurrencySymbol);
 
@@ -293,11 +307,17 @@ public class DashboardReportsSettingsTests : IDisposable
             var reloadedInventoryVm = reloadedProvider.GetRequiredService<InventoryViewModel>();
             var reloadedCatalog = reloadedProvider.GetRequiredService<ICatalogService>();
 
+            var reloadedInventory = reloadedProvider.GetRequiredService<IInventoryService>();
+            var expectedReloadedEurFormatted = CurrencyFormatter.Format(
+                reloadedInventory.GetProductStockSummary().Sum(item => item.SalePrice * item.TotalStock),
+                "EUR",
+                includeCodePrefix: false);
+
             Assert.Equal("Bodega Central Norte", reloadedSettingsVm.BusinessName);
             Assert.Equal("EUR", reloadedSettingsVm.SelectedCurrencyCode);
             Assert.Equal("15", reloadedSettingsVm.LowStockThresholdText);
             Assert.Equal("EUR", reloadedInventoryVm.CurrencyCode);
-            Assert.Equal("€2,605.10", reloadedInventoryVm.FormattedEstimatedValue);
+            Assert.Equal(expectedReloadedEurFormatted, reloadedInventoryVm.FormattedEstimatedValue);
 
             var reloadedCoffee = reloadedCatalog.GetAllProducts().First(p => p.SKU == "SKU-10482");
             Assert.Equal(8.50m, reloadedCoffee.PurchasePrice);
@@ -379,6 +399,101 @@ public class DashboardReportsSettingsTests : IDisposable
         var fallbackQuote = await offlineService.GetExchangeRateAsync("USD", "COP");
         Assert.True(fallbackQuote.IsFallback);
         Assert.Equal(4200m, fallbackQuote.Rate);
+    }
+
+    [Fact]
+    public async Task DailyExchangeRateService_EnforcesWhitelistSizeCapDatePinnedSecondaryAndSanityBounds()
+    {
+        var today = new DateOnly(2026, 12, 10);
+        var requests = new List<Uri>();
+
+        var handler = new StubHttpMessageHandler(request =>
+        {
+            requests.Add(request.RequestUri!);
+            if (request.RequestUri!.Host.Contains("open.er-api.com", StringComparison.OrdinalIgnoreCase))
+            {
+                // Oversized body (> 256 KB) must be rejected without crashing.
+                var oversizedJson = "{\"result\":\"success\",\"rates\":{\"COP\":4100},\"pad\":\""
+                    + new string('A', DailyExchangeRateService.MaxResponseBytes + 1024)
+                    + "\"}";
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(oversizedJson, Encoding.UTF8, "application/json")
+                };
+            }
+
+            // Secondary returns an absurd out-of-bounds rate (0.0000001).
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"date":"2026-12-10","usd":{"cop":0.0000001}}""", Encoding.UTF8, "application/json")
+            };
+        });
+
+        using var client = new HttpClient(handler);
+        var service = new DailyExchangeRateService(client, () => today);
+
+        // Unsupported currency is rejected before any HTTP call.
+        await Assert.ThrowsAsync<ArgumentException>(() => service.GetExchangeRateAsync("BTC", "COP"));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.GetExchangeRateAsync("USD", "../etc"));
+        Assert.Empty(requests);
+
+        // Oversized primary + anomalous secondary fall back cleanly to local reference rate.
+        var quote = await service.GetExchangeRateAsync("USD", "COP");
+        Assert.True(quote.IsFallback);
+        Assert.Equal(4200m, quote.Rate);
+        Assert.Equal(2, requests.Count);
+        Assert.Contains("@2026-12-10", requests[1].AbsoluteUri, StringComparison.Ordinal);
+        Assert.DoesNotContain("@latest", requests[1].AbsoluteUri, StringComparison.Ordinal);
+
+        // Extreme rate (999999999999) is also rejected by sanity bounds.
+        var extremeHandler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"result":"success","rates":{"COP":999999999999}}""", Encoding.UTF8, "application/json")
+        });
+        using var extremeClient = new HttpClient(extremeHandler);
+        var extremeService = new DailyExchangeRateService(extremeClient, () => today);
+        var safeQuote = await extremeService.GetExchangeRateAsync("USD", "COP");
+        Assert.True(safeQuote.IsFallback);
+        Assert.Equal(4200m, safeQuote.Rate);
+    }
+
+    [Fact]
+    public async Task SettingsManager_RejectsAnomalousRateAndCreatesPreventiveBackupBeforeCurrencyConversion()
+    {
+        var anomalousRates = new StubExchangeRateService(new Dictionary<(string From, string To), decimal>
+        {
+            [("USD", "COP")] = 1_000_000_000m
+        });
+
+        using (var badProvider = BuildSeededProvider(anomalousRates))
+        {
+            var settingsService = badProvider.GetRequiredService<ISettingsService>();
+            var catalogService = badProvider.GetRequiredService<ICatalogService>();
+            var originalPrice = catalogService.GetAllProducts().First().SalePrice;
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                settingsService.UpdateSettingsAsync("Almacén Central", "COP", 10));
+
+            Assert.Equal("USD", settingsService.GetSettings().CurrencyCode);
+            Assert.Equal(originalPrice, catalogService.GetAllProducts().First().SalePrice);
+        }
+
+        // Valid currency conversion creates a preventive pre-currency-*.db backup before mutating prices.
+        var validRates = new StubExchangeRateService(new Dictionary<(string From, string To), decimal>
+        {
+            [("USD", "COP")] = 4000m
+        });
+        using var goodProvider = BuildSeededProvider(validRates);
+        var goodSettings = goodProvider.GetRequiredService<ISettingsService>();
+        var backupService = goodProvider.GetRequiredService<IDatabaseBackupService>();
+
+        var result = await goodSettings.UpdateSettingsAsync("Almacén Central", "COP", 10);
+        Assert.True(result.CurrencyConverted);
+
+        var backupDir = Path.Combine(backupService.ActiveDataDirectory, "backups");
+        Assert.True(Directory.Exists(backupDir));
+        var preventiveBackups = Directory.GetFiles(backupDir, "pre-currency-USD-COP-*.db");
+        Assert.Single(preventiveBackups);
     }
 
     /// <summary>
@@ -505,6 +620,186 @@ public class DashboardReportsSettingsTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Regression test for AUD-031: verifies <see cref="DailyExchangeRateService"/> handles timeouts, malformed JSON,
+    /// invalid rates, same-day cache hits, and day-rollover cache invalidation cleanly.
+    /// </summary>
+    [Fact]
+    public async Task DailyExchangeRateService_HandlesTimeoutMalformedJsonInvalidRatesAndDayRollover()
+    {
+        var currentDay = new DateOnly(2026, 11, 10);
+        var mode = "timeout";
+        var requestCount = 0;
+
+        using var handler = new DelegateHttpMessageHandler(request =>
+        {
+            requestCount++;
+            return mode switch
+            {
+                "timeout" => throw new TaskCanceledException("Simulated HTTP timeout"),
+                "malformed" => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{not valid json", Encoding.UTF8, "application/json")
+                },
+                "negative" => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """{"result":"success","rates":{"COP":-4100}}""",
+                        Encoding.UTF8,
+                        "application/json")
+                },
+                "day1" => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """{"result":"success","rates":{"COP":4100}}""",
+                        Encoding.UTF8,
+                        "application/json")
+                },
+                _ => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """{"result":"success","rates":{"COP":4150}}""",
+                        Encoding.UTF8,
+                        "application/json")
+                }
+            };
+        });
+        using var httpClient = new HttpClient(handler);
+        var service = new DailyExchangeRateService(httpClient, () => currentDay);
+
+        var timeoutQuote = await service.GetExchangeRateAsync("USD", "COP");
+        Assert.True(timeoutQuote.IsFallback);
+        Assert.True(timeoutQuote.Rate > 0m);
+
+        mode = "malformed";
+        var malformedQuote = await service.GetExchangeRateAsync("USD", "COP");
+        Assert.True(malformedQuote.IsFallback);
+
+        mode = "negative";
+        var negativeQuote = await service.GetExchangeRateAsync("USD", "COP");
+        Assert.True(negativeQuote.IsFallback);
+
+        mode = "day1";
+        requestCount = 0;
+        var day1First = await service.GetExchangeRateAsync("USD", "COP");
+        var day1Second = await service.GetExchangeRateAsync("USD", "COP");
+        Assert.False(day1First.IsFallback);
+        Assert.Equal(4100m, day1First.Rate);
+        Assert.Equal(4100m, day1Second.Rate);
+        Assert.Equal(1, requestCount);
+
+        currentDay = currentDay.AddDays(1);
+        mode = "day2";
+        var day2Quote = await service.GetExchangeRateAsync("USD", "COP");
+        Assert.False(day2Quote.IsFallback);
+        Assert.Equal(4150m, day2Quote.Rate);
+        Assert.Equal(2, requestCount);
+    }
+
+    /// <summary>
+    /// Regression test for AUD-032: offline fallback exchange rates must not rewrite catalog prices silently;
+    /// SettingsManager rejects them unless explicitly allowed and SettingsViewModel prompts for confirmation.
+    /// </summary>
+    [Fact]
+    public async Task CurrencyConversion_WithOfflineFallbackRate_RequiresExplicitConfirmation()
+    {
+        var fallbackRateService = new FallbackOnlyExchangeRateService(4200m);
+        using var provider = BuildSeededProvider(fallbackRateService);
+
+        var auth = provider.GetRequiredService<IAuthService>();
+        auth.RegisterInitialAdministrator("admin", "Admin", "ClaveAdmin123");
+
+        var settingsService = provider.GetRequiredService<ISettingsService>();
+        var catalog = provider.GetRequiredService<ICatalogService>();
+        var product = catalog.CreateProduct("Aceite 1L", "ACE-032", "Alimentos", null, 5m, 10m);
+
+        // Direct call without explicit allowFallbackRate must fail without mutating currency or prices.
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            settingsService.UpdateSettingsAsync("Almacén Central", "COP", 10));
+        Assert.Equal("USD", settingsService.GetSettings().CurrencyCode);
+        Assert.Equal(10m, catalog.GetAllProducts().Single(p => p.Id == product.Id).SalePrice);
+
+        // SettingsViewModel with user cancelling confirmation must keep USD and original prices.
+        var dialog = new StubReportsDialogService { ConfirmResult = false };
+        var vm = new SettingsViewModel(settingsService, fallbackRateService, dialogService: dialog);
+        vm.SelectedCurrencyCode = "COP";
+        await vm.SaveSettingsAsync();
+
+        Assert.True(vm.IsErrorMessage);
+        Assert.Contains("cancelado", vm.StatusMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("USD", settingsService.GetSettings().CurrencyCode);
+        Assert.Equal(10m, catalog.GetAllProducts().Single(p => p.Id == product.Id).SalePrice);
+
+        // SettingsViewModel with explicit user confirmation converts catalog and persists COP.
+        dialog.ConfirmResult = true;
+        await vm.SaveSettingsAsync();
+
+        Assert.False(vm.IsErrorMessage);
+        Assert.Equal("COP", settingsService.GetSettings().CurrencyCode);
+        Assert.Equal(42000m, catalog.GetAllProducts().Single(p => p.Id == product.Id).SalePrice);
+    }
+
+    /// <summary>
+    /// Regression test for AUD-038: invoking ReportsViewModel.LoadData() under a non-admin Seller session must
+    /// handle RBAC InvalidOperationException cleanly inside PopulateEmployeeAudit/PopulateModifications instead of crashing.
+    /// </summary>
+    [Fact]
+    public void ReportsViewModel_LoadDataAsSeller_HandlesUnauthorizedEmployeeAuditGracefully()
+    {
+        using var provider = BuildSeededProvider();
+        var auth = provider.GetRequiredService<IAuthService>();
+        var userService = provider.GetRequiredService<IUserService>();
+
+        auth.RegisterInitialAdministrator("admin", "Admin", "ClaveAdmin123");
+        userService.CreateUser("vendedor1", "Vendedor Uno", "ClaveVend123", UserRole.Seller);
+
+        var reportsVm = provider.GetRequiredService<ReportsViewModel>();
+        reportsVm.GenerateEmployeeAuditReportCommand.Execute(null);
+        Assert.True(reportsVm.HasGeneratedEmployeeAudit);
+
+        auth.Logout();
+        auth.Login("vendedor1", "ClaveVend123");
+
+        // Secondary entry points into PopulateEmployeeAudit() must catch RBAC InvalidOperationException cleanly.
+        reportsVm.LoadData();
+
+        Assert.True(reportsVm.IsErrorMessage);
+        Assert.Empty(reportsVm.EmployeeAuditEvents);
+        Assert.Empty(reportsVm.EmployeeAuditSummaries);
+        Assert.Empty(reportsVm.ModificationItems);
+    }
+
+    private sealed class FallbackOnlyExchangeRateService : IExchangeRateService
+    {
+        private readonly decimal _rate;
+        public FallbackOnlyExchangeRateService(decimal rate) => _rate = rate;
+
+        public Task<ExchangeRateQuote> GetExchangeRateAsync(
+            string fromCurrency,
+            string toCurrency,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new ExchangeRateQuote(
+                fromCurrency,
+                toCurrency,
+                _rate,
+                DateOnly.FromDateTime(DateTime.Today),
+                "Tasa de referencia local",
+                IsFallback: true));
+        }
+    }
+
+    private sealed class DelegateHttpMessageHandler : HttpMessageHandler
+    {
+        private readonly Func<HttpRequestMessage, HttpResponseMessage> _responder;
+
+        public DelegateHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder)
+            => _responder = responder;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(_responder(request));
+    }
+
     private ServiceProvider BuildSeededProvider(IExchangeRateService? exchangeRateService = null)
     {
         var provider = BuildServiceProviderOnly(exchangeRateService);
@@ -516,6 +811,7 @@ public class DashboardReportsSettingsTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddTiendaBodegasServices(_tempDirectory);
+        services.AddOfflineTestExchangeRates();
         if (exchangeRateService != null)
             services.AddSingleton(exchangeRateService);
         return services.BuildServiceProvider();
@@ -526,6 +822,7 @@ public class DashboardReportsSettingsTests : IDisposable
     /// </summary>
     public void Dispose()
     {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         if (Directory.Exists(_tempDirectory))
             Directory.Delete(_tempDirectory, recursive: true);
     }
@@ -533,11 +830,12 @@ public class DashboardReportsSettingsTests : IDisposable
     private sealed class StubReportsDialogService : IDialogService
     {
         public string? NextSavePath { get; set; }
+        public bool ConfirmResult { get; set; }
 
         public bool ShowProductForm(ProductFormViewModel viewModel) => false;
         public bool ShowSupplierForm(SupplierFormViewModel viewModel) => false;
         public bool ShowMovementForm(MovementFormViewModel viewModel) => false;
-        public bool Confirm(string message, string title) => false;
+        public bool Confirm(string message, string title) => ConfirmResult;
         public string? ShowSaveFileDialog(string defaultFileName, string filter) => NextSavePath;
     }
 

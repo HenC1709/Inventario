@@ -125,9 +125,11 @@ public class Product
         if (decimalPlaces is < 0 or > 4)
             throw new ArgumentOutOfRangeException(nameof(decimalPlaces), "Los decimales deben estar entre 0 y 4.");
 
-        PurchasePrice = Math.Round(PurchasePrice * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+        var minPositivePrice = decimalPlaces == 0 ? 1m : (decimal)Math.Pow(10, -decimalPlaces);
+        var convertedPurchasePrice = Math.Round(PurchasePrice * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+        PurchasePrice = PurchasePrice > 0m && convertedPurchasePrice == 0m ? minPositivePrice : convertedPurchasePrice;
+
         var convertedSalePrice = Math.Round(SalePrice * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
-        var minPositiveSalePrice = decimalPlaces == 0 ? 1m : (decimal)Math.Pow(10, -decimalPlaces);
-        SalePrice = SalePrice > 0m && convertedSalePrice == 0m ? minPositiveSalePrice : convertedSalePrice;
+        SalePrice = SalePrice > 0m && convertedSalePrice == 0m ? minPositivePrice : convertedSalePrice;
     }
 }

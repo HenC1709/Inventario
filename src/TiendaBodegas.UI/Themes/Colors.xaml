@@ -66,6 +66,10 @@
     <Color x:Key="Cool700Color">#163B5C</Color>
     <Color x:Key="Cool800Color">#0F2A42</Color>
 
+    <Color x:Key="PrimaryActionColor">#1E4E79</Color>
+    <Color x:Key="PrimaryActionHoverColor">#163B5C</Color>
+    <Color x:Key="PrimaryActionPressedColor">#0F2A42</Color>
+
     <SolidColorBrush x:Key="Cool50Brush" Color="{StaticResource Cool50Color}" />
     <SolidColorBrush x:Key="Cool100Brush" Color="{StaticResource Cool100Color}" />
     <SolidColorBrush x:Key="Cool200Brush" Color="{StaticResource Cool200Color}" />
@@ -73,6 +77,9 @@
     <SolidColorBrush x:Key="Cool600Brush" Color="{StaticResource Cool600Color}" />
     <SolidColorBrush x:Key="Cool700Brush" Color="{StaticResource Cool700Color}" />
     <SolidColorBrush x:Key="Cool800Brush" Color="{StaticResource Cool800Color}" />
+    <SolidColorBrush x:Key="PrimaryActionBrush" Color="{StaticResource PrimaryActionColor}" />
+    <SolidColorBrush x:Key="PrimaryActionHoverBrush" Color="{StaticResource PrimaryActionHoverColor}" />
+    <SolidColorBrush x:Key="PrimaryActionPressedBrush" Color="{StaticResource PrimaryActionPressedColor}" />
 
     <!-- ==================== SEMANTIC STATUS TOKENS ==================== -->
     <Color x:Key="SuccessBgColor">#D1FAE5</Color>
@@ -103,6 +110,123 @@
     <SolidColorBrush x:Key="DangerTextBrush" Color="{StaticResource DangerTextColor}" />
     <SolidColorBrush x:Key="DangerStrongBrush" Color="{StaticResource DangerStrongColor}" />
 
+    <!-- ==================== VIVID FEEDBACK TOKENS (TABS & BADGES) ==================== -->
+    <Color x:Key="FeedAmberBgColor">#FFF1E0</Color>
+    <Color x:Key="FeedAmberBorderColor">#FB923C</Color>
+    <Color x:Key="FeedAmberAccentColor">#EA580C</Color>
+    <Color x:Key="FeedAmberTextColor">#9A3412</Color>
+    <SolidColorBrush x:Key="FeedAmberBgBrush" Color="{StaticResource FeedAmberBgColor}" />
+    <SolidColorBrush x:Key="FeedAmberBorderBrush" Color="{StaticResource FeedAmberBorderColor}" />
+    <SolidColorBrush x:Key="FeedAmberAccentBrush" Color="{StaticResource FeedAmberAccentColor}" />
+    <SolidColorBrush x:Key="FeedAmberTextBrush" Color="{StaticResource FeedAmberTextColor}" />
+
+    <Color x:Key="FeedBlueBgColor">#E0EEFF</Color>
+    <Color x:Key="FeedBlueBorderColor">#60A5FA</Color>
+    <Color x:Key="FeedBlueAccentColor">#2563EB</Color>
+    <Color x:Key="FeedBlueTextColor">#1D4ED8</Color>
+    <SolidColorBrush x:Key="FeedBlueBgBrush" Color="{StaticResource FeedBlueBgColor}" />
+    <SolidColorBrush x:Key="FeedBlueBorderBrush" Color="{StaticResource FeedBlueBorderColor}" />
+    <SolidColorBrush x:Key="FeedBlueAccentBrush" Color="{StaticResource FeedBlueAccentColor}" />
+    <SolidColorBrush x:Key="FeedBlueTextBrush" Color="{StaticResource FeedBlueTextColor}" />
+
+    <Color x:Key="FeedGreenBgColor">#DCFCE7</Color>
+    <Color x:Key="FeedGreenBorderColor">#4ADE80</Color>
+    <Color x:Key="FeedGreenAccentColor">#16A34A</Color>
+    <Color x:Key="FeedGreenTextColor">#166534</Color>
+    <SolidColorBrush x:Key="FeedGreenBgBrush" Color="{StaticResource FeedGreenBgColor}" />
+    <SolidColorBrush x:Key="FeedGreenBorderBrush" Color="{StaticResource FeedGreenBorderColor}" />
+    <SolidColorBrush x:Key="FeedGreenAccentBrush" Color="{StaticResource FeedGreenAccentColor}" />
+    <SolidColorBrush x:Key="FeedGreenTextBrush" Color="{StaticResource FeedGreenTextColor}" />
+
+    <Color x:Key="FeedRedBgColor">#FEE2E2</Color>
+    <Color x:Key="FeedRedRowBgColor">#FEF2F2</Color>
+    <Color x:Key="FeedRedBorderColor">#F87171</Color>
+    <Color x:Key="FeedRedAccentColor">#DC2626</Color>
+    <Color x:Key="FeedRedTextColor">#991B1B</Color>
+    <SolidColorBrush x:Key="FeedRedBgBrush" Color="{StaticResource FeedRedBgColor}" />
+    <SolidColorBrush x:Key="FeedRedRowBgBrush" Color="{StaticResource FeedRedRowBgColor}" />
+    <SolidColorBrush x:Key="FeedRedBorderBrush" Color="{StaticResource FeedRedBorderColor}" />
+    <SolidColorBrush x:Key="FeedRedAccentBrush" Color="{StaticResource FeedRedAccentColor}" />
+    <SolidColorBrush x:Key="FeedRedTextBrush" Color="{StaticResource FeedRedTextColor}" />
+
+    <!-- ==================== AUDIT SEMANTIC PALETTE ==================== -->
+    <Color x:Key="AuditAccentColor">#B44B12</Color>
+    <Color x:Key="AuditBgColor">#FFF3E6</Color>
+    <Color x:Key="AuditBorderColor">#F6C394</Color>
+    <Color x:Key="AuditTextColor">#9A3412</Color>
+    <SolidColorBrush x:Key="AuditAccentBrush" Color="{StaticResource AuditAccentColor}" />
+    <SolidColorBrush x:Key="AuditBgBrush" Color="{StaticResource AuditBgColor}" />
+    <SolidColorBrush x:Key="AuditBorderBrush" Color="{StaticResource AuditBorderColor}" />
+    <SolidColorBrush x:Key="AuditTextBrush" Color="{StaticResource AuditTextColor}" />
+
+    <Color x:Key="AuditSaleBgColor">#E6F7F0</Color>
+    <Color x:Key="AuditSaleBorderColor">#9EDBC2</Color>
+    <Color x:Key="AuditSaleTextColor">#0E6648</Color>
+    <SolidColorBrush x:Key="AuditSaleBgBrush" Color="{StaticResource AuditSaleBgColor}" />
+    <SolidColorBrush x:Key="AuditSaleBorderBrush" Color="{StaticResource AuditSaleBorderColor}" />
+    <SolidColorBrush x:Key="AuditSaleTextBrush" Color="{StaticResource AuditSaleTextColor}" />
+
+    <Color x:Key="AuditInventoryBgColor">#EBF3FE</Color>
+    <Color x:Key="AuditInventoryBorderColor">#A8C8F8</Color>
+    <Color x:Key="AuditInventoryTextColor">#1D4E89</Color>
+    <SolidColorBrush x:Key="AuditInventoryBgBrush" Color="{StaticResource AuditInventoryBgColor}" />
+    <SolidColorBrush x:Key="AuditInventoryBorderBrush" Color="{StaticResource AuditInventoryBorderColor}" />
+    <SolidColorBrush x:Key="AuditInventoryTextBrush" Color="{StaticResource AuditInventoryTextColor}" />
+
+    <Color x:Key="AuditCreditBgColor">#F3ECFD</Color>
+    <Color x:Key="AuditCreditBorderColor">#CBB5F2</Color>
+    <Color x:Key="AuditCreditTextColor">#5B3296</Color>
+    <SolidColorBrush x:Key="AuditCreditBgBrush" Color="{StaticResource AuditCreditBgColor}" />
+    <SolidColorBrush x:Key="AuditCreditBorderBrush" Color="{StaticResource AuditCreditBorderColor}" />
+    <SolidColorBrush x:Key="AuditCreditTextBrush" Color="{StaticResource AuditCreditTextColor}" />
+
+    <Color x:Key="AuditDispatchBgColor">#E6F7F8</Color>
+    <Color x:Key="AuditDispatchBorderColor">#99DCE2</Color>
+    <Color x:Key="AuditDispatchTextColor">#0F626B</Color>
+    <SolidColorBrush x:Key="AuditDispatchBgBrush" Color="{StaticResource AuditDispatchBgColor}" />
+    <SolidColorBrush x:Key="AuditDispatchBorderBrush" Color="{StaticResource AuditDispatchBorderColor}" />
+    <SolidColorBrush x:Key="AuditDispatchTextBrush" Color="{StaticResource AuditDispatchTextColor}" />
+
+    <Color x:Key="AuditReversalBgColor">#FEF5E6</Color>
+    <Color x:Key="AuditReversalBorderColor">#F0CB8D</Color>
+    <Color x:Key="AuditReversalTextColor">#8A4B08</Color>
+    <SolidColorBrush x:Key="AuditReversalBgBrush" Color="{StaticResource AuditReversalBgColor}" />
+    <SolidColorBrush x:Key="AuditReversalBorderBrush" Color="{StaticResource AuditReversalBorderColor}" />
+    <SolidColorBrush x:Key="AuditReversalTextBrush" Color="{StaticResource AuditReversalTextColor}" />
+
+    <Color x:Key="AuditCancelBgColor">#FDECEF</Color>
+    <Color x:Key="AuditCancelBorderColor">#F2B4BC</Color>
+    <Color x:Key="AuditCancelTextColor">#A61C2B</Color>
+    <SolidColorBrush x:Key="AuditCancelBgBrush" Color="{StaticResource AuditCancelBgColor}" />
+    <SolidColorBrush x:Key="AuditCancelBorderBrush" Color="{StaticResource AuditCancelBorderColor}" />
+    <SolidColorBrush x:Key="AuditCancelTextBrush" Color="{StaticResource AuditCancelTextColor}" />
+
+    <Color x:Key="AuditNeutralBgColor">#F1F5F9</Color>
+    <Color x:Key="AuditNeutralBorderColor">#CBD5E1</Color>
+    <Color x:Key="AuditNeutralTextColor">#475569</Color>
+    <SolidColorBrush x:Key="AuditNeutralBgBrush" Color="{StaticResource AuditNeutralBgColor}" />
+    <SolidColorBrush x:Key="AuditNeutralBorderBrush" Color="{StaticResource AuditNeutralBorderColor}" />
+    <SolidColorBrush x:Key="AuditNeutralTextBrush" Color="{StaticResource AuditNeutralTextColor}" />
+
+    <Color x:Key="AuditSaleRowBgColor">#D5F5E7</Color>
+    <Color x:Key="AuditInventoryRowBgColor">#DBEAFE</Color>
+    <Color x:Key="AuditCreditRowBgColor">#EAE0FD</Color>
+    <Color x:Key="AuditDispatchRowBgColor">#D4F3F6</Color>
+    <Color x:Key="AuditReversalRowBgColor">#FDE9C4</Color>
+    <Color x:Key="AuditCancelRowBgColor">#FCDCE2</Color>
+    <SolidColorBrush x:Key="AuditSaleRowBgBrush" Color="{StaticResource AuditSaleRowBgColor}" />
+    <SolidColorBrush x:Key="AuditInventoryRowBgBrush" Color="{StaticResource AuditInventoryRowBgColor}" />
+    <SolidColorBrush x:Key="AuditCreditRowBgBrush" Color="{StaticResource AuditCreditRowBgColor}" />
+    <SolidColorBrush x:Key="AuditDispatchRowBgBrush" Color="{StaticResource AuditDispatchRowBgColor}" />
+    <SolidColorBrush x:Key="AuditReversalRowBgBrush" Color="{StaticResource AuditReversalRowBgColor}" />
+    <SolidColorBrush x:Key="AuditCancelRowBgBrush" Color="{StaticResource AuditCancelRowBgColor}" />
+
+    <!-- ==================== THEME-AWARE EXTRAS ==================== -->
+    <Color x:Key="OnAccentColor">#FFFFFF</Color>
+    <SolidColorBrush x:Key="OnAccentBrush" Color="{StaticResource OnAccentColor}" />
+    <Color x:Key="GlassSurfaceColor">#CCFFFFFF</Color>
+    <SolidColorBrush x:Key="GlassSurfaceBrush" Color="{StaticResource GlassSurfaceColor}" />
+
     <!-- ==================== SHADOWS & TYPOGRAPHY ==================== -->
     <DropShadowEffect x:Key="CardShadowEffect"
                       BlurRadius="12"
@@ -118,7 +242,8 @@
                       Opacity="0.16"
                       Color="#2D2620" />
 
-    <FontFamily x:Key="AppFontFamily">Segoe UI</FontFamily>
-    <FontFamily x:Key="MonoFontFamily">Consolas</FontFamily>
+    <FontFamily x:Key="AppFontFamily">Segoe UI Variable Text, Bahnschrift, Segoe UI</FontFamily>
+    <FontFamily x:Key="DisplayFontFamily">Bahnschrift SemiBold, Bahnschrift, Segoe UI Variable Display, Segoe UI</FontFamily>
+    <FontFamily x:Key="MonoFontFamily">Cascadia Code, Cascadia Mono, Consolas</FontFamily>
 
 </ResourceDictionary>

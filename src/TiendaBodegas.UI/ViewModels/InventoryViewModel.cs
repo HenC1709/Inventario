@@ -6,8 +6,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Application.Services;
 using TiendaBodegas.Domain.Entities;
-using TiendaBodegas.UI.Converters;
 using TiendaBodegas.UI.Services;
 
 namespace TiendaBodegas.UI.ViewModels;
@@ -25,6 +25,7 @@ public partial class InventoryViewModel : ObservableObject
     public const string StatusLowStock = "Bajo Stock";
     public const string StatusOutOfStock = "Sin Stock";
     public const string StatusAlerts = "Alertas";
+    public const string CombosCategoryName = "Combos";
 
     public const string SortSkuKey = "Sku";
     public const string SortNameKey = "Name";
@@ -39,6 +40,17 @@ public partial class InventoryViewModel : ObservableObject
     private readonly IDialogService _dialogService;
     private readonly ISettingsService? _settingsService;
     private readonly IExcelExportService? _excelExportService;
+    private readonly IPrinterService? _printerService;
+    private readonly IDispatchService? _dispatchService;
+    private readonly IAuthService? _authService;
+    private readonly IQrCodeService? _qrCodeService;
+    private readonly IQrScannerService? _qrScannerService;
+    private readonly IQrImageReader? _qrImageReader;
+    private readonly IBarcodeService? _barcodeService;
+    private readonly IPdfExportService? _pdfExportService;
+    private readonly IUnitOfWork? _unitOfWork;
+    private readonly IBarcodeScannerService? _barcodeScannerService;
+    private readonly IBarcodeImageReader? _barcodeImageReader;
 
     private List<ProductStockSummaryDto> _allItems = new();
     private List<ProductStockSummaryDto> _filteredItems = new();
@@ -75,10 +87,23 @@ public partial class InventoryViewModel : ObservableObject
     private int _filteredItemsCount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AllProductsTabLabel))]
     private int _totalProductsCount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CombosTabLabel))]
+    [NotifyPropertyChangedFor(nameof(ShowCreateFirstComboButton))]
+    private int _combosCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAllProductsTabActive))]
+    [NotifyPropertyChangedFor(nameof(EmptyResultsMessage))]
+    [NotifyPropertyChangedFor(nameof(ShowCreateFirstComboButton))]
+    private bool _isCombosTabActive;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LowStockAlertBadgeText))]
+    [NotifyPropertyChangedFor(nameof(HasLowOrOutOfStockAlerts))]
     private int _lowAndOutOfStockCount;
 
     [ObservableProperty]
@@ -104,10 +129,51 @@ public partial class InventoryViewModel : ObservableObject
     [ObservableProperty]
     private bool _isErrorMessage;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmployeeInventoryMode))]
+    [NotifyPropertyChangedFor(nameof(InventoryScopeBadgeText))]
+    private bool _canManageCatalog = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InventoryScopeBadgeText))]
+    private string _activeActorShortGuid = string.Empty;
+
+    /// <summary>Gets whether the All Products tab is currently selected.</summary>
+    public bool IsAllProductsTabActive => !IsCombosTabActive;
+
+    /// <summary>Gets the tab caption showing total inventory items.</summary>
+    public string AllProductsTabLabel => $"Todos los productos ({TotalProductsCount})";
+
+    /// <summary>Gets the tab caption showing assembled market combos.</summary>
+    public string CombosTabLabel => $"Combos de mercado ({CombosCount})";
+
+    /// <summary>Gets the contextual empty-state message for the active inventory tab.</summary>
+    public string EmptyResultsMessage => IsCombosTabActive && CombosCount == 0
+        ? "Aún no has creado ningún combo de mercado. Crea uno para agrupar productos y descontar su stock automáticamente."
+        : IsCombosTabActive
+            ? "No se encontraron combos de mercado con los filtros seleccionados."
+            : "No se encontraron productos con los filtros seleccionados.";
+
+    /// <summary>Gets whether the empty state should offer a direct button to create the first market combo.</summary>
+    public bool ShowCreateFirstComboButton => IsCombosTabActive && CombosCount == 0 && CanManageCatalog;
+
+    /// <summary>Gets whether the signed-in user is an employee operating on the shared inventory without catalog edit rights.</summary>
+    public bool IsEmployeeInventoryMode => !CanManageCatalog;
+
+    /// <summary>Gets the header status badge showing shared-inventory employee GUID tracking when applicable.</summary>
+    public string InventoryScopeBadgeText => IsEmployeeInventoryMode && !string.IsNullOrWhiteSpace(ActiveActorShortGuid)
+        ? $"Inventario compartido · ID {ActiveActorShortGuid}"
+        : "Sincronizado localmente";
+
     /// <summary>
     /// Raised whenever the total number of catalog products changes so shell badges stay synchronized.
     /// </summary>
     public event Action<int>? TotalProductCountChanged;
+
+    /// <summary>
+    /// Raised whenever a new pending dispatch is created from an inventory row so shell badges refresh.
+    /// </summary>
+    public event Action? DispatchCreated;
 
     /// <summary>
     /// Gets the selectable category filter options including "Categoría: Todas".
@@ -145,7 +211,7 @@ public partial class InventoryViewModel : ObservableObject
     /// Gets the total inventory sale valuation formatted according to the active currency.
     /// </summary>
     public string FormattedEstimatedValue =>
-        CurrencyAmountConverter.Format(EstimatedTotalValue, CurrencyCode, includeCodePrefix: false);
+        CurrencyFormatter.Format(EstimatedTotalValue, CurrencyCode, includeCodePrefix: false);
 
     /// <summary>
     /// Gets the Purchase Price column header text including the active currency code.
@@ -161,6 +227,64 @@ public partial class InventoryViewModel : ObservableObject
     /// Gets the attention badge caption shown inside the low-stock KPI card.
     /// </summary>
     public string LowStockAlertBadgeText => LowAndOutOfStockCount > 0 ? "¡Atención!" : "Óptimo";
+
+    /// <summary>
+    /// Gets whether at least one product currently has low or zero stock and warrants warning emphasis.
+    /// </summary>
+    public bool HasLowOrOutOfStockAlerts => LowAndOutOfStockCount > 0;
+
+    /// <summary>
+    /// Gets the number of currently active dropdown filters (category, status, and supplier).
+    /// </summary>
+    public int ActiveFilterCount
+    {
+        get
+        {
+            var count = 0;
+            if (!string.IsNullOrWhiteSpace(SelectedCategoryFilter?.Value))
+                count++;
+            if (!string.IsNullOrWhiteSpace(SelectedStatusFilter?.Value))
+                count++;
+            if (SelectedSupplierFilter?.SupplierId.HasValue == true)
+                count++;
+            return count;
+        }
+    }
+
+    /// <summary>Gets whether at least one dropdown filter (category, status, or supplier) is active.</summary>
+    public bool HasActiveFilters => ActiveFilterCount > 0;
+
+    /// <summary>Gets whether the search box currently contains non-whitespace text.</summary>
+    public bool HasSearchText => !string.IsNullOrWhiteSpace(SearchText);
+
+    /// <summary>Gets whether either search text or any dropdown filter is active.</summary>
+    public bool HasAnyActiveCriteria => HasActiveFilters || HasSearchText;
+
+    /// <summary>Gets whether the Low / Out of Stock alert filter is currently selected.</summary>
+    public bool IsLowStockFilterActive =>
+        string.Equals(SelectedStatusFilter?.Value, StatusAlerts, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Gets whether the full unfiltered catalog is currently displayed.</summary>
+    public bool IsShowingAllProducts => !HasAnyActiveCriteria;
+
+    /// <summary>Gets a concise tooltip summary of active dropdown filters.</summary>
+    public string ActiveFiltersSummaryText
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(SelectedCategoryFilter?.Value))
+                parts.Add($"Categoría: {SelectedCategoryFilter.Value}");
+            if (!string.IsNullOrWhiteSpace(SelectedStatusFilter?.Value))
+                parts.Add($"Estado: {SelectedStatusFilter.Label}");
+            if (SelectedSupplierFilter?.SupplierId.HasValue == true)
+                parts.Add($"Proveedor: {SelectedSupplierFilter.Label}");
+
+            return parts.Count > 0
+                ? string.Join(" · ", parts)
+                : "Sin filtros activos";
+        }
+    }
 
     /// <summary>
     /// Gets the pagination summary text describing the visible item range.
@@ -220,7 +344,18 @@ public partial class InventoryViewModel : ObservableObject
         IInventoryExportService exportService,
         IDialogService dialogService,
         ISettingsService? settingsService = null,
-        IExcelExportService? excelExportService = null)
+        IExcelExportService? excelExportService = null,
+        IPrinterService? printerService = null,
+        IDispatchService? dispatchService = null,
+        IAuthService? authService = null,
+        IQrCodeService? qrCodeService = null,
+        IQrScannerService? qrScannerService = null,
+        IQrImageReader? qrImageReader = null,
+        IBarcodeService? barcodeService = null,
+        IPdfExportService? pdfExportService = null,
+        IBarcodeScannerService? barcodeScannerService = null,
+        IBarcodeImageReader? barcodeImageReader = null,
+        IUnitOfWork? unitOfWork = null)
     {
         _catalogService = catalogService;
         _inventoryService = inventoryService;
@@ -228,6 +363,17 @@ public partial class InventoryViewModel : ObservableObject
         _dialogService = dialogService;
         _settingsService = settingsService;
         _excelExportService = excelExportService;
+        _printerService = printerService;
+        _dispatchService = dispatchService;
+        _authService = authService;
+        _qrCodeService = qrCodeService;
+        _qrScannerService = qrScannerService;
+        _qrImageReader = qrImageReader;
+        _barcodeService = barcodeService;
+        _pdfExportService = pdfExportService;
+        _barcodeScannerService = barcodeScannerService;
+        _barcodeImageReader = barcodeImageReader;
+        _unitOfWork = unitOfWork;
         _selectedStatusFilter = StatusFilters[0];
 
         if (_settingsService != null)
@@ -244,6 +390,10 @@ public partial class InventoryViewModel : ObservableObject
     /// </summary>
     public void LoadData()
     {
+        var currentUser = _authService?.CurrentUser;
+        CanManageCatalog = RolePermissions.IsAuthorized(_authService, RolePermissions.CanManageCatalog);
+        ActiveActorShortGuid = currentUser?.ShortGuid ?? string.Empty;
+
         if (_settingsService != null)
         {
             var settings = _settingsService.GetSettings();
@@ -254,6 +404,8 @@ public partial class InventoryViewModel : ObservableObject
         _allItems = _inventoryService.GetProductStockSummary().ToList();
 
         TotalProductsCount = _allItems.Count;
+        CombosCount = _allItems.Count(item =>
+            string.Equals(item.Category, CombosCategoryName, StringComparison.OrdinalIgnoreCase));
         LowAndOutOfStockCount = _allItems.Count(item => item.IsLowStock || item.IsOutOfStock);
         ActiveCategoriesCount = _allItems
             .Select(item => item.Category.Trim())
@@ -287,10 +439,24 @@ public partial class InventoryViewModel : ObservableObject
             var previousSupplierId = SelectedSupplierFilter?.SupplierId;
             SupplierFilters.Clear();
             SupplierFilters.Add(new SupplierFilterOption(null, "Proveedor: Todos"));
-            foreach (var supplier in _catalogService.GetAllSuppliers()
-                .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
+            if (RolePermissions.IsAuthorized(_authService, RolePermissions.CanAccessSuppliers))
             {
-                SupplierFilters.Add(new SupplierFilterOption(supplier.Id, supplier.Name));
+                foreach (var supplier in _catalogService.GetAllSuppliers()
+                    .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
+                {
+                    SupplierFilters.Add(new SupplierFilterOption(supplier.Id, supplier.Name));
+                }
+            }
+            else
+            {
+                foreach (var supplier in _allItems
+                    .Where(item => item.SupplierId.HasValue && !string.IsNullOrWhiteSpace(item.SupplierName))
+                    .GroupBy(item => item.SupplierId!.Value)
+                    .Select(group => (Id: group.Key, Name: group.First().SupplierName))
+                    .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
+                {
+                    SupplierFilters.Add(new SupplierFilterOption(supplier.Id, supplier.Name));
+                }
             }
 
             SelectedSupplierFilter = previousSupplierId.HasValue
@@ -310,6 +476,28 @@ public partial class InventoryViewModel : ObservableObject
     /// <summary>
     /// Clears search and dropdown filters and returns to page 1.
     /// </summary>
+    /// <summary>Clears active search/filter criteria, page rows, and status state between user sessions.</summary>
+    public void ResetSessionState()
+    {
+        ClearStatus();
+        _isUpdatingFilters = true;
+        try
+        {
+            SearchText = string.Empty;
+            IsCombosTabActive = false;
+            SelectedCategoryFilter = CategoryFilters.FirstOrDefault();
+            SelectedStatusFilter = StatusFilters[0];
+            SelectedSupplierFilter = SupplierFilters.FirstOrDefault();
+        }
+        finally
+        {
+            _isUpdatingFilters = false;
+        }
+
+        PagedItems.Clear();
+        PageNumbers.Clear();
+    }
+
     [RelayCommand]
     public void ResetFilters()
     {
@@ -318,6 +506,7 @@ public partial class InventoryViewModel : ObservableObject
         try
         {
             SearchText = string.Empty;
+            IsCombosTabActive = false;
             SelectedCategoryFilter = CategoryFilters.FirstOrDefault();
             SelectedStatusFilter = StatusFilters[0];
             SelectedSupplierFilter = SupplierFilters.FirstOrDefault();
@@ -458,18 +647,411 @@ public partial class InventoryViewModel : ObservableObject
     public void CreateProduct()
     {
         ClearStatus();
+        if (!CanManageCatalog)
+        {
+            SetErrorStatus("Solo el empleador (administrador) puede agregar productos al catálogo.");
+            return;
+        }
+
         var defaultMinStock = _settingsService?.GetSettings().DefaultLowStockThreshold ?? 10;
         var formViewModel = new ProductFormViewModel(
             _catalogService,
             _inventoryService,
             defaultMinStock: defaultMinStock,
             currencySymbol: CurrencySymbol,
-            currencyCode: CurrencyCode);
+            currencyCode: CurrencyCode,
+            unitOfWork: _unitOfWork);
         if (_dialogService.ShowProductForm(formViewModel))
         {
             LoadData();
             SetSuccessStatus("Producto agregado al inventario.");
         }
+    }
+
+    /// <summary>Switches the inventory table to show all products.</summary>
+    [RelayCommand]
+    public void ShowAllProductsTab()
+    {
+        if (!IsCombosTabActive)
+            return;
+
+        IsCombosTabActive = false;
+        ApplyFiltersAndPagination(resetToFirstPage: true);
+    }
+
+    /// <summary>Switches the inventory table to the dedicated Combos de mercado section.</summary>
+    [RelayCommand]
+    public void ShowCombosTab()
+    {
+        if (IsCombosTabActive)
+            return;
+
+        IsCombosTabActive = true;
+        ApplyFiltersAndPagination(resetToFirstPage: true);
+    }
+
+    /// <summary>
+    /// Opens the independent market combo assembly modal that previews component stock deductions,
+    /// creates the combo as a standalone inventory product, and deducts component stocks atomically.
+    /// </summary>
+    [RelayCommand]
+    public void CreateMarketCombo()
+    {
+        ClearStatus();
+        if (!CanManageCatalog)
+        {
+            SetErrorStatus("Solo el empleador (administrador) puede crear combos de mercado.");
+            return;
+        }
+
+        var settings = _settingsService?.GetSettings();
+        var defaultMinStock = Math.Min(2, settings?.DefaultLowStockThreshold ?? 2);
+        var formViewModel = new MarketComboFormViewModel(
+            _inventoryService,
+            currencyCode: CurrencyCode,
+            defaultMinStock: defaultMinStock,
+            barcodeService: _barcodeService,
+            dialogService: _dialogService,
+            pdfExportService: _pdfExportService,
+            printerService: _printerService,
+            businessName: settings?.BusinessName);
+
+        if (_dialogService.ShowMarketComboForm(formViewModel) && formViewModel.CreatedResult != null)
+        {
+            var result = formViewModel.CreatedResult;
+            LoadData();
+            IsCombosTabActive = true;
+            ApplyFiltersAndPagination(resetToFirstPage: true);
+
+            if (formViewModel.OpenBarcodeAfterSave && HasBarcodeService)
+            {
+                var createdCombo = _allItems.FirstOrDefault(p => p.ProductId == result.ComboProductId);
+                if (createdCombo != null)
+                    OpenProductBarcode(createdCombo);
+            }
+
+            SetSuccessStatus(
+                $"Combo \"{result.ComboName}\" ({result.ComboSku}) creado con {result.AssembledQuantity} u. y stock descontado en {result.Deductions.Count} componente(s).");
+        }
+    }
+
+    /// <summary>
+    /// Increments the product's stock by 1 unit directly from the table row without opening the product editor.
+    /// </summary>
+    [RelayCommand]
+    public void QuickIncreaseStock(ProductStockSummaryDto? item)
+    {
+        if (item == null)
+            return;
+
+        ClearStatus();
+        try
+        {
+            var modification = _inventoryService.AdjustStockQuick(item.ProductId, 1);
+            LoadData();
+            SetSuccessStatus($"Stock de \"{item.ProductName}\" actualizado a {modification.NewStock} u. (+1).");
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            SetErrorStatus(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Decrements the product's stock by 1 unit directly from the table row without opening the product editor.
+    /// </summary>
+    [RelayCommand]
+    public void QuickDecreaseStock(ProductStockSummaryDto? item)
+    {
+        if (item == null)
+            return;
+
+        ClearStatus();
+        try
+        {
+            var modification = _inventoryService.AdjustStockQuick(item.ProductId, -1);
+            LoadData();
+            SetSuccessStatus($"Stock de \"{item.ProductName}\" actualizado a {modification.NewStock} u. (-1).");
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            SetErrorStatus(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Opens the quick stock adjustment dialog to add or reduce a custom quantity without editing product metadata.
+    /// </summary>
+    [RelayCommand]
+    public void OpenStockAdjustment(ProductStockSummaryDto? item)
+    {
+        if (item == null)
+            return;
+
+        ClearStatus();
+        var formViewModel = new StockAdjustmentFormViewModel(_inventoryService, item, startAsAddition: true);
+        if (_dialogService.ShowStockAdjustmentForm(formViewModel) && formViewModel.AppliedModification != null)
+        {
+            LoadData();
+            var mod = formViewModel.AppliedModification;
+            SetSuccessStatus($"Stock de \"{item.ProductName}\" ajustado ({mod.SignedDeltaText}) a {mod.NewStock} u.");
+        }
+    }
+
+    /// <summary>
+    /// Opens the dispatch ticket dialog to register a product shipping exit and optionally print an 80 mm thermal ticket.
+    /// </summary>
+    [RelayCommand]
+    public void OpenDispatchTicket(ProductStockSummaryDto? item)
+    {
+        if (item == null)
+            return;
+
+        ClearStatus();
+        if (item.TotalStock <= 0)
+        {
+            SetErrorStatus($"No hay stock disponible de \"{item.ProductName}\" para registrar un envío.");
+            return;
+        }
+
+        if (_dispatchService == null)
+        {
+            SetErrorStatus("El servicio de envíos no está disponible en esta sesión.");
+            return;
+        }
+
+        var formViewModel = new DispatchTicketFormViewModel(
+            _dispatchService,
+            item,
+            _settingsService,
+            CurrencyCode,
+            dialogService: _dialogService);
+
+        if (_dialogService.ShowDispatchTicketForm(formViewModel) && formViewModel.CreatedOrder != null)
+        {
+            LoadData();
+            DispatchCreated?.Invoke();
+            SetSuccessStatus($"Envío {formViewModel.CreatedOrder.FolioCode} creado en Pendiente de revisión (revíselo en la pestaña Envíos).");
+        }
+    }
+
+    /// <summary>Gets whether QR code generation is configured.</summary>
+    public bool HasQrService => _qrCodeService != null;
+
+    /// <summary>Gets whether QR code reading and verification is configured.</summary>
+    public bool HasQrScannerService => _qrScannerService != null;
+
+    /// <summary>Gets whether Code 128 and EAN-13 barcode generation is configured.</summary>
+    public bool HasBarcodeService => _barcodeService != null;
+
+    /// <summary>Gets whether E6.4 barcode reading and quick stock/sales capture is configured.</summary>
+    public bool HasBarcodeScannerService => _barcodeScannerService != null;
+
+    /// <summary>Gets whether at least one QR or barcode action is configured for the Codes dropdown menu.</summary>
+    public bool HasAnyCodeAction => HasQrService || HasQrScannerService || HasBarcodeService || HasBarcodeScannerService;
+
+    /// <summary>Gets whether at least one QR separator should be shown between QR and Barcode menu items.</summary>
+    public bool ShowCodesMenuSeparator => (HasQrService || HasQrScannerService) && (HasBarcodeService || HasBarcodeScannerService);
+
+    /// <summary>
+    /// Opens the E6.4 barcode scanner modal to look up products, register quick sales, adjust stock on the fly,
+    /// or jump directly to a scanned SKU inside the inventory table.
+    /// </summary>
+    [RelayCommand]
+    public void OpenBarcodeScanner()
+    {
+        ClearStatus();
+        if (_barcodeScannerService == null)
+        {
+            SetErrorStatus("El servicio de lectura de códigos de barras no está disponible.");
+            return;
+        }
+
+        var vm = new BarcodeScannerViewModel(
+            _barcodeScannerService,
+            _inventoryService,
+            _dialogService,
+            _barcodeImageReader,
+            _settingsService,
+            allowLocateProduct: true,
+            windowTitle: "Leer código de barras");
+        _dialogService.ShowBarcodeScanner(vm);
+
+        if (vm.DidModifyInventory)
+            LoadData();
+
+        if (!string.IsNullOrWhiteSpace(vm.LocatedProductSku))
+        {
+            _isUpdatingFilters = true;
+            try
+            {
+                SelectedCategoryFilter = CategoryFilters.FirstOrDefault();
+                SelectedStatusFilter = StatusFilters[0];
+                SelectedSupplierFilter = SupplierFilters.FirstOrDefault();
+                SearchText = vm.LocatedProductSku;
+            }
+            finally
+            {
+                _isUpdatingFilters = false;
+            }
+
+            ApplyFiltersAndPagination(resetToFirstPage: true);
+            SetSuccessStatus($"Producto ubicado mediante código de barras: {vm.LocatedProductSku}.");
+        }
+    }
+
+    /// <summary>
+    /// Opens the Code 128 / EAN-13 barcode label preview modal for the selected product row.
+    /// </summary>
+    [RelayCommand]
+    public void OpenProductBarcode(ProductStockSummaryDto? item)
+    {
+        if (item == null)
+            return;
+
+        ClearStatus();
+        if (_barcodeService == null)
+        {
+            SetErrorStatus("El servicio de generación de códigos de barras no está disponible.");
+            return;
+        }
+
+        var vm = new BarcodeLabelViewModel(
+            _barcodeService,
+            _dialogService,
+            product: item,
+            pdfExportService: _pdfExportService,
+            printerService: _printerService,
+            settingsService: _settingsService,
+            currencyCode: CurrencyCode);
+        _dialogService.ShowBarcodeLabel(vm);
+    }
+
+    /// <summary>
+    /// Opens the barcode label studio modal to generate custom labels or export a batch A4 PDF sheet
+    /// for all currently visible inventory products.
+    /// </summary>
+    [RelayCommand]
+    public void OpenBarcodeStudio()
+    {
+        ClearStatus();
+        if (_barcodeService == null)
+        {
+            SetErrorStatus("El servicio de generación de códigos de barras no está disponible.");
+            return;
+        }
+
+        var vm = new BarcodeLabelViewModel(
+            _barcodeService,
+            _dialogService,
+            product: null,
+            pdfExportService: _pdfExportService,
+            printerService: _printerService,
+            settingsService: _settingsService,
+            currencyCode: CurrencyCode,
+            batchProducts: _filteredItems);
+        _dialogService.ShowBarcodeLabel(vm);
+    }
+
+    /// <summary>
+    /// Opens the QR scanner modal to verify product, dispatch, movement, or custom QR codes
+    /// and optionally filter the inventory table to a scanned product.
+    /// </summary>
+    [RelayCommand]
+    public void OpenQrScanner()
+    {
+        ClearStatus();
+        if (_qrScannerService == null)
+        {
+            SetErrorStatus("El servicio de lectura de QR no está disponible.");
+            return;
+        }
+
+        var vm = new QrScannerViewModel(
+            _qrScannerService,
+            _dialogService,
+            _qrImageReader,
+            _dispatchService,
+            _authService,
+            allowLocateProduct: true,
+            allowLocateDispatch: false,
+            windowTitle: "Leer y verificar código QR");
+        _dialogService.ShowQrScanner(vm);
+
+        if (vm.DidModifyDispatches)
+        {
+            LoadData();
+            DispatchCreated?.Invoke();
+        }
+
+        if (!string.IsNullOrWhiteSpace(vm.LocatedProductSku))
+        {
+            _isUpdatingFilters = true;
+            try
+            {
+                SelectedCategoryFilter = CategoryFilters.FirstOrDefault();
+                SelectedStatusFilter = StatusFilters[0];
+                SelectedSupplierFilter = SupplierFilters.FirstOrDefault();
+                SearchText = vm.LocatedProductSku;
+            }
+            finally
+            {
+                _isUpdatingFilters = false;
+            }
+
+            ApplyFiltersAndPagination(resetToFirstPage: true);
+            SetSuccessStatus($"Producto ubicado mediante código QR: {vm.LocatedProductSku}.");
+        }
+    }
+
+    /// <summary>
+    /// Opens the QR preview modal displaying a product QR code encoding SKU and product ID.
+    /// </summary>
+    [RelayCommand]
+    public void OpenProductQr(ProductStockSummaryDto? item)
+    {
+        if (item == null)
+            return;
+
+        ClearStatus();
+        if (_qrCodeService == null)
+        {
+            SetErrorStatus("El servicio de generación de QR no está disponible.");
+            return;
+        }
+
+        var artifact = _qrCodeService.CreateProductQr(item, CurrencyCode);
+        var vm = new QrCodePreviewViewModel(
+            _qrCodeService,
+            _dialogService,
+            artifact,
+            _printerService,
+            _settingsService,
+            "Código QR de Producto");
+        _dialogService.ShowQrCodePreview(vm);
+    }
+
+    /// <summary>
+    /// Opens the custom/normal QR generator modal for creating arbitrary store, WhatsApp, or catalog QR codes.
+    /// </summary>
+    [RelayCommand]
+    public void OpenCustomQrGenerator()
+    {
+        ClearStatus();
+        if (_qrCodeService == null)
+        {
+            SetErrorStatus("El servicio de generación de QR no está disponible.");
+            return;
+        }
+
+        var vm = new QrCodePreviewViewModel(
+            _qrCodeService,
+            _dialogService,
+            initialArtifact: null,
+            _printerService,
+            _settingsService,
+            "Generar código QR");
+        _dialogService.ShowQrCodePreview(vm);
     }
 
     /// <summary>
@@ -482,6 +1064,12 @@ public partial class InventoryViewModel : ObservableObject
             return;
 
         ClearStatus();
+        if (!CanManageCatalog)
+        {
+            SetErrorStatus("Solo el empleador (administrador) puede editar productos del catálogo.");
+            return;
+        }
+
         var product = _catalogService.GetAllProducts().FirstOrDefault(p => p.Id == item.ProductId);
         if (product == null)
         {
@@ -494,7 +1082,8 @@ public partial class InventoryViewModel : ObservableObject
             _inventoryService,
             product,
             currencySymbol: CurrencySymbol,
-            currencyCode: CurrencyCode);
+            currencyCode: CurrencyCode,
+            unitOfWork: _unitOfWork);
         if (_dialogService.ShowProductForm(formViewModel))
         {
             LoadData();
@@ -512,6 +1101,12 @@ public partial class InventoryViewModel : ObservableObject
             return;
 
         ClearStatus();
+        if (!CanManageCatalog)
+        {
+            SetErrorStatus("Solo el empleador (administrador) puede eliminar productos del catálogo.");
+            return;
+        }
+
         if (!_dialogService.Confirm(
             $"Se eliminará \"{item.ProductName}\" ({item.ProductSku}) del inventario.",
             "¿Eliminar producto?"))
@@ -641,6 +1236,9 @@ public partial class InventoryViewModel : ObservableObject
 
         IEnumerable<ProductStockSummaryDto> query = _allItems.Where(item =>
         {
+            var matchesTab = !IsCombosTabActive
+                || string.Equals(item.Category, CombosCategoryName, StringComparison.OrdinalIgnoreCase);
+
             var matchesTerm = string.IsNullOrEmpty(term)
                 || item.ProductName.Contains(term, StringComparison.OrdinalIgnoreCase)
                 || item.ProductSku.Contains(term, StringComparison.OrdinalIgnoreCase)
@@ -660,7 +1258,7 @@ public partial class InventoryViewModel : ObservableObject
                 _ => string.Equals(item.StockStatusLabel, statusFilter, StringComparison.Ordinal)
             };
 
-            return matchesTerm && matchesCategory && matchesSupplier && matchesStatus;
+            return matchesTab && matchesTerm && matchesCategory && matchesSupplier && matchesStatus;
         });
 
         query = ApplySort(query);
@@ -674,6 +1272,7 @@ public partial class InventoryViewModel : ObservableObject
             CurrentPage = TotalPages;
 
         UpdateCurrentPageSlice();
+        NotifyFilterIndicators();
     }
 
     /// <summary>
@@ -746,6 +1345,17 @@ public partial class InventoryViewModel : ObservableObject
         OnPropertyChanged(nameof(PurchasePriceSortIndicator));
         OnPropertyChanged(nameof(SalePriceSortIndicator));
         OnPropertyChanged(nameof(StockSortIndicator));
+    }
+
+    private void NotifyFilterIndicators()
+    {
+        OnPropertyChanged(nameof(ActiveFilterCount));
+        OnPropertyChanged(nameof(HasActiveFilters));
+        OnPropertyChanged(nameof(HasSearchText));
+        OnPropertyChanged(nameof(HasAnyActiveCriteria));
+        OnPropertyChanged(nameof(IsLowStockFilterActive));
+        OnPropertyChanged(nameof(IsShowingAllProducts));
+        OnPropertyChanged(nameof(ActiveFiltersSummaryText));
     }
 
     private void ClearStatus()

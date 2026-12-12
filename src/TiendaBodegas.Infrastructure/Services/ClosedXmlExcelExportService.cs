@@ -264,6 +264,234 @@ public class ClosedXmlExcelExportService : IExcelExportService
         return SaveToBytes(workbook);
     }
 
+    /// <inheritdoc />
+    public byte[] GenerateModificationsExcel(
+        IEnumerable<ProductModificationDto> items,
+        string? businessName = null)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+
+        var rows = items.ToList();
+        var (resolvedBusiness, _) = ResolveContext(businessName, null);
+
+        using var workbook = new XLWorkbook();
+        var sheet = workbook.Worksheets.Add("Modificaciones");
+
+        ComposeSheetHeader(
+            sheet,
+            resolvedBusiness,
+            "Reporte de Modificaciones de Productos",
+            $"Registros auditados: {rows.Count}",
+            columnCount: 10);
+
+        var headers = new[]
+        {
+            "FECHA",
+            "SKU",
+            "PRODUCTO",
+            "ACCIÓN",
+            "VARIACIÓN",
+            "STOCK ANTERIOR",
+            "STOCK NUEVO",
+            "USUARIO",
+            "GUID USUARIO",
+            "DETALLE"
+        };
+
+        WriteTableHeader(sheet, rowIndex: 5, headers, rightAlignedColumns: [5, 6, 7]);
+
+        var currentRow = 6;
+        if (rows.Count == 0)
+        {
+            WriteEmptyNotice(sheet, currentRow, "No existen modificaciones registradas hasta el momento.", columnCount: 10);
+        }
+        else
+        {
+            foreach (var item in rows)
+            {
+                sheet.Cell(currentRow, 1).Value = item.Date.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+                sheet.Cell(currentRow, 2).Value = item.ProductSku;
+                sheet.Cell(currentRow, 3).Value = item.ProductName;
+                sheet.Cell(currentRow, 3).Style.Font.Bold = true;
+                sheet.Cell(currentRow, 4).Value = item.ActionType;
+
+                var deltaCell = sheet.Cell(currentRow, 5);
+                deltaCell.Value = item.SignedDeltaText;
+                deltaCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+                deltaCell.Style.Font.Bold = true;
+
+                SetIntegerCell(sheet.Cell(currentRow, 6), item.PreviousStock);
+                SetIntegerCell(sheet.Cell(currentRow, 7), item.NewStock);
+                sheet.Cell(currentRow, 8).Value = item.PerformedBy;
+                sheet.Cell(currentRow, 9).Value = string.IsNullOrWhiteSpace(item.FullActorGuid) ? "-" : item.FullActorGuid;
+                sheet.Cell(currentRow, 10).Value = string.IsNullOrWhiteSpace(item.Notes) ? "-" : item.Notes;
+
+                StyleDataRow(sheet, currentRow, columnCount: 10);
+
+                if (item.QuantityDelta > 0)
+                {
+                    deltaCell.Style.Fill.BackgroundColor = XLColor.FromHtml(SuccessBgHex);
+                    deltaCell.Style.Font.FontColor = XLColor.FromHtml(SuccessTextHex);
+                }
+                else if (item.QuantityDelta < 0)
+                {
+                    deltaCell.Style.Fill.BackgroundColor = XLColor.FromHtml(DangerBgHex);
+                    deltaCell.Style.Font.FontColor = XLColor.FromHtml(DangerTextHex);
+                }
+
+                currentRow++;
+            }
+        }
+
+        ConfigureSheetLayout(sheet, headerRow: 5, lastTableRow: Math.Max(5, rows.Count + 5), columnWidths: [18, 15, 28, 20, 13, 15, 14, 18, 38, 40]);
+        return SaveToBytes(workbook);
+    }
+
+    /// <inheritdoc />
+    public byte[] GenerateEmployeeAuditExcel(
+        IEnumerable<EmployeeAuditSummaryDto> summaries,
+        IEnumerable<EmployeeAuditEventDto> events,
+        string? businessName = null,
+        string? currencyCode = null)
+    {
+        ArgumentNullException.ThrowIfNull(summaries);
+        ArgumentNullException.ThrowIfNull(events);
+
+        var summaryRows = summaries.ToList();
+        var eventRows = events.ToList();
+        var (resolvedBusiness, resolvedCurrency) = ResolveContext(businessName, currencyCode);
+        var currencyFormat = GetCurrencyFormat(resolvedCurrency);
+
+        using var workbook = new XLWorkbook();
+
+        var summarySheet = workbook.Worksheets.Add("Resumen Empleados");
+        ComposeSheetHeader(
+            summarySheet,
+            resolvedBusiness,
+            "Auditoría Separada por Empleado (GUID)",
+            $"Moneda: {resolvedCurrency} · Cuentas: {summaryRows.Count}",
+            columnCount: 13);
+
+        var summaryHeaders = new[]
+        {
+            "EMPLEADO",
+            "USUARIO",
+            "GUID EMPLEADO",
+            "ROL",
+            "ESTADO",
+            "VENTAS",
+            "UNIDADES VENDIDAS",
+            $"MONTO VENTAS ({resolvedCurrency})",
+            "ENTRADAS",
+            "AJUSTES INV.",
+            "ENVÍOS",
+            "ABONOS CARTERA",
+            $"RECAUDO CARTERA ({resolvedCurrency})"
+        };
+
+        WriteTableHeader(summarySheet, rowIndex: 5, summaryHeaders, rightAlignedColumns: [6, 7, 8, 9, 10, 11, 12, 13]);
+
+        var summaryRow = 6;
+        if (summaryRows.Count == 0)
+        {
+            WriteEmptyNotice(summarySheet, summaryRow, "No hay cuentas de usuario registradas para auditar.", columnCount: 13);
+        }
+        else
+        {
+            foreach (var item in summaryRows)
+            {
+                summarySheet.Cell(summaryRow, 1).Value = item.DisplayName;
+                summarySheet.Cell(summaryRow, 1).Style.Font.Bold = true;
+                summarySheet.Cell(summaryRow, 2).Value = item.Username;
+                summarySheet.Cell(summaryRow, 3).Value = item.FullGuidText;
+                summarySheet.Cell(summaryRow, 4).Value = item.RoleLabel;
+                summarySheet.Cell(summaryRow, 5).Value = item.StatusLabel;
+                SetIntegerCell(summarySheet.Cell(summaryRow, 6), item.SalesCount);
+                SetIntegerCell(summarySheet.Cell(summaryRow, 7), item.SalesUnits);
+                SetCurrencyCell(summarySheet.Cell(summaryRow, 8), item.SalesTotalAmount, currencyFormat);
+                SetIntegerCell(summarySheet.Cell(summaryRow, 9), item.EntriesCount);
+                SetIntegerCell(summarySheet.Cell(summaryRow, 10), item.AdjustmentsCount);
+                SetIntegerCell(summarySheet.Cell(summaryRow, 11), item.DispatchesCount);
+                SetIntegerCell(summarySheet.Cell(summaryRow, 12), item.CreditPaymentsCount);
+                SetCurrencyCell(summarySheet.Cell(summaryRow, 13), item.CreditCollectedAmount, currencyFormat);
+
+                StyleDataRow(summarySheet, summaryRow, columnCount: 13);
+                summaryRow++;
+            }
+        }
+
+        ConfigureSheetLayout(summarySheet, headerRow: 5, lastTableRow: Math.Max(5, summaryRows.Count + 5), columnWidths: [22, 16, 38, 15, 13, 10, 16, 18, 11, 13, 10, 15, 20]);
+
+        var eventsSheet = workbook.Worksheets.Add("Auditoría Detallada");
+        ComposeSheetHeader(
+            eventsSheet,
+            resolvedBusiness,
+            "Bitácora Detallada por GUID de Empleado",
+            $"Eventos registrados: {eventRows.Count}",
+            columnCount: 11);
+
+        var eventHeaders = new[]
+        {
+            "FECHA",
+            "EMPLEADO",
+            "GUID EMPLEADO",
+            "CATEGORÍA",
+            "ACCIÓN",
+            "REFERENCIA",
+            "SKU",
+            "PRODUCTO",
+            "VARIACIÓN",
+            $"MONTO ({resolvedCurrency})",
+            "DETALLE"
+        };
+
+        WriteTableHeader(eventsSheet, rowIndex: 5, eventHeaders, rightAlignedColumns: [9, 10]);
+
+        var eventRow = 6;
+        if (eventRows.Count == 0)
+        {
+            WriteEmptyNotice(eventsSheet, eventRow, "No existen eventos de auditoría para el criterio seleccionado.", columnCount: 11);
+        }
+        else
+        {
+            foreach (var item in eventRows)
+            {
+                eventsSheet.Cell(eventRow, 1).Value = item.Date.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+                eventsSheet.Cell(eventRow, 2).Value = item.ActorName;
+                eventsSheet.Cell(eventRow, 2).Style.Font.Bold = true;
+                eventsSheet.Cell(eventRow, 3).Value = string.IsNullOrWhiteSpace(item.FullActorGuid) ? "-" : item.FullActorGuid;
+                eventsSheet.Cell(eventRow, 4).Value = item.Category;
+                eventsSheet.Cell(eventRow, 5).Value = item.ActionLabel;
+                eventsSheet.Cell(eventRow, 6).Value = item.Reference;
+                eventsSheet.Cell(eventRow, 7).Value = item.ProductSku;
+                eventsSheet.Cell(eventRow, 8).Value = item.ProductName;
+
+                var deltaCell = eventsSheet.Cell(eventRow, 9);
+                deltaCell.Value = item.SignedDeltaText;
+                deltaCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+                deltaCell.Style.Font.Bold = true;
+
+                var amountCell = eventsSheet.Cell(eventRow, 10);
+                if (item.MonetaryAmount.HasValue)
+                {
+                    SetCurrencyCell(amountCell, item.MonetaryAmount.Value, currencyFormat);
+                }
+                else
+                {
+                    amountCell.Value = "-";
+                    amountCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+                }
+
+                eventsSheet.Cell(eventRow, 11).Value = string.IsNullOrWhiteSpace(item.Notes) ? "-" : item.Notes;
+                StyleDataRow(eventsSheet, eventRow, columnCount: 11);
+                eventRow++;
+            }
+        }
+
+        ConfigureSheetLayout(eventsSheet, headerRow: 5, lastTableRow: Math.Max(5, eventRows.Count + 5), columnWidths: [18, 20, 38, 13, 20, 13, 14, 28, 12, 16, 38]);
+        return SaveToBytes(workbook);
+    }
+
     private (string BusinessName, string CurrencyCode) ResolveContext(string? businessName, string? currencyCode)
     {
         var settings = _settingsService?.GetSettings();
@@ -275,11 +503,14 @@ public class ClosedXmlExcelExportService : IExcelExportService
         return (resolvedBusiness, resolvedCurrency);
     }
 
+    private const string CopWholeCurrencyFormat = "\"COP\" $#,##0";
+    private const string CopDecimalCurrencyFormat = "\"COP\" $#,##0.00";
+
     private static string GetCurrencyFormat(string currencyCode)
     {
         return currencyCode switch
         {
-            "COP" => "\"COP\" $#,##0",
+            "COP" => CopWholeCurrencyFormat,
             "EUR" => "€#,##0.00",
             _ => "$#,##0.00"
         };
@@ -365,7 +596,12 @@ public class ClosedXmlExcelExportService : IExcelExportService
     private static void SetCurrencyCell(IXLCell cell, decimal value, string numberFormat)
     {
         cell.Value = value;
-        cell.Style.NumberFormat.Format = numberFormat;
+        // Match CurrencyFormatter.Format: show two decimals in COP when fractional pesos exist.
+        var resolvedFormat = string.Equals(numberFormat, CopWholeCurrencyFormat, StringComparison.Ordinal)
+            && value != Math.Truncate(value)
+            ? CopDecimalCurrencyFormat
+            : numberFormat;
+        cell.Style.NumberFormat.Format = resolvedFormat;
         cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
     }
 

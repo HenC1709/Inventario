@@ -1,8 +1,9 @@
 using System.IO;
+using Microsoft.Data.Sqlite;
 using TiendaBodegas.Application.Services;
 using TiendaBodegas.Domain.Enums;
-using TiendaBodegas.Infrastructure.Persistence.Json;
-using TiendaBodegas.Infrastructure.Persistence.Repositories;
+using TiendaBodegas.Infrastructure.Persistence.Sqlite;
+using TiendaBodegas.Infrastructure.Persistence.Sqlite.Repositories;
 using TiendaBodegas.UI.Services;
 using TiendaBodegas.UI.ViewModels;
 using Xunit;
@@ -15,22 +16,25 @@ namespace TiendaBodegas.Tests;
 public class Mvp2CrudViewModelsTests : IDisposable
 {
     private readonly string _tempDirectory;
+    private readonly SqliteUnitOfWork _unitOfWork;
     private readonly CatalogManager _catalogManager;
     private readonly InventoryManager _inventoryManager;
 
     /// <summary>
-    /// Initializes an isolated JSON persistence context and application services for each test run.
+    /// Initializes an isolated SQLite persistence context and application services for each test run.
     /// </summary>
     public Mvp2CrudViewModelsTests()
     {
         _tempDirectory = Path.Combine(Path.GetTempPath(), "TiendaBodegasMvp2Tests_" + Guid.NewGuid().ToString("N"));
-        var context = new JsonDataContext(_tempDirectory);
-        var supplierRepo = new SupplierRepository(context);
-        var productRepo = new ProductRepository(context);
-        var movementRepo = new StockMovementRepository(context);
+        var context = new SqliteDataContext(_tempDirectory);
+        context.InitializeSchema();
+        _unitOfWork = new SqliteUnitOfWork(context);
+        var supplierRepo = new SqliteSupplierRepository(context);
+        var productRepo = new SqliteProductRepository(context);
+        var movementRepo = new SqliteStockMovementRepository(context);
 
-        _catalogManager = new CatalogManager(productRepo, supplierRepo, movementRepo);
-        _inventoryManager = new InventoryManager(movementRepo, productRepo, supplierRepo);
+        _catalogManager = new CatalogManager(productRepo, supplierRepo, movementRepo, unitOfWork: _unitOfWork);
+        _inventoryManager = new InventoryManager(movementRepo, productRepo, supplierRepo, unitOfWork: _unitOfWork);
     }
 
     /// <summary>
@@ -224,10 +228,42 @@ public class Mvp2CrudViewModelsTests : IDisposable
     }
 
     /// <summary>
+    /// Regression test for AUD-030: editing stock after another movement changed live stock must recompute the delta
+    /// inside the transaction so the resulting stock equals the requested target without drift.
+    /// </summary>
+    [Fact]
+    public void ProductFormViewModel_RecomputesLiveStockDeltaInsideTransaction_PreventingDrift()
+    {
+        var supplier = _catalogManager.CreateSupplier("Distribuidora Norte", "contacto@norte.com", "Alimentos");
+        var product = _catalogManager.CreateProduct("Cafe Molido", "CAF-030", "Alimentos", supplier.Id, 5m, 9m);
+        _inventoryManager.RegisterEntry(product.Id, 20, "Carga inicial");
+
+        var form = new ProductFormViewModel(
+            _catalogManager,
+            _inventoryManager,
+            productToEdit: product,
+            unitOfWork: _unitOfWork);
+        bool? closeResult = null;
+        form.RequestClose += result => closeResult = result;
+
+        // Simulate a concurrent sale while the edit modal is open (live stock drops from 20 to 15).
+        _inventoryManager.RegisterExit(product.Id, 5, "Venta mientras el modal estaba abierto");
+        Assert.Equal(15, _inventoryManager.GetTotalStockByProduct(product.Id));
+
+        form.StockText = "12";
+        form.SaveCommand.Execute(null);
+
+        Assert.True(closeResult);
+        Assert.Equal(string.Empty, form.FormError);
+        Assert.Equal(12, _inventoryManager.GetTotalStockByProduct(product.Id));
+    }
+
+    /// <summary>
     /// Cleans up the temporary test directory after execution.
     /// </summary>
     public void Dispose()
     {
+        SqliteConnection.ClearAllPools();
         if (Directory.Exists(_tempDirectory))
             Directory.Delete(_tempDirectory, recursive: true);
     }

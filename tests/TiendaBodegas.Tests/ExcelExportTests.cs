@@ -52,10 +52,12 @@ public class ExcelExportTests : IDisposable
             Assert.True(sheet.Cell(6, 4).DataType == XLDataType.Number);
             Assert.True(sheet.Cell(6, 5).DataType == XLDataType.Number);
 
+            var expectedSummary = inventoryService.GetProductStockSummary().ToList();
+            var expectedTotalValue = expectedSummary.Sum(s => s.SalePrice * s.TotalStock);
             var totalRow = sheet.RowsUsed().Last();
             Assert.Equal("TOTAL", totalRow.Cell(1).GetString());
-            Assert.Equal(12, totalRow.Cell(2).GetValue<int>());
-            Assert.Equal(2605.10m, totalRow.Cell(5).GetValue<decimal>());
+            Assert.Equal(expectedSummary.Count, totalRow.Cell(2).GetValue<int>());
+            Assert.Equal(expectedTotalValue, totalRow.Cell(5).GetValue<decimal>());
         }
 
         var inventoryBytes = excelService.GenerateInventoryExcel(
@@ -74,7 +76,7 @@ public class ExcelExportTests : IDisposable
 
             var totalRow = sheet.RowsUsed().Last();
             Assert.Equal("TOTAL", totalRow.Cell(1).GetString());
-            Assert.Equal("12 producto(s)", totalRow.Cell(2).GetString());
+            Assert.Equal("100 producto(s)", totalRow.Cell(2).GetString());
         }
 
         var lowRotationBytes = excelService.GenerateLowRotationExcel(
@@ -165,7 +167,37 @@ public class ExcelExportTests : IDisposable
         using var filteredWorkbook = new XLWorkbook(filteredStream);
         var filteredSheet = filteredWorkbook.Worksheet("Inventario");
         var totalRow = filteredSheet.RowsUsed().Last();
-        Assert.Equal("5 producto(s)", totalRow.Cell(2).GetString());
+        Assert.Equal("13 producto(s)", totalRow.Cell(2).GetString());
+    }
+
+    /// <summary>
+    /// Regression test for AUD-032: COP Excel cells with fractional pesos must preserve two decimal places
+    /// to match CurrencyFormatter, while whole-peso cells keep the compact integer format.
+    /// </summary>
+    [Fact]
+    public void ExcelExportService_PreservesFractionalCopDecimalsWhileKeepingWholePesosClean()
+    {
+        using var provider = BuildSeededProvider();
+        var excelService = provider.GetRequiredService<IExcelExportService>();
+
+        var rows = new[]
+        {
+            new ProductStockSummaryDto(1, "Arroz Entero", "SKU-INT", "Alimentos", 1, "Prov", 30000m, 42000m, 10, 5, false, false, "En Stock"),
+            new ProductStockSummaryDto(2, "Cafe Fraccion", "SKU-DEC", "Alimentos", 1, "Prov", 30000.25m, 42000.50m, 10, 5, false, false, "En Stock")
+        };
+
+        var bytes = excelService.GenerateInventoryExcel(rows, businessName: "Tienda COP", currencyCode: "COP");
+        using var stream = new MemoryStream(bytes);
+        using var workbook = new XLWorkbook(stream);
+        var sheet = workbook.Worksheet("Inventario");
+
+        // Row 6: whole pesos -> "\"COP\" $#,##0"
+        Assert.Equal("\"COP\" $#,##0", sheet.Cell(6, 5).Style.NumberFormat.Format);
+        Assert.Equal("\"COP\" $#,##0", sheet.Cell(6, 6).Style.NumberFormat.Format);
+
+        // Row 7: fractional pesos -> "\"COP\" $#,##0.00"
+        Assert.Equal("\"COP\" $#,##0.00", sheet.Cell(7, 5).Style.NumberFormat.Format);
+        Assert.Equal("\"COP\" $#,##0.00", sheet.Cell(7, 6).Style.NumberFormat.Format);
     }
 
     private static void AssertValidXlsxHeader(byte[] bytes)
@@ -189,6 +221,7 @@ public class ExcelExportTests : IDisposable
     /// </summary>
     public void Dispose()
     {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         if (Directory.Exists(_tempDirectory))
             Directory.Delete(_tempDirectory, recursive: true);
     }

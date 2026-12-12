@@ -13,6 +13,11 @@ public interface IDialogService
     bool ShowProductForm(ProductFormViewModel viewModel);
 
     /// <summary>
+    /// Opens the modal market combo assembly form and returns whether a combo was created.
+    /// </summary>
+    bool ShowMarketComboForm(MarketComboFormViewModel viewModel) => false;
+
+    /// <summary>
     /// Opens the modal supplier form and returns whether the user saved changes.
     /// </summary>
     bool ShowSupplierForm(SupplierFormViewModel viewModel);
@@ -36,4 +41,54 @@ public interface IDialogService
     /// Opens an open-file dialog and returns the selected existing file path, or null if cancelled.
     /// </summary>
     string? ShowOpenFileDialog(string filter) => null;
+
+    /// <summary>
+    /// Opens a local file using the default OS viewer when it exists on disk.
+    /// </summary>
+    void OpenLocalFile(string filePath) { }
+
+    /// <summary>
+    /// Opens the quick stock adjustment modal and returns whether the adjustment was saved.
+    /// </summary>
+    bool ShowStockAdjustmentForm(StockAdjustmentFormViewModel viewModel) => false;
+
+    /// <summary>
+    /// Opens the shipping/dispatch ticket modal and returns whether the dispatch was registered.
+    /// </summary>
+    bool ShowDispatchTicketForm(DispatchTicketFormViewModel viewModel) => false;
+
+    /// <summary>
+    /// Opens the manual store credit modal window and returns whether the credit was created.
+    /// </summary>
+    bool ShowManualStoreCreditForm(ManualStoreCreditFormViewModel viewModel) => false;
+
+    /// <summary>
+    /// Copies text (such as an employee GUID) to the system clipboard.
+    /// </summary>
+    void CopyTextToClipboard(string text) { }
+
+    /// <summary>
+    /// Opens the QR code preview and custom-generator modal dialog.
+    /// </summary>
+    void ShowQrCodePreview(QrCodePreviewViewModel viewModel) { }
+
+    /// <summary>
+    /// Opens the QR code scanner and verification modal dialog.
+    /// </summary>
+    void ShowQrScanner(QrScannerViewModel viewModel) { }
+
+    /// <summary>
+    /// Opens the Code 128 / EAN-13 barcode shelf-label preview and export modal dialog.
+    /// </summary>
+    void ShowBarcodeLabel(BarcodeLabelViewModel viewModel) { }
+
+    /// <summary>
+    /// Opens the E6.4 barcode scanner modal for fast lookup, sales registration, and quick stock adjustments.
+    /// </summary>
+    void ShowBarcodeScanner(BarcodeScannerViewModel viewModel) { }
+
+    /// <summary>
+    /// Opens a safe external HTTP or HTTPS URL using the default system browser.
+    /// </summary>
+    void OpenExternalUrl(string url) { }
 }

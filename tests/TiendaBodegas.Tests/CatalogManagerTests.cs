@@ -1,8 +1,9 @@
 using System.IO;
+using Microsoft.Data.Sqlite;
 using TiendaBodegas.Application.Services;
 using TiendaBodegas.Domain.Enums;
-using TiendaBodegas.Infrastructure.Persistence.Json;
-using TiendaBodegas.Infrastructure.Persistence.Repositories;
+using TiendaBodegas.Infrastructure.Persistence.Sqlite;
+using TiendaBodegas.Infrastructure.Persistence.Sqlite.Repositories;
 using Xunit;
 
 namespace TiendaBodegas.Tests;
@@ -17,18 +18,20 @@ public class CatalogManagerTests : IDisposable
     private readonly InventoryManager _inventoryManager;
 
     /// <summary>
-    /// Initializes an isolated JSON context and application services for each test run.
+    /// Initializes an isolated SQLite context and application services for each test run.
     /// </summary>
     public CatalogManagerTests()
     {
         _tempDirectory = Path.Combine(Path.GetTempPath(), "TiendaBodegasCatalogTests_" + Guid.NewGuid().ToString("N"));
-        var context = new JsonDataContext(_tempDirectory);
-        var supplierRepo = new SupplierRepository(context);
-        var productRepo = new ProductRepository(context);
-        var movementRepo = new StockMovementRepository(context);
+        var context = new SqliteDataContext(_tempDirectory);
+        context.InitializeSchema();
+        var unitOfWork = new SqliteUnitOfWork(context);
+        var supplierRepo = new SqliteSupplierRepository(context);
+        var productRepo = new SqliteProductRepository(context);
+        var movementRepo = new SqliteStockMovementRepository(context);
 
-        _catalogManager = new CatalogManager(productRepo, supplierRepo, movementRepo);
-        _inventoryManager = new InventoryManager(movementRepo, productRepo, supplierRepo);
+        _catalogManager = new CatalogManager(productRepo, supplierRepo, movementRepo, unitOfWork: unitOfWork);
+        _inventoryManager = new InventoryManager(movementRepo, productRepo, supplierRepo, unitOfWork: unitOfWork);
     }
 
     /// <summary>
@@ -70,17 +73,18 @@ public class CatalogManagerTests : IDisposable
             8.50m,
             minStock: 15);
 
-        var reloadedContext = new JsonDataContext(_tempDirectory);
-        reloadedContext.LoadJson();
+        var reloadedContext = new SqliteDataContext(_tempDirectory);
+        var reloadedSupplierRepo = new SqliteSupplierRepository(reloadedContext);
+        var reloadedProductRepo = new SqliteProductRepository(reloadedContext);
 
-        var savedSupplier = Assert.Single(reloadedContext.Suppliers);
+        var savedSupplier = Assert.Single(reloadedSupplierRepo.GetAll());
         Assert.Equal("PRV-99", savedSupplier.Code);
         Assert.Equal("Distribuidora Norte S.A.", savedSupplier.Name);
         Assert.Equal("ventas@norte.com", savedSupplier.Contact);
         Assert.Equal("Bebidas", savedSupplier.MainCategory);
         Assert.Equal(SupplierStatus.UnderReview, savedSupplier.Status);
 
-        var savedProduct = Assert.Single(reloadedContext.Products);
+        var savedProduct = Assert.Single(reloadedProductRepo.GetAll());
         Assert.Equal("Café Premium", savedProduct.Name);
         Assert.Equal("CAF-001", savedProduct.SKU);
         Assert.Equal("Bebidas", savedProduct.Category);
@@ -123,7 +127,8 @@ public class CatalogManagerTests : IDisposable
             _catalogManager.UpdateProduct(second.Id, "Producto B", "sku-100", "Limpieza", sup2.Id, 12m, 20m));
 
         _catalogManager.UpdateProduct(first.Id, "Producto A Editado", "SKU-100", "Alimentos", sup1.Id, 7m, 12m);
-        Assert.Equal(12m, first.SalePrice);
+        var updatedFirst = _catalogManager.GetAllProducts().Single(p => p.Id == first.Id);
+        Assert.Equal(12m, updatedFirst.SalePrice);
     }
 
     /// <summary>
@@ -174,6 +179,7 @@ public class CatalogManagerTests : IDisposable
     /// </summary>
     public void Dispose()
     {
+        SqliteConnection.ClearAllPools();
         if (Directory.Exists(_tempDirectory))
             Directory.Delete(_tempDirectory, recursive: true);
     }

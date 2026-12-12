@@ -52,4 +52,22 @@ public interface IInventoryService
     /// Finds products that have had no inventory movements within the specified trailing <paramref name="days"/> window.
     /// </summary>
     IEnumerable<LowRotationProductDto> GetLowRotationProducts(int days = 30, DateTime? referenceDate = null);
+
+    /// <summary>
+    /// Applies a quick signed stock adjustment (+N to add, -N to subtract) directly from inventory without editing product metadata,
+    /// recording both the underlying stock movement and an auditable modification entry.
+    /// </summary>
+    ProductModificationDto AdjustStockQuick(int productId, int quantityDelta, string notes = "");
+
+    /// <summary>
+    /// Retrieves audited product modifications matching optional filter criteria, ordered from newest to oldest.
+    /// </summary>
+    IEnumerable<ProductModificationDto> GetProductModifications(ProductModificationFilter? filter = null);
+
+    /// <summary>
+    /// Atomically creates an independent market combo product in inventory with <see cref="AssembleMarketComboRequest.ComboQuantity"/>
+    /// units and deducts the corresponding component product quantities from stock, failing if any component lacks stock.
+    /// </summary>
+    AssembleMarketComboResultDto AssembleMarketCombo(AssembleMarketComboRequest request) =>
+        throw new NotSupportedException("El armado de combos de mercado no está disponible en esta implementación.");
 }

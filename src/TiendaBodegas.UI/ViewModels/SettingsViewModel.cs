@@ -1,9 +1,13 @@
+using System.Data.Common;
 using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Application.Services;
+using TiendaBodegas.Domain.Entities;
+using TiendaBodegas.Domain.Enums;
 using TiendaBodegas.UI.Services;
 
 namespace TiendaBodegas.UI.ViewModels;
@@ -14,10 +18,20 @@ namespace TiendaBodegas.UI.ViewModels;
 public sealed record CurrencyOption(string Code, string Label);
 
 /// <summary>
+/// Display option pairing a theme identifier with its Spanish label.
+/// </summary>
+public sealed record ThemeOption(string Code, string Label);
+
+/// <summary>
+/// Display option pairing a <see cref="CreditFeeMode"/> value with its Spanish label.
+/// </summary>
+public sealed record CreditFeeModeOption(CreditFeeMode Mode, string Label);
+
+/// <summary>
 /// ViewModel managing persisted application preferences with <see cref="System.ComponentModel.INotifyDataErrorInfo"/> validation
 /// and daily exchange-rate currency conversion.
 /// </summary>
-public partial class SettingsViewModel : ValidatableViewModel
+public partial class SettingsViewModel : ValidatableViewModel, IDisposable
 {
     private static readonly CultureInfo NumberCulture = CultureInfo.GetCultureInfo("en-US");
 
@@ -29,6 +43,8 @@ public partial class SettingsViewModel : ValidatableViewModel
     private bool _isLoading;
     private string _savedCurrencyCode = "USD";
     private CancellationTokenSource? _previewCts;
+    private CancellationTokenSource? _saveCts;
+    private bool _disposed;
 
     [ObservableProperty]
     private string _businessName = string.Empty;
@@ -37,13 +53,58 @@ public partial class SettingsViewModel : ValidatableViewModel
     private string _selectedCurrencyCode = "USD";
 
     [ObservableProperty]
+    private string _selectedThemeMode = "Light";
+
+    [ObservableProperty]
     private string _lowStockThresholdText = "10";
+
+    [ObservableProperty]
+    private string _shippingBaseFeeText = "0";
+
+    [ObservableProperty]
+    private string _shippingRatePerKmText = "0";
+
+    [ObservableProperty]
+    private string _shippingRatePerMinuteText = "0";
+
+    [ObservableProperty]
+    private bool _enableCashPayment = true;
+
+    [ObservableProperty]
+    private bool _enableTransferPayment = true;
+
+    [ObservableProperty]
+    private bool _enableCardPayment = true;
+
+    [ObservableProperty]
+    private bool _enableAddiPayment = true;
+
+    [ObservableProperty]
+    private bool _enableSistecreditoPayment = true;
+
+    [ObservableProperty]
+    private bool _enableStoreCreditPayment = true;
+
+    [ObservableProperty]
+    private string _addiCommissionPercentText = "6";
+
+    [ObservableProperty]
+    private string _sistecreditoCommissionPercentText = "5";
+
+    [ObservableProperty]
+    private CreditFeeMode _selectedCreditFeeMode = CreditFeeMode.AddToCustomer;
 
     [ObservableProperty]
     private string _businessNameError = string.Empty;
 
     [ObservableProperty]
     private string _lowStockThresholdError = string.Empty;
+
+    [ObservableProperty]
+    private string _shippingRatesError = string.Empty;
+
+    [ObservableProperty]
+    private string _paymentSettingsError = string.Empty;
 
     [ObservableProperty]
     private string _statusMessage = string.Empty;
@@ -57,7 +118,11 @@ public partial class SettingsViewModel : ValidatableViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
+    [NotifyPropertyChangedFor(nameof(CanUseBackupActions))]
     [NotifyPropertyChangedFor(nameof(SaveButtonText))]
+    [NotifyCanExecuteChangedFor(nameof(SaveSettingsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CreateBackupCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RestoreBackupCommand))]
     private bool _isBusy;
 
     /// <summary>
@@ -69,6 +134,35 @@ public partial class SettingsViewModel : ValidatableViewModel
         new CurrencyOption("COP", "COP ($)"),
         new CurrencyOption("EUR", "EUR (€)")
     };
+
+    /// <summary>
+    /// Gets the selectable visual themes.
+    /// </summary>
+    public IReadOnlyList<ThemeOption> ThemeOptions { get; } = new[]
+    {
+        new ThemeOption("Light", "Claro"),
+        new ThemeOption("Dark", "Oscuro"),
+        new ThemeOption("System", "Seguir al sistema")
+    };
+
+    /// <summary>
+    /// Gets selectable modes for applying Addi and Sistecrédito percentages.
+    /// </summary>
+    public IReadOnlyList<CreditFeeModeOption> CreditFeeModeOptions { get; } = new[]
+    {
+        new CreditFeeModeOption(CreditFeeMode.AddToCustomer, "Sumar al precio del cliente (recargo visible)"),
+        new CreditFeeModeOption(CreditFeeMode.DeductFromStore, "Descontar a la tienda (comisión asumida)")
+    };
+
+    /// <summary>
+    /// Gets the administrator-only user management ViewModel, or null when unavailable.
+    /// </summary>
+    public UserManagementViewModel? Users { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the user management card is available.
+    /// </summary>
+    public bool HasUserManagement => Users != null;
 
     /// <summary>
     /// Gets the page title displayed in the settings header.
@@ -106,9 +200,14 @@ public partial class SettingsViewModel : ValidatableViewModel
     public bool HasBackupService => _backupService != null && _dialogService != null;
 
     /// <summary>
+    /// Gets a value indicating whether database backup and restore buttons can currently be invoked.
+    /// </summary>
+    public bool CanUseBackupActions => HasBackupService && IsNotBusy;
+
+    /// <summary>
     /// Gets the application version and persistence summary caption.
     /// </summary>
-    public string AppVersionText => "StockFlow v1.0.0 — Persistencia SQLite local";
+    public string AppVersionText => "StockFlow v1.1.0 · Persistencia SQLite local · Todos los derechos reservados";
 
     /// <summary>
     /// Initializes a new instance of <see cref="SettingsViewModel"/> and loads current settings.
@@ -118,14 +217,70 @@ public partial class SettingsViewModel : ValidatableViewModel
         IExchangeRateService? exchangeRateService = null,
         IDatabaseBackupService? backupService = null,
         IDialogService? dialogService = null,
-        IAppLogger? logger = null)
+        IAppLogger? logger = null,
+        UserManagementViewModel? userManagement = null)
     {
+        Users = userManagement;
         _settingsService = settingsService;
         _exchangeRateService = exchangeRateService;
         _backupService = backupService;
         _dialogService = dialogService;
         _logger = logger;
+        _settingsService.SettingsChanged += OnExternalSettingsChanged;
+        if (_backupService != null)
+            _backupService.DatabaseRestored += CancelPendingOperations;
         LoadData();
+    }
+
+    /// <summary>
+    /// Cancels pending operations and clears session-scoped user credentials, lists, and status messages.
+    /// </summary>
+    public void ResetSessionState()
+    {
+        CancelPendingOperations();
+        Users?.ResetSessionState();
+        StatusMessage = string.Empty;
+        IsErrorMessage = false;
+    }
+
+    /// <summary>
+    /// Cancels any in-flight exchange-rate preview or settings save operation (for example on restore or sign-out).
+    /// </summary>
+    public void CancelPendingOperations()
+    {
+        CancelPreviewRequest();
+        CancelSaveRequest();
+    }
+
+    /// <summary>
+    /// Releases pending cancellation tokens and detaches external event subscriptions on shutdown.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        CancelPendingOperations();
+        _settingsService.SettingsChanged -= OnExternalSettingsChanged;
+        if (_backupService != null)
+            _backupService.DatabaseRestored -= CancelPendingOperations;
+    }
+
+    private void OnExternalSettingsChanged(AppSettings updated)
+    {
+        if (IsBusy)
+            return;
+
+        _isLoading = true;
+        try
+        {
+            SelectedThemeMode = updated.ThemeMode;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
     }
 
     /// <summary>
@@ -148,13 +303,31 @@ public partial class SettingsViewModel : ValidatableViewModel
             BusinessName = settings.BusinessName;
             SelectedCurrencyCode = normalizedCurrency;
             LowStockThresholdText = settings.DefaultLowStockThreshold.ToString(CultureInfo.InvariantCulture);
+            SelectedThemeMode = settings.ThemeMode;
+            ShippingBaseFeeText = settings.ShippingBaseFee.ToString("0.##", CultureInfo.InvariantCulture);
+            ShippingRatePerKmText = settings.ShippingRatePerKm.ToString("0.##", CultureInfo.InvariantCulture);
+            ShippingRatePerMinuteText = settings.ShippingRatePerMinute.ToString("0.##", CultureInfo.InvariantCulture);
+            EnableCashPayment = settings.IsPaymentMethodEnabled(PaymentMethodType.Cash);
+            EnableTransferPayment = settings.IsPaymentMethodEnabled(PaymentMethodType.Transfer);
+            EnableCardPayment = settings.IsPaymentMethodEnabled(PaymentMethodType.Card);
+            EnableAddiPayment = settings.IsPaymentMethodEnabled(PaymentMethodType.Addi);
+            EnableSistecreditoPayment = settings.IsPaymentMethodEnabled(PaymentMethodType.Sistecredito);
+            EnableStoreCreditPayment = settings.IsPaymentMethodEnabled(PaymentMethodType.StoreCredit);
+            AddiCommissionPercentText = settings.AddiCommissionPercent.ToString("0.##", CultureInfo.InvariantCulture);
+            SistecreditoCommissionPercentText = settings.SistecreditoCommissionPercent.ToString("0.##", CultureInfo.InvariantCulture);
+            SelectedCreditFeeMode = settings.CreditFeeMode;
 
             BusinessNameError = string.Empty;
             SetPropertyError(nameof(BusinessName), null);
             LowStockThresholdError = string.Empty;
             SetPropertyError(nameof(LowStockThresholdText), null);
+            ShippingRatesError = string.Empty;
+            SetPropertyError(nameof(ShippingBaseFeeText), null);
+            PaymentSettingsError = string.Empty;
+            SetPropertyError(nameof(AddiCommissionPercentText), null);
             ExchangeRatePreviewText = string.Empty;
             ClearStatus();
+            Users?.LoadData();
         }
         finally
         {
@@ -190,26 +363,107 @@ public partial class SettingsViewModel : ValidatableViewModel
         _ = RefreshExchangeRatePreviewAsync(_savedCurrencyCode, value.Trim().ToUpperInvariant());
     }
 
+    private bool CanSaveSettings() => !IsBusy;
+
+    private bool CanRunBackupActions() => HasBackupService && !IsBusy;
+
     /// <summary>
     /// Validates and persists all modified preferences into local SQLite storage,
     /// converting catalog prices at the daily exchange rate whenever the currency changed.
     /// </summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanSaveSettings))]
     public async Task SaveSettingsAsync()
     {
+        if (IsBusy)
+            return;
+
         ClearStatus();
         ValidateBusinessName();
         ValidateLowStockThreshold();
+        ValidateShippingRates();
+        ValidatePaymentSettings();
 
-        if (HasErrors || !TryParseNonNegativeInt(LowStockThresholdText, out var threshold))
+        if (HasErrors
+            || !TryParseNonNegativeInt(LowStockThresholdText, out var threshold)
+            || !TryParseNonNegativeDecimal(ShippingBaseFeeText, out var baseFee)
+            || !TryParseNonNegativeDecimal(ShippingRatePerKmText, out var perKm)
+            || !TryParseNonNegativeDecimal(ShippingRatePerMinuteText, out var perMin)
+            || !TryParseCommissionPercent(AddiCommissionPercentText, out var addiCommission)
+            || !TryParseCommissionPercent(SistecreditoCommissionPercentText, out var sistecreditoCommission))
+        {
             return;
+        }
+
+        var enabledMethodsCsv = BuildEnabledPaymentMethodsCsv();
+        var targetCurrency = (SelectedCurrencyCode ?? string.Empty).Trim().ToUpperInvariant();
+        var currencyChanged = !string.Equals(targetCurrency, _savedCurrencyCode, StringComparison.OrdinalIgnoreCase);
 
         CancelPreviewRequest();
+        CancelSaveRequest();
+        var saveCts = new CancellationTokenSource();
+        _saveCts = saveCts;
         IsBusy = true;
         try
         {
-            var result = await _settingsService.UpdateSettingsAsync(BusinessName, SelectedCurrencyCode, threshold);
+            var allowFallbackRate = false;
+            if (currencyChanged && _exchangeRateService != null)
+            {
+                var previewQuote = await _exchangeRateService.GetExchangeRateAsync(
+                    _savedCurrencyCode,
+                    targetCurrency,
+                    saveCts.Token);
+
+                if (saveCts.IsCancellationRequested)
+                    return;
+
+                if (previewQuote.IsFallback)
+                {
+                    var confirmed = _dialogService?.Confirm(
+                        $"No hay conexión para obtener la tasa oficial del día ({previewQuote.FromCurrency} a {previewQuote.ToCurrency}).\n\nSe usará la tasa de referencia local: 1 {previewQuote.FromCurrency} = {FormatRate(previewQuote.Rate)} {previewQuote.ToCurrency}.\n\n¿Desea convertir los precios del catálogo con esta tasa de referencia?",
+                        "Confirmar tasa de referencia sin conexión") ?? false;
+
+                    if (!confirmed)
+                    {
+                        SetErrorStatus("Cambio de moneda cancelado. No se aplicó la tasa de referencia sin conexión.");
+                        return;
+                    }
+
+                    allowFallbackRate = true;
+                }
+            }
+
+            var result = await _settingsService.UpdateSettingsAsync(
+                BusinessName,
+                targetCurrency,
+                threshold,
+                SelectedThemeMode,
+                cancellationToken: saveCts.Token,
+                shippingBaseFee: baseFee,
+                shippingRatePerKm: perKm,
+                shippingRatePerMinute: perMin,
+                enabledPaymentMethods: enabledMethodsCsv,
+                addiCommissionPercent: addiCommission,
+                sistecreditoCommissionPercent: sistecreditoCommission,
+                creditFeeMode: SelectedCreditFeeMode,
+                allowFallbackRate: allowFallbackRate);
+
+            if (saveCts.IsCancellationRequested)
+                return;
+
             _savedCurrencyCode = result.Settings.CurrencyCode;
+            _isLoading = true;
+            try
+            {
+                SelectedThemeMode = result.Settings.ThemeMode;
+            }
+            finally
+            {
+                _isLoading = false;
+            }
+
+            ShippingBaseFeeText = result.Settings.ShippingBaseFee.ToString("0.##", CultureInfo.InvariantCulture);
+            ShippingRatePerKmText = result.Settings.ShippingRatePerKm.ToString("0.##", CultureInfo.InvariantCulture);
+            ShippingRatePerMinuteText = result.Settings.ShippingRatePerMinute.ToString("0.##", CultureInfo.InvariantCulture);
             ExchangeRatePreviewText = string.Empty;
 
             if (result.CurrencyConverted && result.AppliedQuote != null)
@@ -231,22 +485,48 @@ public partial class SettingsViewModel : ValidatableViewModel
                 SetSuccessStatus("Ajustes guardados correctamente.");
             }
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        catch (OperationCanceledException)
         {
-            SetErrorStatus(ex.Message);
+            // Cancelled by database restore or session sign-out.
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or OverflowException or IOException or UnauthorizedAccessException)
+        {
+            SetErrorStatus(ex is OverflowException
+                ? "La tasa de cambio excede el rango seguro y se canceló la conversión para proteger los precios."
+                : ex.Message);
         }
         finally
         {
-            IsBusy = false;
+            if (ReferenceEquals(_saveCts, saveCts))
+            {
+                _saveCts = null;
+                IsBusy = false;
+            }
+
+            saveCts.Dispose();
         }
+    }
+
+    /// <summary>
+    /// Resets the Addi and Sistecrédito percentage inputs to current Colombia market reference values (6% / 5%).
+    /// </summary>
+    [RelayCommand]
+    public void RestoreDefaultCreditRates()
+    {
+        AddiCommissionPercentText = PaymentMethodCatalog.DefaultAddiCommissionPercent.ToString("0.##", CultureInfo.InvariantCulture);
+        SistecreditoCommissionPercentText = PaymentMethodCatalog.DefaultSistecreditoCommissionPercent.ToString("0.##", CultureInfo.InvariantCulture);
+        ValidatePaymentSettings();
     }
 
     /// <summary>
     /// Prompts for a destination file and writes a verified SQLite backup copy.
     /// </summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanRunBackupActions))]
     public void CreateBackup()
     {
+        if (IsBusy)
+            return;
+
         ClearStatus();
         if (_backupService == null || _dialogService == null)
         {
@@ -266,7 +546,7 @@ public partial class SettingsViewModel : ValidatableViewModel
             _backupService.CreateBackup(destinationPath);
             SetSuccessStatus("Copia de seguridad creada correctamente.");
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException or DbException)
         {
             _logger?.Error("Error al crear copia de seguridad desde Ajustes.", ex);
             SetErrorStatus($"No se pudo crear la copia de seguridad: {ex.Message}");
@@ -276,9 +556,12 @@ public partial class SettingsViewModel : ValidatableViewModel
     /// <summary>
     /// Prompts for a SQLite backup file, requests confirmation, and restores it after creating a pre-restore safety copy.
     /// </summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanRunBackupActions))]
     public void RestoreBackup()
     {
+        if (IsBusy)
+            return;
+
         ClearStatus();
         if (_backupService == null || _dialogService == null)
         {
@@ -297,13 +580,14 @@ public partial class SettingsViewModel : ValidatableViewModel
             return;
         }
 
+        CancelPreviewRequest();
         try
         {
             _backupService.RestoreBackup(sourcePath);
             LoadData();
             SetSuccessStatus("Copia de seguridad restaurada correctamente.");
         }
-        catch (Exception ex) when (ex is ArgumentException or FileNotFoundException or InvalidOperationException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is ArgumentException or FileNotFoundException or InvalidOperationException or IOException or UnauthorizedAccessException or DbException)
         {
             _logger?.Error("Error al restaurar copia de seguridad desde Ajustes.", ex);
             SetErrorStatus($"No se pudo restaurar la copia de seguridad: {ex.Message}");
@@ -358,6 +642,24 @@ public partial class SettingsViewModel : ValidatableViewModel
         _previewCts = null;
     }
 
+    private void CancelSaveRequest()
+    {
+        var cts = _saveCts;
+        if (cts == null)
+            return;
+
+        _saveCts = null;
+        IsBusy = false;
+        try
+        {
+            cts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Already disposed in SaveSettingsAsync finally.
+        }
+    }
+
     private static string FormatRate(decimal rate)
     {
         return rate >= 1m
@@ -383,6 +685,71 @@ public partial class SettingsViewModel : ValidatableViewModel
 
         LowStockThresholdError = error;
         SetPropertyError(nameof(LowStockThresholdText), error);
+    }
+
+    private void ValidateShippingRates()
+    {
+        var valid = TryParseNonNegativeDecimal(ShippingBaseFeeText, out _)
+            && TryParseNonNegativeDecimal(ShippingRatePerKmText, out _)
+            && TryParseNonNegativeDecimal(ShippingRatePerMinuteText, out _);
+
+        var error = valid ? string.Empty : "Las tarifas de envío (base, km y minuto) deben ser valores numéricos mayores o iguales a 0.";
+        ShippingRatesError = error;
+        SetPropertyError(nameof(ShippingBaseFeeText), error);
+    }
+
+    private void ValidatePaymentSettings()
+    {
+        string error;
+        if (string.IsNullOrWhiteSpace(BuildEnabledPaymentMethodsCsv()))
+        {
+            error = "Debe mantener al menos un medio de pago habilitado.";
+        }
+        else if (!TryParseCommissionPercent(AddiCommissionPercentText, out _)
+            || !TryParseCommissionPercent(SistecreditoCommissionPercentText, out _))
+        {
+            error = "Las comisiones de Addi y Sistecrédito deben ser porcentajes válidos entre 0 y 100.";
+        }
+        else
+        {
+            error = string.Empty;
+        }
+
+        PaymentSettingsError = error;
+        SetPropertyError(nameof(AddiCommissionPercentText), error);
+    }
+
+    private string BuildEnabledPaymentMethodsCsv()
+    {
+        var selected = new List<PaymentMethodType>();
+        if (EnableCashPayment) selected.Add(PaymentMethodType.Cash);
+        if (EnableTransferPayment) selected.Add(PaymentMethodType.Transfer);
+        if (EnableCardPayment) selected.Add(PaymentMethodType.Card);
+        if (EnableAddiPayment) selected.Add(PaymentMethodType.Addi);
+        if (EnableSistecreditoPayment) selected.Add(PaymentMethodType.Sistecredito);
+        if (EnableStoreCreditPayment) selected.Add(PaymentMethodType.StoreCredit);
+        return PaymentMethodCatalog.SerializeEnabledMethods(selected);
+    }
+
+    private static bool TryParseCommissionPercent(string? text, out decimal value)
+    {
+        value = 0m;
+        if (string.IsNullOrWhiteSpace(text))
+            return true;
+
+        var normalized = text.Trim().Replace(',', '.');
+        return decimal.TryParse(normalized, NumberStyles.Number, CultureInfo.InvariantCulture, out value)
+            && value >= 0m
+            && value <= 100m;
+    }
+
+    private static bool TryParseNonNegativeDecimal(string? text, out decimal value)
+    {
+        value = 0m;
+        if (string.IsNullOrWhiteSpace(text))
+            return true;
+
+        return MonetaryInputParser.TryParseNonNegative(text, null, out value);
     }
 
     private static bool TryParseNonNegativeInt(string? text, out int value)

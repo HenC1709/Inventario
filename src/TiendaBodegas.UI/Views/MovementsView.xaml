@@ -4,14 +4,120 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:conv="clr-namespace:TiendaBodegas.UI.Converters"
-             xmlns:enums="clr-namespace:TiendaBodegas.Domain.Enums;assembly=TiendaBodegas.Domain"
+             xmlns:controls="clr-namespace:TiendaBodegas.UI.Views.Controls"
              mc:Ignorable="d"
-             d:DesignHeight="600" d:DesignWidth="980">
+             d:DesignHeight="640" d:DesignWidth="1020">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
-        <conv:MovementTitleConverter x:Key="MovementTitleConverter" />
-        <conv:MovementSubtitleConverter x:Key="MovementSubtitleConverter" />
         <conv:CurrencyAmountConverter x:Key="CurrencyAmountConverter" />
+
+        <Style x:Key="MovementMenuStyle" TargetType="ContextMenu">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="HasDropShadow" Value="False" />
+            <Setter Property="MinWidth" Value="196" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="{DynamicResource SurfaceWhiteBrush}"
+                                BorderBrush="{DynamicResource Pearl300Brush}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="5"
+                                SnapsToDevicePixels="True">
+                            <StackPanel IsItemsHost="True"
+                                        KeyboardNavigation.DirectionalNavigation="Cycle" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="MovementMenuItemStyle" TargetType="MenuItem">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border x:Name="ItemBorder"
+                                Background="Transparent"
+                                CornerRadius="7"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter ContentSource="Header"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource Cool50Brush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="MovementRowBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Pearl200Brush}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="18,12" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Pearl50Brush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="MovementActionIconButtonStyle" TargetType="Button" BasedOn="{StaticResource TableIconButtonStyle}">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Pearl200Brush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="MovementPagerArrowStyle" TargetType="Button">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Pearl200Brush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.35" />
+                                <Setter Property="Cursor" Value="Arrow" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
 
     <Grid>
@@ -19,153 +125,486 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- Cabecera -->
-        <Grid Grid.Row="0" Margin="0,0,0,18">
+        <Grid Grid.Row="0" Margin="0,0,0,14">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
             <StackPanel Grid.Column="0">
-                <TextBlock Text="Registro de Ventas y Salidas" Style="{StaticResource PageTitleTextStyle}" />
-                <TextBlock Text="Historial reciente de movimientos de inventario"
+                <TextBlock Text="Movimientos de inventario" Style="{StaticResource PageTitleTextStyle}" />
+                <TextBlock Text="{Binding PageSubtitle}"
                            Style="{StaticResource PageSubtitleTextStyle}"
                            Margin="0,3,0,0" />
             </StackPanel>
 
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Content="+ Registrar Entrada"
-                        Command="{Binding RegisterEntryCommand}"
+            <StackPanel Grid.Column="1"
+                        Orientation="Horizontal"
+                        VerticalAlignment="Center">
+                <Button x:Name="MoreActionsButton"
                         Style="{StaticResource SecondaryCoolButtonStyle}"
-                        Margin="0,0,10,0" />
-                <Button Content="+ Registrar Venta / Salida"
+                        Padding="12,8"
+                        Margin="0,0,8,0"
+                        Click="OnDropdownMenuButtonClick"
+                        PreviewKeyDown="OnDropdownMenuButtonPreviewKeyDown"
+                        ToolTip="Registrar entrada, leer QR o escanear código de barras"
+                        AutomationProperties.Name="Más acciones de movimientos">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Más acciones" VerticalAlignment="Center" />
+                        <Path Data="M 1,2 L 5,6 L 9,2"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.6"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"
+                              Width="9"
+                              Height="6"
+                              Margin="7,1,0,0"
+                              VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button.ContextMenu>
+                        <ContextMenu Style="{StaticResource MovementMenuStyle}"
+                                     Opened="OnDropdownMenuOpened"
+                                     Closed="OnDropdownMenuClosed">
+                            <MenuItem Header="+ Registrar entrada"
+                                      Command="{Binding RegisterEntryCommand}"
+                                      Style="{StaticResource MovementMenuItemStyle}" />
+                            <MenuItem Header="Leer QR de comprobante"
+                                      Command="{Binding OpenQrScannerCommand}"
+                                      Visibility="{Binding HasQrScannerService, Converter={StaticResource BoolToVisibility}}"
+                                      Style="{StaticResource MovementMenuItemStyle}" />
+                            <MenuItem Header="Venta rápida con código de barras"
+                                      Command="{Binding OpenBarcodeScannerCommand}"
+                                      Visibility="{Binding HasBarcodeScannerService, Converter={StaticResource BoolToVisibility}}"
+                                      Style="{StaticResource MovementMenuItemStyle}" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+
+                <Button Content="+ Registrar venta"
                         Command="{Binding RegisterExitCommand}"
-                        Style="{StaticResource PrimaryButtonStyle}" />
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Padding="16,9"
+                        AutomationProperties.Name="Registrar nueva venta" />
             </StackPanel>
         </Grid>
 
-        <!-- Filtros -->
-        <Border Grid.Row="1"
-                Background="{StaticResource SurfaceWhiteBrush}"
-                BorderBrush="{StaticResource Pearl300Brush}"
+        <!-- Tres tarjetas KPI -->
+        <UniformGrid Grid.Row="1" Columns="3" Margin="0,0,0,12">
+            <Border Style="{StaticResource KpiCardStyle}" Padding="16,13" Margin="0,0,10,0">
+                <StackPanel>
+                    <TextBlock Text="Ventas del día"
+                               FontSize="12.5"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="{Binding TodaySalesAmountFormatted}"
+                               FontSize="23"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource SuccessTextBrush}"
+                               Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource KpiCardStyle}" Padding="16,13" Margin="5,0,5,0">
+                <StackPanel>
+                    <TextBlock Text="Entradas"
+                               FontSize="12.5"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="{Binding EntriesCount}"
+                               FontSize="23"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource Cool600Brush}"
+                               Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource KpiCardStyle}" Padding="16,13" Margin="10,0,0,0">
+                <StackPanel>
+                    <TextBlock Text="Salidas"
+                               FontSize="12.5"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="{Binding ExitsUnitsLabel}"
+                               FontSize="23"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource FeedAmberAccentBrush}"
+                               Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+
+        <!-- Barra compacta de búsqueda y filtros -->
+        <Grid Grid.Row="2" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="2.1*" />
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="1*" />
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="1*" />
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="1.25*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Buscador -->
+            <Border Grid.Column="0"
+                    Background="{DynamicResource SurfaceWhiteBrush}"
+                    BorderBrush="{DynamicResource Pearl300Brush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="10,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0"
+                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Foreground="{DynamicResource TextPrimaryBrush}"
+                             CaretBrush="{DynamicResource TextPrimaryBrush}"
+                             FontSize="13"
+                             VerticalContentAlignment="Center"
+                             Height="38"
+                             AutomationProperties.Name="Buscar movimiento por folio, producto o empleado" />
+                    <TextBlock Grid.Column="0"
+                               Text="Buscar movimiento..."
+                               Foreground="{DynamicResource TextMutedBrush}"
+                               FontSize="13"
+                               VerticalAlignment="Center"
+                               Margin="2,0,0,0"
+                               IsHitTestVisible="False">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Visible" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasSearchText}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <Button Grid.Column="1"
+                            Content="✕"
+                            Command="{Binding ClearSearchCommand}"
+                            Visibility="{Binding HasSearchText, Converter={StaticResource BoolToVisibility}}"
+                            Style="{StaticResource MovementPagerArrowStyle}"
+                            FontSize="11"
+                            ToolTip="Limpiar búsqueda"
+                            AutomationProperties.Name="Limpiar búsqueda" />
+                    <Path Grid.Column="2"
+                          Data="M 7,1 A 6,6 0 1 1 6.99,1 M 11.5,11.5 L 15,15"
+                          Stroke="{DynamicResource TextMutedBrush}"
+                          StrokeThickness="1.6"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round"
+                          Width="15"
+                          Height="15"
+                          Margin="4,0,2,0"
+                          VerticalAlignment="Center"
+                          IsHitTestVisible="False" />
+                </Grid>
+            </Border>
+
+            <!-- Fecha -->
+            <ComboBox Grid.Column="2"
+                      Height="40"
+                      Style="{StaticResource ModernComboBoxStyle}"
+                      ItemsSource="{Binding DateFilterPresets}"
+                      SelectedItem="{Binding SelectedDatePreset, Mode=TwoWay}"
+                      DisplayMemberPath="Label"
+                      AutomationProperties.Name="Filtrar por rango de fecha" />
+
+            <!-- Tipo -->
+            <ComboBox Grid.Column="4"
+                      Height="40"
+                      Style="{StaticResource ModernComboBoxStyle}"
+                      ItemsSource="{Binding MovementTypeFilters}"
+                      SelectedItem="{Binding SelectedMovementTypeFilter, Mode=TwoWay}"
+                      DisplayMemberPath="Label"
+                      AutomationProperties.Name="Filtrar por tipo de movimiento" />
+
+            <!-- Método de pago -->
+            <ComboBox Grid.Column="6"
+                      Height="40"
+                      Style="{StaticResource ModernComboBoxStyle}"
+                      ItemsSource="{Binding PaymentMethodFilters}"
+                      SelectedItem="{Binding SelectedPaymentMethodFilter, Mode=TwoWay}"
+                      DisplayMemberPath="Label"
+                      AutomationProperties.Name="Filtrar por método de pago" />
+
+            <!-- Empleado -->
+            <ComboBox Grid.Column="7"
+                      Height="40"
+                      MinWidth="156"
+                      Margin="10,0,0,0"
+                      Style="{StaticResource ModernComboBoxStyle}"
+                      ItemsSource="{Binding EmployeeFilters}"
+                      SelectedItem="{Binding SelectedEmployeeFilter, Mode=TwoWay}"
+                      DisplayMemberPath="Label"
+                      Visibility="{Binding CanFilterByEmployee, Converter={StaticResource BoolToVisibility}}"
+                      AutomationProperties.Name="Filtrar por empleado" />
+
+            <!-- Limpiar filtros activos -->
+            <Button Grid.Column="8"
+                    Content="Limpiar"
+                    Command="{Binding ClearFiltersCommand}"
+                    Style="{StaticResource SecondaryCoolButtonStyle}"
+                    Visibility="{Binding HasActiveFilters, Converter={StaticResource BoolToVisibility}}"
+                    Padding="11,8"
+                    Margin="10,0,0,0"
+                    AutomationProperties.Name="Limpiar filtros de movimientos" />
+        </Grid>
+
+        <!-- Rango personalizado de fechas (solo cuando el usuario elige "Rango personalizado") -->
+        <Border Grid.Row="3"
+                Background="{DynamicResource SurfaceWhiteBrush}"
+                BorderBrush="{DynamicResource Pearl300Brush}"
                 BorderThickness="1"
-                CornerRadius="12"
-                Padding="12,10"
-                Margin="0,0,0,12">
-            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,14,2">
-                    <TextBlock Text="Desde:"
-                               VerticalAlignment="Center"
-                               Foreground="{StaticResource TextSecondaryBrush}"
-                               FontSize="13"
-                               Margin="0,0,6,0" />
-                    <DatePicker SelectedDate="{Binding FromDate, Mode=TwoWay}"
-                                Style="{StaticResource ModernDatePickerStyle}"
-                                Width="130" />
-                </StackPanel>
-
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,14,2">
-                    <TextBlock Text="Hasta:"
-                               VerticalAlignment="Center"
-                               Foreground="{StaticResource TextSecondaryBrush}"
-                               FontSize="13"
-                               Margin="0,0,6,0" />
-                    <DatePicker SelectedDate="{Binding ToDate, Mode=TwoWay}"
-                                Style="{StaticResource ModernDatePickerStyle}"
-                                Width="130" />
-                </StackPanel>
-
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,14,2">
-                    <TextBlock Text="Tipo:"
-                               VerticalAlignment="Center"
-                               Foreground="{StaticResource TextSecondaryBrush}"
-                               FontSize="13"
-                               Margin="0,0,6,0" />
-                    <ComboBox Width="140"
-                              Style="{StaticResource ModernComboBoxStyle}"
-                              ItemsSource="{Binding MovementTypeFilters}"
-                              SelectedItem="{Binding SelectedMovementTypeFilter, Mode=TwoWay}"
-                              DisplayMemberPath="Label" />
-                </StackPanel>
-
-                <Button Content="Limpiar"
-                        Command="{Binding ClearFiltersCommand}"
-                        Style="{StaticResource SecondaryCoolButtonStyle}"
-                        Padding="12,6"
-                        Margin="0,2,0,2" />
-            </WrapPanel>
+                CornerRadius="10"
+                Padding="12,8"
+                Margin="0,0,0,10"
+                Visibility="{Binding IsCustomDateRangeSelected, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Desde:"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           FontSize="12.5"
+                           Margin="0,0,6,0" />
+                <controls:ModernDateSelector SelectedDate="{Binding FromDate, Mode=TwoWay}"
+                                             Placeholder="Seleccionar"
+                                             Width="150"
+                                             Margin="0,0,16,0" />
+                <TextBlock Text="Hasta:"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           FontSize="12.5"
+                           Margin="0,0,6,0" />
+                <controls:ModernDateSelector SelectedDate="{Binding ToDate, Mode=TwoWay}"
+                                             Placeholder="Seleccionar"
+                                             Width="150" />
+            </StackPanel>
         </Border>
 
         <!-- Banner de estado -->
-        <Border Grid.Row="2" Style="{StaticResource StatusBannerBorderStyle}">
+        <Border Grid.Row="4" Style="{StaticResource StatusBannerBorderStyle}">
             <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource StatusBannerTextStyle}" />
         </Border>
 
-        <!-- Tarjeta con filas limpias -->
-        <Border Grid.Row="3" Style="{StaticResource CardBorderStyle}" Padding="0">
+        <!-- Tabla de movimientos -->
+        <Border Grid.Row="5"
+                Style="{StaticResource CardBorderStyle}"
+                CornerRadius="12"
+                Padding="0">
             <Grid>
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <ItemsControl ItemsSource="{Binding Movements}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Encabezado de columnas -->
+                <Border Grid.Row="0"
+                        BorderBrush="{DynamicResource Pearl200Brush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="18,12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2.5*" />
+                            <ColumnDefinition Width="0.9*" />
+                            <ColumnDefinition Width="1.0*" />
+                            <ColumnDefinition Width="1.1*" />
+                            <ColumnDefinition Width="116" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Column="0"
+                                   Text="Folio / Producto"
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Grid.Column="1"
+                                   Text="Tipo"
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Grid.Column="2"
+                                   Text="Empleado"
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Grid.Column="3"
+                                   Text="Importe"
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   HorizontalAlignment="Right"
+                                   Margin="0,0,16,0" />
+                        <TextBlock Grid.Column="4"
+                                   Text="Acciones"
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   HorizontalAlignment="Right" />
+                    </Grid>
+                </Border>
+
+                <!-- Filas paginadas -->
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding PagedMovements}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border BorderBrush="{StaticResource Pearl200Brush}"
-                                        BorderThickness="0,0,0,1"
-                                        Padding="24,16">
+                                <Border Style="{StaticResource MovementRowBorderStyle}"
+                                        ToolTip="{Binding RowDetailTooltip}">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="2.5*" />
+                                            <ColumnDefinition Width="0.9*" />
+                                            <ColumnDefinition Width="1.0*" />
+                                            <ColumnDefinition Width="1.1*" />
+                                            <ColumnDefinition Width="116" />
                                         </Grid.ColumnDefinitions>
 
-                                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Converter={StaticResource MovementTitleConverter}}"
-                                                       FontSize="15"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="{StaticResource TextPrimaryBrush}"
-                                                       TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Converter={StaticResource MovementSubtitleConverter}}"
-                                                       FontSize="12"
-                                                       Foreground="{StaticResource TextMutedBrush}"
-                                                       Margin="0,3,0,0"
-                                                       TextTrimming="CharacterEllipsis" />
+                                        <!-- Folio / Producto -->
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                            <TextBlock Text="{Binding FolioCode}"
+                                                       FontSize="13.5"
+                                                       FontWeight="Bold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock Text="{Binding ProductQuantityLine}"
+                                                       FontSize="12.5"
+                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       Margin="0,2,0,0" />
                                         </StackPanel>
 
+                                        <!-- Tipo semántico -->
                                         <TextBlock Grid.Column="1"
-                                                   FontSize="16"
-                                                   FontWeight="Bold"
+                                                   Text="{Binding OperationKindLabel}"
+                                                   FontSize="12.5"
+                                                   FontWeight="SemiBold"
+                                                   VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding OperationKindLabel}" Value="Entrada">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Cool600Brush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding OperationKindLabel}" Value="Crédito">
+                                                            <Setter Property="Foreground" Value="{DynamicResource AuditCreditTextBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding OperationKindLabel}" Value="Envío">
+                                                            <Setter Property="Foreground" Value="{DynamicResource AuditDispatchTextBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding OperationKindLabel}" Value="Ajuste">
+                                                            <Setter Property="Foreground" Value="{DynamicResource AuditReversalTextBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding OperationKindLabel}" Value="Reintegro">
+                                                            <Setter Property="Foreground" Value="{DynamicResource AuditReversalTextBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+
+                                        <!-- Empleado -->
+                                        <TextBlock Grid.Column="2"
+                                                   Text="{Binding PerformedByName}"
+                                                   FontSize="13"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   TextTrimming="CharacterEllipsis"
                                                    VerticalAlignment="Center"
-                                                   Margin="16,0,0,0">
+                                                   Margin="0,0,10,0" />
+
+                                        <!-- Importe -->
+                                        <TextBlock Grid.Column="3"
+                                                   FontSize="14"
+                                                   FontWeight="Bold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   HorizontalAlignment="Right"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,16,0">
                                             <TextBlock.Text>
                                                 <MultiBinding Converter="{StaticResource CurrencyAmountConverter}">
                                                     <Binding Path="TotalAmount" />
                                                     <Binding Path="DataContext.CurrencyCode" RelativeSource="{RelativeSource AncestorType=UserControl}" />
                                                 </MultiBinding>
                                             </TextBlock.Text>
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding MovementType}" Value="{x:Static enums:MovementType.Entry}">
-                                                            <Setter Property="Foreground" Value="{StaticResource Cool600Brush}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
                                         </TextBlock>
-                                        <Button Grid.Column="2"
-                                                Content="Imprimir"
-                                                ToolTip="Imprimir ticket térmico 80 mm"
-                                                Command="{Binding DataContext.PrintMovementTicketCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}"
-                                                Style="{StaticResource SecondaryCoolButtonStyle}"
-                                                Padding="10,5"
-                                                FontSize="12"
-                                                VerticalAlignment="Center"
-                                                Margin="14,0,0,0" />
+
+                                        <!-- Acciones (QR, Imprimir, Menú ...) -->
+                                        <StackPanel Grid.Column="4"
+                                                    Orientation="Horizontal"
+                                                    HorizontalAlignment="Right"
+                                                    VerticalAlignment="Center">
+                                            <Button Style="{StaticResource MovementActionIconButtonStyle}"
+                                                    ToolTip="Ver código QR del comprobante"
+                                                    AutomationProperties.Name="Ver código QR del comprobante"
+                                                    Command="{Binding DataContext.ShowMovementQrCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    Visibility="{Binding DataContext.HasQrService, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}"
+                                                    Margin="0,0,4,0">
+                                                <Path Data="M 1,1 H 6 V 6 H 1 Z M 10,1 H 15 V 6 H 10 Z M 1,10 H 6 V 15 H 1 Z M 10,10 H 12 V 12 H 10 Z M 13,13 H 15 V 15 H 13 Z M 10,14 H 11 V 15 H 10 Z"
+                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                      StrokeThickness="1.3"
+                                                      Width="14"
+                                                      Height="14"
+                                                      Stretch="Uniform" />
+                                            </Button>
+
+                                            <Button Style="{StaticResource MovementActionIconButtonStyle}"
+                                                    ToolTip="Imprimir ticket térmico 80 mm"
+                                                    AutomationProperties.Name="Imprimir ticket térmico 80 mm"
+                                                    Command="{Binding DataContext.PrintMovementTicketCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    Margin="0,0,4,0">
+                                                <Path Data="M 4,1 H 12 V 5 H 4 Z M 2,5 H 14 V 11 H 12 V 9 H 4 V 11 H 2 Z M 4,9 H 12 V 15 H 4 Z"
+                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                      StrokeThickness="1.3"
+                                                      StrokeLineJoin="Round"
+                                                      Width="14"
+                                                      Height="14"
+                                                      Stretch="Uniform" />
+                                            </Button>
+
+                                            <Button Style="{StaticResource MovementActionIconButtonStyle}"
+                                                    ToolTip="Más opciones del movimiento"
+                                                    AutomationProperties.Name="Más opciones del movimiento"
+                                                    Click="OnRowMenuButtonClick"
+                                                    PreviewKeyDown="OnRowMenuButtonPreviewKeyDown">
+                                                <Path Data="M 2,8 A 1.2,1.2 0 1 1 2,7.99 M 8,8 A 1.2,1.2 0 1 1 8,7.99 M 14,8 A 1.2,1.2 0 1 1 14,7.99"
+                                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                      StrokeThickness="1.2"
+                                                      Width="14"
+                                                      Height="14"
+                                                      Stretch="Uniform" />
+                                                <Button.ContextMenu>
+                                                    <ContextMenu Style="{StaticResource MovementMenuStyle}">
+                                                        <MenuItem Header="Ver código QR"
+                                                                  Command="{Binding Tag.ShowMovementQrCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                  CommandParameter="{Binding}"
+                                                                  Visibility="{Binding Tag.HasQrService, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibility}}"
+                                                                  Style="{StaticResource MovementMenuItemStyle}" />
+                                                        <MenuItem Header="Imprimir ticket 80 mm"
+                                                                  Command="{Binding Tag.PrintMovementTicketCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                  CommandParameter="{Binding}"
+                                                                  Style="{StaticResource MovementMenuItemStyle}" />
+                                                        <MenuItem Header="Copiar resumen"
+                                                                  Command="{Binding Tag.CopyMovementSummaryCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                  CommandParameter="{Binding}"
+                                                                  Style="{StaticResource MovementMenuItemStyle}" />
+                                                    </ContextMenu>
+                                                </Button.ContextMenu>
+                                            </Button>
+                                        </StackPanel>
                                     </Grid>
                                 </Border>
                             </DataTemplate>
@@ -173,13 +612,62 @@
                     </ItemsControl>
                 </ScrollViewer>
 
-                <TextBlock Text="No hay movimientos registrados con los filtros seleccionados."
-                           Foreground="{StaticResource TextSubtleBrush}"
+                <!-- Estado vacío -->
+                <TextBlock Grid.Row="1"
+                           Text="No hay movimientos registrados con los filtros seleccionados."
+                           Foreground="{DynamicResource TextMutedBrush}"
                            FontSize="13"
                            HorizontalAlignment="Center"
                            VerticalAlignment="Center"
                            Visibility="{Binding HasNoMovements, Converter={StaticResource BoolToVisibility}}" />
             </Grid>
         </Border>
+
+        <!-- Pie de paginación -->
+        <Grid Grid.Row="6" Margin="2,10,2,0">
+            <TextBlock Text="{Binding PaginationInfoText}"
+                       FontSize="12.5"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       VerticalAlignment="Center"
+                       HorizontalAlignment="Left" />
+
+            <StackPanel Orientation="Horizontal"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center">
+                <Button Command="{Binding PreviousPageCommand}"
+                        IsEnabled="{Binding CanGoPreviousPage}"
+                        Style="{StaticResource MovementPagerArrowStyle}"
+                        ToolTip="Página anterior"
+                        AutomationProperties.Name="Página anterior">
+                    <Path Data="M 6,1 L 1,6 L 6,11"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.6"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round"
+                          Width="7"
+                          Height="11" />
+                </Button>
+
+                <TextBlock Text="{Binding PageIndicatorText}"
+                           FontSize="12.5"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           VerticalAlignment="Center"
+                           Margin="10,0" />
+
+                <Button Command="{Binding NextPageCommand}"
+                        IsEnabled="{Binding CanGoNextPage}"
+                        Style="{StaticResource MovementPagerArrowStyle}"
+                        ToolTip="Página siguiente"
+                        AutomationProperties.Name="Página siguiente">
+                    <Path Data="M 1,1 L 6,6 L 1,11"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.6"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round"
+                          Width="7"
+                          Height="11" />
+                </Button>
+            </StackPanel>
+        </Grid>
     </Grid>
 </UserControl>

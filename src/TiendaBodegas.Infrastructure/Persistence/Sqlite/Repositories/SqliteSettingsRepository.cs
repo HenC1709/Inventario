@@ -1,4 +1,6 @@
+using System.Globalization;
 using TiendaBodegas.Domain.Entities;
+using TiendaBodegas.Domain.Enums;
 using TiendaBodegas.Domain.Interfaces;
 
 namespace TiendaBodegas.Infrastructure.Persistence.Sqlite.Repositories;
@@ -21,10 +23,12 @@ public class SqliteSettingsRepository : ISettingsRepository
     /// <inheritdoc />
     public AppSettings Get()
     {
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
-            SELECT BusinessName, CurrencyCode, DefaultLowStockThreshold
+            SELECT BusinessName, CurrencyCode, DefaultLowStockThreshold, ThemeMode,
+                   ShippingBaseFee, ShippingRatePerKm, ShippingRatePerMinute,
+                   EnabledPaymentMethods, AddiCommissionPercent, SistecreditoCommissionPercent, CreditFeeMode
             FROM Settings
             WHERE Id = 1;
             """;
@@ -36,7 +40,15 @@ public class SqliteSettingsRepository : ISettingsRepository
         return new AppSettings(
             reader.GetString(0),
             reader.GetString(1),
-            reader.GetInt32(2));
+            reader.GetInt32(2),
+            reader.GetString(3),
+            decimal.Parse(reader.GetString(4), CultureInfo.InvariantCulture),
+            decimal.Parse(reader.GetString(5), CultureInfo.InvariantCulture),
+            decimal.Parse(reader.GetString(6), CultureInfo.InvariantCulture),
+            reader.GetString(7),
+            decimal.Parse(reader.GetString(8), CultureInfo.InvariantCulture),
+            decimal.Parse(reader.GetString(9), CultureInfo.InvariantCulture),
+            (CreditFeeMode)reader.GetInt32(10));
     }
 
     /// <inheritdoc />
@@ -44,19 +56,44 @@ public class SqliteSettingsRepository : ISettingsRepository
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        using var connection = _context.CreateOpenConnection();
-        using var command = connection.CreateCommand();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
         command.CommandText = """
-            INSERT INTO Settings (Id, BusinessName, CurrencyCode, DefaultLowStockThreshold)
-            VALUES (1, @BusinessName, @CurrencyCode, @DefaultLowStockThreshold)
+            INSERT INTO Settings (
+                Id, BusinessName, CurrencyCode, DefaultLowStockThreshold, ThemeMode,
+                ShippingBaseFee, ShippingRatePerKm, ShippingRatePerMinute,
+                EnabledPaymentMethods, AddiCommissionPercent, SistecreditoCommissionPercent, CreditFeeMode
+            )
+            VALUES (
+                1, @BusinessName, @CurrencyCode, @DefaultLowStockThreshold, @ThemeMode,
+                @ShippingBaseFee, @ShippingRatePerKm, @ShippingRatePerMinute,
+                @EnabledPaymentMethods, @AddiCommissionPercent, @SistecreditoCommissionPercent, @CreditFeeMode
+            )
             ON CONFLICT(Id) DO UPDATE SET
                 BusinessName = excluded.BusinessName,
                 CurrencyCode = excluded.CurrencyCode,
-                DefaultLowStockThreshold = excluded.DefaultLowStockThreshold;
+                DefaultLowStockThreshold = excluded.DefaultLowStockThreshold,
+                ThemeMode = excluded.ThemeMode,
+                ShippingBaseFee = excluded.ShippingBaseFee,
+                ShippingRatePerKm = excluded.ShippingRatePerKm,
+                ShippingRatePerMinute = excluded.ShippingRatePerMinute,
+                EnabledPaymentMethods = excluded.EnabledPaymentMethods,
+                AddiCommissionPercent = excluded.AddiCommissionPercent,
+                SistecreditoCommissionPercent = excluded.SistecreditoCommissionPercent,
+                CreditFeeMode = excluded.CreditFeeMode;
             """;
         command.Parameters.AddWithValue("@BusinessName", settings.BusinessName);
         command.Parameters.AddWithValue("@CurrencyCode", settings.CurrencyCode);
         command.Parameters.AddWithValue("@DefaultLowStockThreshold", settings.DefaultLowStockThreshold);
+        command.Parameters.AddWithValue("@ThemeMode", settings.ThemeMode);
+        command.Parameters.AddWithValue("@ShippingBaseFee", settings.ShippingBaseFee.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@ShippingRatePerKm", settings.ShippingRatePerKm.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@ShippingRatePerMinute", settings.ShippingRatePerMinute.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@EnabledPaymentMethods", settings.EnabledPaymentMethods);
+        command.Parameters.AddWithValue("@AddiCommissionPercent", settings.AddiCommissionPercent.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@SistecreditoCommissionPercent", settings.SistecreditoCommissionPercent.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@CreditFeeMode", (int)settings.CreditFeeMode);
         command.ExecuteNonQuery();
     }
 }
+

@@ -12,7 +12,7 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="4,2" />
-            <Setter Property="Foreground" Value="{StaticResource Cool600Brush}" />
+            <Setter Property="Foreground" Value="{DynamicResource Cool600Brush}" />
             <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -29,7 +29,23 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource Cool800Brush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Cool800Brush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="AlertRowBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource GlassSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Warm200Brush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Warm500Brush}" />
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -60,7 +76,7 @@
                             <TextBlock Text="Distribución de Stock por Categoría"
                                        Style="{StaticResource SectionHeadingTextStyle}"
                                        VerticalAlignment="Center" />
-                            <Button Content="Ir al inventario →"
+                            <Button Content="Ir al inventario"
                                     Command="{Binding GoToInventoryCommand}"
                                     Style="{StaticResource TextLinkButtonStyle}"
                                     HorizontalAlignment="Right"
@@ -75,11 +91,11 @@
                                             <TextBlock Text="{Binding Category}"
                                                        FontSize="13"
                                                        FontWeight="Medium"
-                                                       Foreground="{StaticResource TextSecondaryBrush}" />
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
                                             <TextBlock Text="{Binding UnitsLabel}"
                                                        FontSize="13"
                                                        FontWeight="Bold"
-                                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
                                                        HorizontalAlignment="Right" />
                                         </Grid>
                                         <ProgressBar Style="{StaticResource TerracottaProgressBarStyle}"
@@ -90,74 +106,133 @@
                         </ItemsControl>
 
                         <TextBlock Text="No hay categorías con productos registrados todavía."
-                                   Foreground="{StaticResource TextSubtleBrush}"
+                                   Foreground="{DynamicResource TextSubtleBrush}"
                                    FontSize="13"
                                    Visibility="{Binding HasNoCategories, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
                 </Border>
 
-                <!-- Panel Derecho: Alertas de Reposición -->
-                <Border Grid.Column="2"
-                        Style="{StaticResource WarmPanelBorderStyle}"
-                        Padding="24"
-                        VerticalAlignment="Top">
-                    <StackPanel>
-                        <TextBlock Text="Alertas de Reposición"
-                                   FontSize="16"
-                                   FontWeight="Bold"
-                                   Foreground="{StaticResource Warm700Brush}"
-                                   Margin="0,0,0,16" />
+                <!-- Columna Derecha: Paneles de Stock Bajo y Cartera de Créditos con hover coordinado -->
+                <StackPanel Grid.Column="2" VerticalAlignment="Top">
+                    <!-- Panel Stock Bajo / Alertas de Reposición -->
+                    <Border Style="{StaticResource WarmPanelBorderStyle}"
+                            Padding="22"
+                            Margin="0,0,0,16">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,14">
+                                <TextBlock Text="Alertas de Reposición"
+                                           FontSize="16"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource Warm700Brush}"
+                                           VerticalAlignment="Center" />
+                                <Border HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Background="{DynamicResource Warm100Brush}"
+                                        BorderBrush="{DynamicResource Warm200Brush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="8,2">
+                                    <TextBlock Text="{Binding TotalAlertsCount, StringFormat='{}{0} bajo stock'}"
+                                               FontSize="11"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Warm700Brush}" />
+                                </Border>
+                            </Grid>
 
-                        <ItemsControl ItemsSource="{Binding CriticalAlerts}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Background="#CCFFFFFF"
-                                            BorderBrush="{StaticResource Warm200Brush}"
-                                            BorderThickness="1"
-                                            CornerRadius="12"
-                                            Padding="12,10"
-                                            Margin="0,0,0,10">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
+                            <ItemsControl ItemsSource="{Binding CriticalAlerts}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource AlertRowBorderStyle}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
 
-                                            <TextBlock Grid.Column="0"
-                                                       Text="{Binding ProductName}"
-                                                       FontSize="13"
-                                                       FontWeight="Medium"
-                                                       Foreground="{StaticResource Stone800Brush}"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       VerticalAlignment="Center"
-                                                       Margin="0,0,10,0" />
+                                                <TextBlock Grid.Column="0"
+                                                           Text="{Binding ProductName}"
+                                                           FontSize="13"
+                                                           FontWeight="Medium"
+                                                           Foreground="{DynamicResource Stone800Brush}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center"
+                                                           Margin="0,0,10,0" />
 
-                                            <TextBlock Grid.Column="1"
-                                                       Text="{Binding UnitsLabel}"
-                                                       FontSize="12"
-                                                       FontWeight="Bold"
-                                                       Foreground="{StaticResource Warm700Brush}"
-                                                       VerticalAlignment="Center" />
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding UnitsLabel}"
+                                                           FontSize="12"
+                                                           FontWeight="Bold"
+                                                           Foreground="{DynamicResource Warm700Brush}"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
 
-                        <TextBlock Text="Todo el inventario está en niveles óptimos."
-                                   Foreground="{StaticResource TextMutedBrush}"
-                                   FontSize="13"
-                                   TextWrapping="Wrap"
-                                   Margin="0,0,0,8"
-                                   Visibility="{Binding HasNoAlerts, Converter={StaticResource BoolToVisibility}}" />
+                            <TextBlock Text="Todo el inventario está en niveles óptimos."
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       FontSize="13"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,8"
+                                       Visibility="{Binding HasNoAlerts, Converter={StaticResource BoolToVisibility}}" />
 
-                        <Button Content="Revisar productos críticos"
-                                Command="{Binding ReviewCriticalProductsCommand}"
-                                Style="{StaticResource PrimaryButtonStyle}"
-                                HorizontalAlignment="Stretch"
-                                Margin="0,12,0,0" />
-                    </StackPanel>
-                </Border>
+                            <Button Content="Revisar productos críticos"
+                                    Command="{Binding ReviewCriticalProductsCommand}"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    HorizontalAlignment="Stretch"
+                                    Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Panel Cartera de Créditos Propios -->
+                    <Border Style="{StaticResource InteractiveCoolPanelBorderStyle}"
+                            Padding="22"
+                            Visibility="{Binding HasCreditService, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,10">
+                                <TextBlock Text="Cartera de Créditos"
+                                           FontSize="16"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource Cool800Brush}"
+                                           VerticalAlignment="Center" />
+                                <Border HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Background="{DynamicResource DangerBgBrush}"
+                                        BorderBrush="{DynamicResource DangerBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="8,2"
+                                        Visibility="{Binding HasOverdueCredits, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="{Binding OverdueCreditsBadgeText}"
+                                               FontSize="11"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource DangerTextBrush}" />
+                                </Border>
+                            </Grid>
+
+                            <TextBlock Text="Saldo pendiente de cobro"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Stone600Brush}" />
+                            <TextBlock Text="{Binding TotalReceivableFormatted}"
+                                       FontSize="22"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       Margin="0,3,0,4" />
+                            <TextBlock Text="{Binding CreditsStatusCaption}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,12" />
+
+                            <Button Content="Gestionar cartera y liquidaciones"
+                                    Command="{Binding ReviewStoreCreditsCommand}"
+                                    Style="{StaticResource SecondaryCoolButtonStyle}"
+                                    HorizontalAlignment="Stretch" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
             </Grid>
         </StackPanel>
     </ScrollViewer>

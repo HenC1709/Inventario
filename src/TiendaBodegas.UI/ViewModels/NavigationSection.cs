@@ -9,6 +9,9 @@ public enum NavigationSection
     Inventory,
     Suppliers,
     Sales,
+    Dispatches,
+    StoreCredits,
+    Audit,
     Reports,
     Settings
 }

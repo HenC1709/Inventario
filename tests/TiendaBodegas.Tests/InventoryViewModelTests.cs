@@ -15,6 +15,7 @@ namespace TiendaBodegas.Tests;
 /// <summary>
 /// Unit and integration tests covering unified <see cref="InventoryViewModel"/> KPIs, filtering, sorting, pagination, CSV export, and stock synchronization.
 /// </summary>
+[Collection(WpfStaticStateCollection.Name)]
 public class InventoryViewModelTests : IDisposable
 {
     private readonly string _tempDirectory;
@@ -28,19 +29,22 @@ public class InventoryViewModelTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies that KPI metrics match the prototype seed dataset (12 products, 5 alerts, 4 categories, $2,605.10).
+    /// Verifies that KPI metrics match the seeded catalog dataset (100 products, 13 alerts, 4 categories).
     /// </summary>
     [Fact]
     public void KpiProperties_WithPrototypeSeedData_CalculateExpectedTotals()
     {
         using var provider = BuildSeededProvider();
+        var inventoryService = provider.GetRequiredService<IInventoryService>();
+        var summary = inventoryService.GetProductStockSummary().ToList();
+        var expectedTotalValue = summary.Sum(item => item.SalePrice * item.TotalStock);
         var vm = provider.GetRequiredService<InventoryViewModel>();
 
-        Assert.Equal(12, vm.TotalProductsCount);
-        Assert.Equal(5, vm.LowAndOutOfStockCount);
+        Assert.Equal(100, vm.TotalProductsCount);
+        Assert.Equal(13, vm.LowAndOutOfStockCount);
         Assert.Equal(4, vm.ActiveCategoriesCount);
-        Assert.Equal(2605.10m, vm.EstimatedTotalValue);
-        Assert.Equal("$2,605.10", vm.FormattedEstimatedValue);
+        Assert.Equal(expectedTotalValue, vm.EstimatedTotalValue);
+        Assert.Equal(CurrencyFormatter.Format(expectedTotalValue, "USD", includeCodePrefix: false), vm.FormattedEstimatedValue);
         Assert.Equal("¡Atención!", vm.LowStockAlertBadgeText);
     }
 
@@ -54,14 +58,14 @@ public class InventoryViewModelTests : IDisposable
         var vm = provider.GetRequiredService<InventoryViewModel>();
 
         vm.FilterLowStockCommand.Execute(null);
-        Assert.Equal(5, vm.FilteredItemsCount);
-        Assert.Equal(1, vm.TotalPages);
+        Assert.Equal(13, vm.FilteredItemsCount);
+        Assert.Equal(3, vm.TotalPages);
         Assert.All(vm.PagedItems, item => Assert.True(item.IsLowStock || item.IsOutOfStock));
 
         vm.ResetFiltersCommand.Execute(null);
-        Assert.Equal(12, vm.FilteredItemsCount);
+        Assert.Equal(100, vm.FilteredItemsCount);
         Assert.Equal(6, vm.PagedItems.Count);
-        Assert.Equal(2, vm.TotalPages);
+        Assert.Equal(17, vm.TotalPages);
     }
 
     /// <summary>
@@ -71,6 +75,13 @@ public class InventoryViewModelTests : IDisposable
     public void SearchAndDropdownFilters_FilterByTextCategoryStatusAndSupplier()
     {
         using var provider = BuildSeededProvider();
+        var inventoryService = provider.GetRequiredService<IInventoryService>();
+        var allItems = inventoryService.GetProductStockSummary().ToList();
+        var expectedBeveragesCount = allItems.Count(i => string.Equals(i.Category, "Bebidas", StringComparison.OrdinalIgnoreCase));
+        var expectedBeveragesInStockCount = allItems.Count(i =>
+            string.Equals(i.Category, "Bebidas", StringComparison.OrdinalIgnoreCase) && !i.IsLowStock && !i.IsOutOfStock);
+        var expectedOutOfStockCount = allItems.Count(i => i.IsOutOfStock);
+        var expectedHomeSupplierCount = allItems.Count(i => i.SupplierName.Contains("Hogar", StringComparison.OrdinalIgnoreCase));
         var vm = provider.GetRequiredService<InventoryViewModel>();
 
         vm.SearchText = "Espresso";
@@ -79,20 +90,25 @@ public class InventoryViewModelTests : IDisposable
 
         vm.ResetFiltersCommand.Execute(null);
         vm.SelectedCategoryFilter = vm.CategoryFilters.First(c => c.Value == "Bebidas");
-        Assert.Equal(2, vm.FilteredItemsCount);
+        Assert.Equal(expectedBeveragesCount, vm.FilteredItemsCount);
 
         vm.SelectedStatusFilter = vm.StatusFilters.First(s => s.Value == InventoryViewModel.StatusInStock);
-        var beverageInStock = Assert.Single(vm.PagedItems);
-        Assert.Equal("SKU-77412", beverageInStock.ProductSku);
+        Assert.Equal(expectedBeveragesInStockCount, vm.FilteredItemsCount);
+        Assert.All(vm.PagedItems, item =>
+        {
+            Assert.Equal("Bebidas", item.Category);
+            Assert.False(item.IsLowStock);
+            Assert.False(item.IsOutOfStock);
+        });
 
         vm.ResetFiltersCommand.Execute(null);
         vm.SelectedStatusFilter = vm.StatusFilters.First(s => s.Value == InventoryViewModel.StatusOutOfStock);
-        Assert.Equal(2, vm.FilteredItemsCount);
+        Assert.Equal(expectedOutOfStockCount, vm.FilteredItemsCount);
         Assert.All(vm.PagedItems, item => Assert.Equal(0, item.TotalStock));
 
         vm.ResetFiltersCommand.Execute(null);
         vm.SelectedSupplierFilter = vm.SupplierFilters.First(s => s.Label.Contains("Hogar"));
-        Assert.Equal(3, vm.FilteredItemsCount);
+        Assert.Equal(expectedHomeSupplierCount, vm.FilteredItemsCount);
     }
 
     /// <summary>
@@ -102,15 +118,19 @@ public class InventoryViewModelTests : IDisposable
     public void SortByCommand_SortsAcrossAllPagesAscendingAndDescending()
     {
         using var provider = BuildSeededProvider();
+        var inventoryService = provider.GetRequiredService<IInventoryService>();
+        var allItems = inventoryService.GetProductStockSummary().ToList();
+        var expectedMinSalePrice = allItems.Min(i => i.SalePrice);
+        var expectedMaxSalePrice = allItems.Max(i => i.SalePrice);
         var vm = provider.GetRequiredService<InventoryViewModel>();
 
         vm.SortByCommand.Execute(InventoryViewModel.SortSalePriceKey);
         Assert.Equal("↑", vm.SalePriceSortIndicator);
-        Assert.Equal(2.50m, vm.PagedItems.First().SalePrice);
+        Assert.Equal(expectedMinSalePrice, vm.PagedItems.First().SalePrice);
 
         vm.SortByCommand.Execute(InventoryViewModel.SortSalePriceKey);
         Assert.Equal("↓", vm.SalePriceSortIndicator);
-        Assert.Equal(18.50m, vm.PagedItems.First().SalePrice);
+        Assert.Equal(expectedMaxSalePrice, vm.PagedItems.First().SalePrice);
 
         vm.SortByCommand.Execute(InventoryViewModel.SortStockKey);
         Assert.Equal("↑", vm.StockSortIndicator);
@@ -127,15 +147,22 @@ public class InventoryViewModelTests : IDisposable
         var vm = provider.GetRequiredService<InventoryViewModel>();
 
         Assert.Equal(1, vm.CurrentPage);
-        Assert.Equal(2, vm.TotalPages);
-        Assert.Equal("Mostrando 1-6 de 12 productos", vm.PaginationInfoText);
+        Assert.Equal(17, vm.TotalPages);
+        Assert.Equal("Mostrando 1-6 de 100 productos", vm.PaginationInfoText);
         Assert.False(vm.CanGoPrevious);
         Assert.True(vm.CanGoNext);
 
         vm.NextPageCommand.Execute(null);
         Assert.Equal(2, vm.CurrentPage);
         Assert.Equal(6, vm.PagedItems.Count);
-        Assert.Equal("Mostrando 7-12 de 12 productos", vm.PaginationInfoText);
+        Assert.Equal("Mostrando 7-12 de 100 productos", vm.PaginationInfoText);
+        Assert.True(vm.CanGoPrevious);
+        Assert.True(vm.CanGoNext);
+
+        vm.GoToPageCommand.Execute(vm.TotalPages);
+        Assert.Equal(17, vm.CurrentPage);
+        Assert.Equal(4, vm.PagedItems.Count);
+        Assert.Equal("Mostrando 97-100 de 100 productos", vm.PaginationInfoText);
         Assert.True(vm.CanGoPrevious);
         Assert.False(vm.CanGoNext);
 
@@ -159,24 +186,28 @@ public class InventoryViewModelTests : IDisposable
 
         Assert.Equal(InventoryViewModel.DefaultPageSize, vm.PageSize);
         Assert.Equal(6, vm.PagedItems.Count);
-        Assert.Equal(2, vm.TotalPages);
+        Assert.Equal(17, vm.TotalPages);
 
         // Simulate 1080p maximized DataGrid height (~720 DIPs -> (720 - 44) / 48 = 14 rows)
-        vm.NextPageCommand.Execute(null);
-        Assert.Equal(2, vm.CurrentPage);
+        vm.GoToPageCommand.Execute(vm.TotalPages);
+        Assert.Equal(17, vm.CurrentPage);
 
         vm.UpdatePageSizeForViewportHeight(720.0);
 
         Assert.Equal(14, vm.PageSize);
-        Assert.Equal(1, vm.CurrentPage);
-        Assert.Equal(1, vm.TotalPages);
-        Assert.Equal(12, vm.PagedItems.Count);
-        Assert.Equal("Mostrando 1-12 de 12 productos", vm.PaginationInfoText);
+        Assert.Equal(8, vm.TotalPages);
+        Assert.Equal(8, vm.CurrentPage);
+        Assert.Equal(2, vm.PagedItems.Count);
+        Assert.Equal("Mostrando 99-100 de 100 productos", vm.PaginationInfoText);
+
+        vm.GoToPageCommand.Execute(1);
+        Assert.Equal(14, vm.PagedItems.Count);
+        Assert.Equal("Mostrando 1-14 de 100 productos", vm.PaginationInfoText);
 
         // Small heights never drop below DefaultPageSize (6)
         vm.UpdatePageSizeForViewportHeight(180.0);
         Assert.Equal(InventoryViewModel.DefaultPageSize, vm.PageSize);
-        Assert.Equal(2, vm.TotalPages);
+        Assert.Equal(17, vm.TotalPages);
         Assert.Equal(6, vm.PagedItems.Count);
     }
 
@@ -267,6 +298,73 @@ public class InventoryViewModelTests : IDisposable
         Assert.Contains("TEA-001,Té Verde,Bebidas,Sin proveedor,3.00,6.00,20,10,En Stock", fileContent);
     }
 
+    [Fact]
+    public void CsvExporter_NeutralizesFormulaInjectionAcrossExports_AndPreservesPureNumericColumns()
+    {
+        var exporter = new InventoryCsvExporter();
+
+        var inventoryCsv = exporter.GenerateInventoryCsv(new[]
+        {
+            new ProductStockSummaryDto(
+                1,
+                "=1+1",
+                "=HYPERLINK(\"http://ejemplo\",\"Ver\")",
+                "+cmd|'/C calc'!A0",
+                null,
+                "  -2+3",
+                5.50m,
+                9.25m,
+                10,
+                15,
+                false,
+                false,
+                "@SUM(A1:A2)"),
+            new ProductStockSummaryDto(
+                2,
+                "\t=TAB",
+                "\r=CR",
+                "Normal",
+                null,
+                "Proveedor",
+                1.00m,
+                2.00m,
+                1,
+                5,
+                false,
+                false,
+                "En Stock")
+        });
+
+        Assert.Contains("'=1+1,\"'=HYPERLINK(\"\"http://ejemplo\"\",\"\"Ver\"\")\",'+cmd|'/C calc'!A0,'  -2+3,5.50,9.25,15,10,'@SUM(A1:A2)", inventoryCsv);
+        Assert.Contains("'\t=TAB,\"'\r=CR\",Normal,Proveedor,1.00,2.00,5,1,En Stock", inventoryCsv);
+
+        var valuationCsv = exporter.GenerateValuationCsv(new[]
+        {
+            new CategoryValuationDto("=IMPORTXML()", 2, 5, 150.00m, 100.00m, -50.00m)
+        });
+        Assert.Contains("'=IMPORTXML(),2,5,150.00,100.00,-50.00", valuationCsv);
+        Assert.Contains("TOTAL,2,5,150.00,100.00,-50.00", valuationCsv);
+
+        var lowRotationCsv = exporter.GenerateLowRotationCsv(new[]
+        {
+            new LowRotationProductDto(1, "+SKU", "-Prod", "@Cat", 3, null, null)
+        });
+        Assert.Contains("'+SKU,'-Prod,'@Cat,3,Sin movimientos,—", lowRotationCsv);
+
+        var modDate = new DateTime(2026, 12, 10, 14, 30, 0);
+        var modificationsCsv = exporter.GenerateModificationsCsv(new[]
+        {
+            new ProductModificationDto(1, modDate, 1, "SKU-1", "Prod", "Ajuste", -2, 10, 8, "+Admin", "=1+1", null)
+        });
+        Assert.Contains("2026-12-10 14:30,SKU-1,Prod,Ajuste,'-2,10,8,'+Admin,'=1+1,", modificationsCsv);
+
+        var auditCsv = exporter.GenerateEmployeeAuditCsv(new[]
+        {
+            new EmployeeAuditEventDto(modDate, null, "@User", "Ventas", "Venta", "SKU-1", "Prod", 3, -12.50m, "  +REF", "\t=DDE()")
+        });
+        Assert.Contains("2026-12-10 14:30,'@User,,Ventas,Venta,'  +REF,SKU-1,Prod,'+3,-12.50,'\t=DDE()", auditCsv);
+    }
+
     /// <summary>
     /// Verifies that <see cref="ProductFormViewModel"/> registers initial stock on create and delta adjustments on edit.
     /// </summary>
@@ -311,10 +409,98 @@ public class InventoryViewModelTests : IDisposable
         Assert.Equal(3, inventory.GetMovements().Count());
     }
 
+    /// <summary>
+    /// Verifies toolbar filter indicator properties and STA instantiation of the refactored InventoryView
+    /// with grouped Export, Codes, and Filters menus.
+    /// </summary>
+    [Fact]
+    public void InventoryToolbar_TracksActiveFilterIndicatorsAndLoadsGroupedMenusOnStaThread()
+    {
+        using var provider = BuildSeededProvider();
+        var vm = provider.GetRequiredService<InventoryViewModel>();
+
+        Assert.Equal(0, vm.ActiveFilterCount);
+        Assert.False(vm.HasActiveFilters);
+        Assert.True(vm.IsShowingAllProducts);
+        Assert.True(vm.HasAnyCodeAction);
+        Assert.True(vm.ShowCodesMenuSeparator);
+        Assert.True(vm.HasLowOrOutOfStockAlerts);
+
+        vm.SelectedCategoryFilter = vm.CategoryFilters.First(c => c.Value == "Alimentos");
+        vm.SelectedStatusFilter = vm.StatusFilters.First(s => s.Value == InventoryViewModel.StatusAlerts);
+        Assert.Equal(2, vm.ActiveFilterCount);
+        Assert.True(vm.HasActiveFilters);
+        Assert.True(vm.IsLowStockFilterActive);
+        Assert.False(vm.IsShowingAllProducts);
+        Assert.Contains("Alimentos", vm.ActiveFiltersSummaryText);
+
+        vm.SearchText = "Café";
+        Assert.True(vm.HasSearchText);
+
+        vm.ResetFiltersCommand.Execute(null);
+        Assert.Equal(0, vm.ActiveFilterCount);
+        Assert.False(vm.HasActiveFilters);
+        Assert.False(vm.HasSearchText);
+        Assert.True(vm.IsShowingAllProducts);
+
+        Exception? staException = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                WpfTestResources.EnsurePackAndResourceAssembly();
+
+                var resources = new System.Windows.ResourceDictionary();
+                resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/StockFlow;component/Themes/Colors.xaml", UriKind.Absolute)
+                });
+                resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/StockFlow;component/Themes/Controls.xaml", UriKind.Absolute)
+                });
+
+                var view = new TiendaBodegas.UI.Views.InventoryView(resources)
+                {
+                    DataContext = vm
+                };
+
+                var exportButton = Assert.IsType<System.Windows.Controls.Button>(view.FindName("ExportMenuButton"));
+                Assert.True(exportButton.ApplyTemplate());
+                Assert.NotNull(exportButton.ContextMenu);
+                Assert.Equal(2, exportButton.ContextMenu!.Items.OfType<System.Windows.Controls.MenuItem>().Count());
+
+                var codesButton = Assert.IsType<System.Windows.Controls.Button>(view.FindName("CodesMenuButton"));
+                Assert.True(codesButton.ApplyTemplate());
+                Assert.NotNull(codesButton.ContextMenu);
+                Assert.Equal(4, codesButton.ContextMenu!.Items.OfType<System.Windows.Controls.MenuItem>().Count());
+
+                var filtersButton = Assert.IsType<System.Windows.Controls.Primitives.ToggleButton>(view.FindName("FiltersToggleButton"));
+                Assert.True(filtersButton.ApplyTemplate());
+                Assert.IsType<System.Windows.Controls.Primitives.Popup>(view.FindName("FiltersPopup"));
+
+                // Verify theme switching works cleanly on the loaded view resources (Light and Dark).
+                TiendaBodegas.UI.Services.ThemeService.ApplyPalette(resources, isDark: true);
+                TiendaBodegas.UI.Services.ThemeService.ApplyPalette(resources, isDark: false);
+            }
+            catch (Exception ex)
+            {
+                staException = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        if (staException != null)
+            throw new InvalidOperationException("InventoryView STA load failed.", staException);
+    }
+
     private ServiceProvider BuildSeededProvider()
     {
         var services = new ServiceCollection();
         services.AddTiendaBodegasServices(_tempDirectory);
+        services.AddOfflineTestExchangeRates();
         var provider = services.BuildServiceProvider();
         DependencyInjection.InitializeDatabase(provider);
         return provider;
@@ -325,6 +511,7 @@ public class InventoryViewModelTests : IDisposable
     /// </summary>
     public void Dispose()
     {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         if (Directory.Exists(_tempDirectory))
             Directory.Delete(_tempDirectory, recursive: true);
     }

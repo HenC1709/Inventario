@@ -39,4 +39,35 @@ public interface IPdfExportService
         IEnumerable<LowRotationProductDto> items,
         string? businessName = null,
         int auditDays = 30);
+
+    /// <summary>
+    /// Generates a PDF document listing audited product modifications (quick stock adjustments, dispatches, and edits).
+    /// </summary>
+    byte[] GenerateModificationsPdf(
+        IEnumerable<ProductModificationDto> items,
+        string? businessName = null);
+
+    /// <summary>
+    /// Generates a PDF document summarizing per-employee GUID audit metrics and detailed chronological events.
+    /// </summary>
+    byte[] GenerateEmployeeAuditPdf(
+        IEnumerable<EmployeeAuditSummaryDto> summaries,
+        IEnumerable<EmployeeAuditEventDto> events,
+        string? businessName = null,
+        string? currencyCode = null);
+
+    /// <summary>
+    /// Generates a printable A4 sheet of cut-ready shelf barcode labels (Code 128 or EAN-13).
+    /// </summary>
+    byte[] GenerateBarcodeLabelsPdf(
+        IEnumerable<BarcodeArtifactDto> labels,
+        string? businessName = null,
+        int copiesPerLabel = 1) => Array.Empty<byte>();
+
+    /// <summary>
+    /// Generates an 80 mm continuous thermal-roll PDF document from rendered receipt page images.
+    /// </summary>
+    byte[] GenerateThermalReceiptPdf(
+        IReadOnlyList<byte[]> pagePngImages,
+        float pageWidthMm = 80f) => Array.Empty<byte>();
 }
