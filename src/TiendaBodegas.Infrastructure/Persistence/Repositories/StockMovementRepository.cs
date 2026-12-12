@@ -64,4 +64,14 @@ public class StockMovementRepository : IStockMovementRepository
         _context.StockMovements.Add(movement);
         _context.SaveJson();
     }
+
+    /// <inheritdoc />
+    public void Delete(int id)
+    {
+        var existing = _context.StockMovements.FirstOrDefault(movement => movement.Id == id)
+            ?? throw new InvalidOperationException($"No se encontró el movimiento de stock con ID {id} para eliminar.");
+
+        _context.StockMovements.Remove(existing);
+        _context.SaveJson();
+    }
 }

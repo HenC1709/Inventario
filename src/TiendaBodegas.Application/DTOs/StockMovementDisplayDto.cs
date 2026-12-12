@@ -64,7 +64,12 @@ public sealed record StockMovementDisplayDto(
 
     /// <summary>Gets the concise Spanish operation label shown in the movement table Type column.</summary>
     public string OperationKindLabel => MovementType == MovementType.Entry
-        ? (OriginType == MovementOriginType.DispatchRestore ? "Reintegro" : "Entrada")
+        ? OriginType switch
+        {
+            MovementOriginType.DispatchRestore => "Reintegro",
+            MovementOriginType.InitialStock => "Stock inicial",
+            _ => "Entrada"
+        }
         : OriginType switch
         {
             MovementOriginType.QuickAdjustment => "Ajuste",
@@ -100,6 +105,7 @@ public sealed record StockMovementDisplayDto(
     {
         MovementOriginType.QuickAdjustment => "Ajuste rápido",
         MovementOriginType.DispatchRestore => "Reintegro",
+        MovementOriginType.InitialStock => "Stock inicial",
         _ => PaymentMethodCatalog.GetLabel(PaymentMethod)
     };
 

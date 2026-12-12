@@ -263,6 +263,19 @@ public class SqliteStockMovementRepository : IStockMovementRepository
         return latestByProduct;
     }
 
+    /// <inheritdoc />
+    public void Delete(int id)
+    {
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = "DELETE FROM StockMovements WHERE Id = @Id;";
+        command.Parameters.AddWithValue("@Id", id);
+
+        var affected = command.ExecuteNonQuery();
+        if (affected == 0)
+            throw new InvalidOperationException($"No se encontró el movimiento de stock con ID {id} para eliminar.");
+    }
+
     private static StockMovement MapMovement(SqliteDataReader reader)
     {
         var id = reader.GetInt32(0);

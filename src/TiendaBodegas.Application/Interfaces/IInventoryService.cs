@@ -19,6 +19,12 @@ public interface IInventoryService
     void RegisterEntry(int productId, int quantity, string notes);
 
     /// <summary>
+    /// Registers the initial stock entry for a newly created product that has no prior movements.
+    /// </summary>
+    void RegisterInitialStock(int productId, int quantity, string notes = "Stock inicial") =>
+        RegisterEntry(productId, quantity, notes);
+
+    /// <summary>
     /// Registers a stock exit (sale/adjustment) after verifying available stock.
     /// </summary>
     void RegisterExit(int productId, int quantity, string notes);

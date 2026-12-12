@@ -17,6 +17,9 @@ public interface IDispatchRepository
     /// <summary>Counts dispatch orders currently in the given status without loading full rows.</summary>
     int CountByStatus(DispatchStatus status) => GetAll().Count(o => o.Status == status);
 
+    /// <summary>Returns whether any dispatch order references the given product identifier.</summary>
+    bool ExistsByProductId(int productId) => GetAll().Any(o => o.ProductId == productId);
+
     /// <summary>Persists a new dispatch order and assigns its generated identifier.</summary>
     void Add(DispatchOrder order);
 

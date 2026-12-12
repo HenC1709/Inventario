@@ -53,4 +53,9 @@ public interface IStockMovementRepository : IRepository<StockMovement>
             .Where(m => m.MovementType is MovementType.Entry or MovementType.Exit)
             .GroupBy(m => m.ProductId)
             .ToDictionary(g => g.Key, g => g.Max(m => m.Date));
+
+    /// <summary>
+    /// Deletes a single stock movement by identifier. Restricted to safe cleanup of initial stock during product deletion.
+    /// </summary>
+    void Delete(int id) => throw new NotSupportedException("La eliminación individual de movimientos no está habilitada en este repositorio.");
 }

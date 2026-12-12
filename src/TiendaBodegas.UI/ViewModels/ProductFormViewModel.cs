@@ -215,7 +215,7 @@ public partial class ProductFormViewModel : ValidatableViewModel
                         minStock);
 
                     if (_inventoryService != null && targetStock > 0)
-                        _inventoryService.RegisterEntry(created.Id, targetStock, "Stock inicial");
+                        _inventoryService.RegisterInitialStock(created.Id, targetStock, "Stock inicial");
                 }
             };
 

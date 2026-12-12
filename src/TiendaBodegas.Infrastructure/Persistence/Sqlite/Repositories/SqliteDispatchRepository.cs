@@ -79,6 +79,16 @@ public class SqliteDispatchRepository : IDispatchRepository
     }
 
     /// <inheritdoc />
+    public bool ExistsByProductId(int productId)
+    {
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = "SELECT 1 FROM Dispatches WHERE ProductId = @ProductId LIMIT 1;";
+        command.Parameters.AddWithValue("@ProductId", productId);
+        return command.ExecuteScalar() is not null;
+    }
+
+    /// <inheritdoc />
     public void Add(DispatchOrder order)
     {
         ArgumentNullException.ThrowIfNull(order);

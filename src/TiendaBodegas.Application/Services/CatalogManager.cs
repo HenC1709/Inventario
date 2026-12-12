@@ -10,12 +10,22 @@ namespace TiendaBodegas.Application.Services;
 /// </summary>
 public class CatalogManager : ICatalogService
 {
+    private const string LegacyInitialStockNote = "Stock inicial";
+
+    private static readonly HashSet<string> AllowedPreDeletionModificationActions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Creación de producto",
+        "Edición de producto"
+    };
+
     private readonly IProductRepository _productRepository;
     private readonly ISupplierRepository _supplierRepository;
     private readonly IStockMovementRepository _movementRepository;
     private readonly IProductModificationRepository? _modificationRepository;
     private readonly IAuthService? _authService;
     private readonly IUnitOfWork? _unitOfWork;
+    private readonly IDispatchRepository? _dispatchRepository;
+    private readonly IStoreCreditRepository? _storeCreditRepository;
 
     /// <summary>
     /// Initializes a new instance of <see cref="CatalogManager"/>.
@@ -26,7 +36,9 @@ public class CatalogManager : ICatalogService
         IStockMovementRepository movementRepository,
         IProductModificationRepository? modificationRepository = null,
         IAuthService? authService = null,
-        IUnitOfWork? unitOfWork = null)
+        IUnitOfWork? unitOfWork = null,
+        IDispatchRepository? dispatchRepository = null,
+        IStoreCreditRepository? storeCreditRepository = null)
     {
         _productRepository = productRepository;
         _supplierRepository = supplierRepository;
@@ -34,6 +46,8 @@ public class CatalogManager : ICatalogService
         _modificationRepository = modificationRepository;
         _authService = authService;
         _unitOfWork = unitOfWork;
+        _dispatchRepository = dispatchRepository;
+        _storeCreditRepository = storeCreditRepository;
     }
 
     /// <summary>
@@ -113,7 +127,9 @@ public class CatalogManager : ICatalogService
     }
 
     /// <summary>
-    /// Deletes a product only when it has no recorded stock movements.
+    /// Physically deletes a product only when it has no commercial or operational history.
+    /// Products with zero movements or a single verified initial stock entry are deleted atomically
+    /// together with their initial stock movement while preserving the deletion audit record.
     /// </summary>
     public void DeleteProduct(int id)
     {
@@ -123,17 +139,85 @@ public class CatalogManager : ICatalogService
             var existing = _productRepository.GetById(id)
                 ?? throw new ArgumentException("El producto especificado no existe.", nameof(id));
 
-            if (_movementRepository.GetByProductId(id).Any())
-                throw new InvalidOperationException("No se puede eliminar un producto que ya tiene movimientos registrados.");
+            if (_dispatchRepository != null && _dispatchRepository.ExistsByProductId(id))
+            {
+                throw new InvalidOperationException(
+                    "No se puede eliminar un producto que tiene despachos asociados.");
+            }
+
+            if (_modificationRepository != null)
+            {
+                var hasOperationalHistory = _modificationRepository.GetByProductId(id)
+                    .Any(mod => !AllowedPreDeletionModificationActions.Contains(mod.ActionType));
+                if (hasOperationalHistory)
+                {
+                    throw new InvalidOperationException(
+                        "No se puede eliminar un producto con historial operativo, de combos o ajustes registrados.");
+                }
+            }
+
+            var movements = _movementRepository.GetByProductId(id).ToList();
+            var currentStock = _movementRepository.GetStockSumByProductId(id);
+
+            StockMovement? initialMovement = null;
+            var revertedStock = 0;
+
+            if (movements.Count == 0)
+            {
+                if (currentStock != 0)
+                {
+                    throw new InvalidOperationException(
+                        "No se puede eliminar el producto porque el stock actual presenta una inconsistencia respecto al historial registrado.");
+                }
+            }
+            else if (movements.Count == 1)
+            {
+                var candidate = movements[0];
+                if (!IsDeletableInitialStockMovement(candidate))
+                {
+                    throw new InvalidOperationException(
+                        "No se puede eliminar un producto que ya tiene movimientos comerciales o de inventario registrados.");
+                }
+
+                if (_storeCreditRepository != null && _storeCreditRepository.ExistsAccountByMovementId(candidate.Id))
+                {
+                    throw new InvalidOperationException(
+                        "No se puede eliminar un producto vinculado a cuentas de crédito propio.");
+                }
+
+                if (currentStock != candidate.Quantity)
+                {
+                    throw new InvalidOperationException(
+                        "No se puede eliminar el producto porque el stock actual no coincide con la cantidad del movimiento de stock inicial.");
+                }
+
+                initialMovement = candidate;
+                revertedStock = candidate.Quantity;
+            }
+            else
+            {
+                throw new InvalidOperationException(
+                    "No se puede eliminar un producto que ya tiene movimientos registrados.");
+            }
+
+            if (initialMovement != null)
+                _movementRepository.Delete(initialMovement.Id);
 
             _productRepository.Delete(id);
+
+            var deletionNotes = revertedStock > 0
+                ? $"Producto eliminado ({existing.Category}) · Stock inicial revertido: {revertedStock} u."
+                : $"Producto eliminado ({existing.Category})";
+
             RecordProductAudit(
                 existing.Id,
                 existing.SKU,
                 existing.Name,
                 "Eliminación de producto",
-                stock: 0,
-                notes: $"Producto eliminado ({existing.Category})");
+                previousStock: revertedStock,
+                newStock: 0,
+                quantityDelta: -revertedStock,
+                notes: deletionNotes);
         });
     }
 
@@ -320,12 +404,47 @@ public class CatalogManager : ICatalogService
         RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanManageCatalog, actionDescription);
     }
 
+    private static bool IsDeletableInitialStockMovement(StockMovement movement)
+    {
+        if (movement.MovementType != MovementType.Entry || movement.Quantity <= 0)
+            return false;
+
+        if (movement.PaymentMethod != PaymentMethodType.Cash
+            || !string.IsNullOrWhiteSpace(movement.CustomerName)
+            || !string.IsNullOrWhiteSpace(movement.PaymentReference)
+            || movement.CommissionPercent != 0m
+            || movement.CommissionAmount != 0m
+            || movement.NetAmount != 0m
+            || movement.ShippingFee != 0m
+            || movement.FeeAddedToCustomer)
+        {
+            return false;
+        }
+
+        if (movement.OriginType == MovementOriginType.InitialStock)
+            return true;
+
+        return movement.OriginType == MovementOriginType.Standard
+            && string.Equals(movement.Notes.Trim(), LegacyInitialStockNote, StringComparison.Ordinal);
+    }
+
     private void RecordProductAudit(
         int productId,
         string sku,
         string name,
         string actionType,
         int stock,
+        string notes) =>
+        RecordProductAudit(productId, sku, name, actionType, previousStock: stock, newStock: stock, quantityDelta: 0, notes: notes);
+
+    private void RecordProductAudit(
+        int productId,
+        string sku,
+        string name,
+        string actionType,
+        int previousStock,
+        int newStock,
+        int quantityDelta,
         string notes)
     {
         if (_modificationRepository == null)
@@ -341,9 +460,9 @@ public class CatalogManager : ICatalogService
             sku,
             name,
             actionType,
-            quantityDelta: 0,
-            previousStock: stock,
-            newStock: stock,
+            quantityDelta: quantityDelta,
+            previousStock: previousStock,
+            newStock: newStock,
             performedBy: actor,
             notes: notes,
             performedByGuid: user?.UserGuid));
