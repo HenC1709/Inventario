@@ -118,9 +118,11 @@ public partial class InventoryViewModel
             return;
         }
 
-        if (!_dialogService.Confirm(
-            $"Se eliminará \"{item.ProductName}\" ({item.ProductSku}) del inventario.",
-            "¿Eliminar producto?"))
+        var confirmMessage = item.TotalStock > 0
+            ? $"Se eliminará permanentemente \"{item.ProductName}\" ({item.ProductSku}) del catálogo y se revertirá su stock inicial de {item.TotalStock} u. El registro de eliminación permanecerá en auditoría. Esta acción no se puede deshacer."
+            : $"Se eliminará permanentemente \"{item.ProductName}\" ({item.ProductSku}) del catálogo. El registro de eliminación permanecerá en auditoría. Esta acción no se puede deshacer.";
+
+        if (!_dialogService.Confirm(confirmMessage, "¿Eliminar producto permanentemente?"))
         {
             return;
         }

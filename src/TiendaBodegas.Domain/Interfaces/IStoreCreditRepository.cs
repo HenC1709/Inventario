@@ -20,6 +20,10 @@ public interface IStoreCreditRepository
     /// <summary>Finds a store credit account linked to a specific dispatch order, if any.</summary>
     StoreCreditAccount? GetAccountByDispatchId(int dispatchId);
 
+    /// <summary>Returns whether any store credit account references the specified stock movement identifier.</summary>
+    bool ExistsAccountByMovementId(int movementId) =>
+        GetAllAccounts().Any(a => a.MovementId == movementId);
+
     /// <summary>Persists a new store credit account and assigns its generated identifier.</summary>
     void AddAccount(StoreCreditAccount account);
 

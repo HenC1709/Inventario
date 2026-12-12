@@ -79,7 +79,7 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
                 .ToList();
             var userEntries = userMovements
                 .Where(m => m.MovementType == MovementType.Entry
-                    && m.OriginType == MovementOriginType.Standard)
+                    && m.OriginType is MovementOriginType.Standard or MovementOriginType.InitialStock)
                 .ToList();
 
             var salesTotal = userSales.Sum(m =>
@@ -146,7 +146,8 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
 
         foreach (var movement in movements)
         {
-            if (movement.OriginType != MovementOriginType.Standard || dispatchMovementIds.Contains(movement.Id))
+            if (movement.OriginType is not (MovementOriginType.Standard or MovementOriginType.InitialStock)
+                || dispatchMovementIds.Contains(movement.Id))
                 continue;
 
             if (employeeGuid.HasValue && movement.PerformedByGuid != employeeGuid.Value)
@@ -179,7 +180,9 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
                 ActorGuid: movement.PerformedByGuid,
                 ActorName: movement.PerformedByName,
                 Category: isExit ? "Venta" : "Entrada",
-                ActionLabel: isExit ? $"Venta · {paymentLabel}" : "Entrada de stock",
+                ActionLabel: isExit
+                    ? $"Venta · {paymentLabel}"
+                    : (movement.OriginType == MovementOriginType.InitialStock ? "Stock inicial" : "Entrada de stock"),
                 ProductSku: sku,
                 ProductName: name,
                 QuantityDelta: isExit ? -movement.Quantity : movement.Quantity,

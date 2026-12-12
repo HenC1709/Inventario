@@ -100,6 +100,16 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
     }
 
     /// <inheritdoc />
+    public bool ExistsAccountByMovementId(int movementId)
+    {
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = "SELECT 1 FROM StoreCreditAccounts WHERE MovementId = @MovementId LIMIT 1;";
+        command.Parameters.AddWithValue("@MovementId", movementId);
+        return command.ExecuteScalar() is not null;
+    }
+
+    /// <inheritdoc />
     public void AddAccount(StoreCreditAccount account)
     {
         ArgumentNullException.ThrowIfNull(account);

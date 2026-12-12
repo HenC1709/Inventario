@@ -189,23 +189,53 @@ public class InventoryManager : IInventoryService
     public void RegisterEntry(int productId, int quantity, string notes)
     {
         RolePermissions.EnsureAuthenticated(_authService, "registrar entradas de inventario");
+        RegisterEntryInternal(productId, quantity, notes, MovementOriginType.Standard, requireNoPriorMovements: false);
+    }
+
+    /// <summary>
+    /// Registers the initial stock entry for a newly created product with no prior movements.
+    /// </summary>
+    public void RegisterInitialStock(int productId, int quantity, string notes = "Stock inicial")
+    {
+        RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanManageCatalog, "registrar el stock inicial de un producto");
+        var normalizedNotes = string.IsNullOrWhiteSpace(notes) ? "Stock inicial" : notes.Trim();
+        RegisterEntryInternal(productId, quantity, normalizedNotes, MovementOriginType.InitialStock, requireNoPriorMovements: true);
+    }
+
+    private void RegisterEntryInternal(
+        int productId,
+        int quantity,
+        string notes,
+        MovementOriginType originType,
+        bool requireNoPriorMovements)
+    {
         ValidateQuantity(quantity);
-        var product = GetRequiredProduct(productId);
 
-        var (actorGuid, actorName) = ResolveCurrentActorIdentity();
-        var newMovement = new StockMovement(
-            productId,
-            quantity,
-            MovementType.Entry,
-            notes ?? string.Empty,
-            DateTime.Now,
-            actorGuid,
-            actorName,
-            unitPrice: product.PurchasePrice,
-            currencyCode: ResolveActiveCurrency(),
-            productSku: product.SKU);
+        ExecuteInTransaction(() =>
+        {
+            var product = GetRequiredProduct(productId);
+            if (requireNoPriorMovements && _movementRepository.GetByProductId(productId).Any())
+            {
+                throw new InvalidOperationException(
+                    "El stock inicial solo puede registrarse en productos sin movimientos previos.");
+            }
 
-        _movementRepository.Add(newMovement);
+            var (actorGuid, actorName) = ResolveCurrentActorIdentity();
+            var newMovement = new StockMovement(
+                productId,
+                quantity,
+                MovementType.Entry,
+                notes ?? string.Empty,
+                DateTime.Now,
+                actorGuid,
+                actorName,
+                unitPrice: product.PurchasePrice,
+                currencyCode: ResolveActiveCurrency(),
+                productSku: product.SKU,
+                originType: originType);
+
+            _movementRepository.Add(newMovement);
+        });
     }
 
     /// <summary>

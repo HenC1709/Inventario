@@ -228,7 +228,7 @@ public class InventoryViewModelTests : IDisposable
 
         var usedProduct = catalog.CreateProduct("Arroz 1kg", "ARR-001", "Alimentos", null, 1.50m, 2.50m, 5);
         var unusedProduct = catalog.CreateProduct("Sal 1kg", "SAL-001", "Alimentos", null, 0.50m, 1.00m, 5);
-        inventory.RegisterEntry(usedProduct.Id, 10, "Stock inicial");
+        inventory.RegisterEntry(usedProduct.Id, 10, "Compra lote #1");
 
         var vm = new InventoryViewModel(catalog, inventory, exporter, dialog);
         var observedCount = 0;

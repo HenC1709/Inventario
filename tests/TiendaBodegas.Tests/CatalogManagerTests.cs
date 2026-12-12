@@ -162,7 +162,7 @@ public class CatalogManagerTests : IDisposable
         var usedProduct = _catalogManager.CreateProduct("Harina 1kg", "HAR-001", "Alimentos", supplier.Id, 1.20m, 2.00m);
         var unusedProduct = _catalogManager.CreateProduct("Sal 1kg", "SAL-001", "Alimentos", supplier.Id, 0.50m, 1.10m);
 
-        _inventoryManager.RegisterEntry(usedProduct.Id, 15, "Stock inicial");
+        _inventoryManager.RegisterEntry(usedProduct.Id, 15, "Compra lote #1");
 
         var productEx = Assert.Throws<InvalidOperationException>(() => _catalogManager.DeleteProduct(usedProduct.Id));
         Assert.Contains("movimientos", productEx.Message);

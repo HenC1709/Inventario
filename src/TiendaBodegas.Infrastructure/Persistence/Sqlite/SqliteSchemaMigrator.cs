@@ -647,6 +647,52 @@ public static class SqliteSchemaMigrator
                 CREATE UNIQUE INDEX IF NOT EXISTS UX_Users_SingleAdmin
                     ON Users (Role)
                     WHERE Role = 0;
+                """),
+        new SchemaMigration(
+            Version: 21,
+            Description: "Extend StockMovements.OriginType CHECK constraint to allow InitialStock (4)",
+            RequiresForeignKeysDisabled: true,
+            Sql: """
+                CREATE TABLE StockMovements_New (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    Date TEXT NOT NULL,
+                    ProductId INTEGER NOT NULL,
+                    Quantity INTEGER NOT NULL CHECK (Quantity > 0),
+                    MovementType INTEGER NOT NULL CHECK (MovementType IN (0, 1)),
+                    Notes TEXT NOT NULL DEFAULT '',
+                    PerformedByGuid TEXT NOT NULL DEFAULT '',
+                    PerformedByName TEXT NOT NULL DEFAULT 'Sistema',
+                    PaymentMethod INTEGER NOT NULL DEFAULT 0 CHECK (PaymentMethod IN (0, 1, 2, 3, 4, 5)),
+                    PaymentReference TEXT NOT NULL DEFAULT '',
+                    CustomerName TEXT NOT NULL DEFAULT '',
+                    CommissionPercent TEXT NOT NULL DEFAULT '0',
+                    CommissionAmount TEXT NOT NULL DEFAULT '0',
+                    NetAmount TEXT NOT NULL DEFAULT '0',
+                    FeeAddedToCustomer INTEGER NOT NULL DEFAULT 0 CHECK (FeeAddedToCustomer IN (0, 1)),
+                    UnitPrice TEXT NULL,
+                    CurrencyCode TEXT NOT NULL DEFAULT '',
+                    ProductSku TEXT NOT NULL DEFAULT '',
+                    OriginType INTEGER NOT NULL DEFAULT 0 CHECK (OriginType IN (0, 1, 2, 3, 4)),
+                    ShippingFee TEXT NOT NULL DEFAULT '0',
+                    FOREIGN KEY (ProductId) REFERENCES Products (Id) ON DELETE RESTRICT
+                );
+                INSERT INTO StockMovements_New (
+                    Id, Date, ProductId, Quantity, MovementType, Notes, PerformedByGuid, PerformedByName,
+                    PaymentMethod, PaymentReference, CustomerName, CommissionPercent, CommissionAmount, NetAmount,
+                    FeeAddedToCustomer, UnitPrice, CurrencyCode, ProductSku, OriginType, ShippingFee
+                )
+                SELECT
+                    Id, Date, ProductId, Quantity, MovementType, Notes, PerformedByGuid, PerformedByName,
+                    PaymentMethod, PaymentReference, CustomerName, CommissionPercent, CommissionAmount, NetAmount,
+                    FeeAddedToCustomer, UnitPrice, CurrencyCode, ProductSku, OriginType, ShippingFee
+                FROM StockMovements;
+                DROP TABLE StockMovements;
+                ALTER TABLE StockMovements_New RENAME TO StockMovements;
+                CREATE INDEX IF NOT EXISTS IX_StockMovements_ProductId ON StockMovements (ProductId);
+                CREATE INDEX IF NOT EXISTS IX_StockMovements_Date ON StockMovements (Date);
+                CREATE INDEX IF NOT EXISTS IX_StockMovements_MovementType ON StockMovements (MovementType);
+                CREATE INDEX IF NOT EXISTS IX_StockMovements_PerformedByGuid ON StockMovements (PerformedByGuid);
+                CREATE INDEX IF NOT EXISTS IX_StockMovements_PaymentMethod ON StockMovements (PaymentMethod);
                 """)
     ];
 
