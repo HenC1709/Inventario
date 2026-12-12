@@ -32,6 +32,11 @@ public partial class AuditView : UserControl
         if (hostResources != null)
             Resources.MergedDictionaries.Add(hostResources);
 
+        Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/StockFlow;component/Views/Audit/AuditSharedResources.xaml", UriKind.Absolute)
+        });
+
         InitializeComponent();
         DataContextChanged += AuditView_DataContextChanged;
         Loaded += (_, _) =>
@@ -108,11 +113,6 @@ public partial class AuditView : UserControl
     {
         if (DataContext is AuditViewModel vm && vm.IsDetailDrawerOpen)
             vm.CloseDetailDrawerCommand.Execute(null);
-    }
-
-    private void CustomRangeButton_Click(object sender, RoutedEventArgs e)
-    {
-        FromDateSelector.Focus();
     }
 
     private void UpdateResponsiveDrawerLayout(double width)
