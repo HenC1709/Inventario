@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
 using TiendaBodegas.Application.Services;
+using TiendaBodegas.Domain.Entities;
 using TiendaBodegas.UI.Services;
 
 namespace TiendaBodegas.UI.ViewModels;
@@ -48,7 +49,7 @@ public sealed record AuditFieldDiffRow(string FieldName, string PreviousValue, s
 /// critical operations isolation, debounced search, quick date presets, a right-side event detail drawer,
 /// and CSV/Excel/PDF/JSON exports.
 /// </summary>
-public partial class AuditViewModel : ObservableObject
+public partial class AuditViewModel : ObservableObject, IDisposable
 {
     private const string InvalidDateRangeMessage = "La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.";
     private const string UnavailableLabel = "No disponible";
@@ -67,6 +68,9 @@ public partial class AuditViewModel : ObservableObject
     private readonly List<EmployeeAuditEventDto> _allScopeEvents = new();
     private DispatcherTimer? _searchDebounceTimer;
     private bool _isUpdatingFilters;
+    private int _sessionVersion;
+    private int _pendingSearchVersion = -1;
+    private bool _disposed;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsActivityLogTab))]
@@ -282,14 +286,35 @@ public partial class AuditViewModel : ObservableObject
         if (_settingsService != null)
         {
             CurrencyCode = _settingsService.GetSettings().CurrencyCode;
-            _settingsService.SettingsChanged += s =>
-            {
-                var changed = !string.Equals(CurrencyCode, s.CurrencyCode, StringComparison.OrdinalIgnoreCase);
-                CurrencyCode = s.CurrencyCode;
-                if (changed && (EmployeeSummaries.Count > 0 || AuditEvents.Count > 0))
-                    LoadData();
-            };
+            _settingsService.SettingsChanged += OnSettingsChanged;
         }
+    }
+
+    /// <summary>
+    /// Unsubscribes from external settings notifications and stops any pending search timer.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        _sessionVersion++;
+        StopDebounceTimer();
+
+        if (_settingsService != null)
+            _settingsService.SettingsChanged -= OnSettingsChanged;
+    }
+
+    private void OnSettingsChanged(AppSettings settings)
+    {
+        if (_disposed)
+            return;
+
+        var changed = !string.Equals(CurrencyCode, settings.CurrencyCode, StringComparison.OrdinalIgnoreCase);
+        CurrencyCode = settings.CurrencyCode;
+        if (changed && (EmployeeSummaries.Count > 0 || AuditEvents.Count > 0))
+            LoadData();
     }
 
     /// <summary>
@@ -328,14 +353,23 @@ public partial class AuditViewModel : ObservableObject
     [RelayCommand]
     public void DismissStatusMessage() => ClearStatus();
 
-    /// <summary>Clears cached audit data, selections, and active filters between user sessions.</summary>
+    /// <summary>Clears cached audit data, KPIs, selections, UI menus, pending timers, and active filters between user sessions.</summary>
     public void ResetSessionState()
     {
+        _sessionVersion++;
         ClearStatus();
         StopDebounceTimer();
+
+        _allScopeSummaries.Clear();
+        _allScopeEvents.Clear();
+        _selectedSettlementReceipt = null;
+
         _isUpdatingFilters = true;
         try
         {
+            IsLoading = false;
+            IsExportMenuOpen = false;
+            ActiveTab = AuditTab.ActivityLog;
             FromDate = null;
             ToDate = null;
             SelectedDatePreset = AuditDatePreset.All;
@@ -351,11 +385,26 @@ public partial class AuditViewModel : ObservableObject
             _isUpdatingFilters = false;
         }
 
+        AuditedUsersCount = 0;
+        TotalSalesCount = 0;
+        TotalSalesAmount = 0m;
+        TotalAdjustmentsCount = 0;
+        TotalEventsCount = 0;
+        CriticalEventsCount = 0;
+        SummaryLineText = string.Empty;
+        CriticalSummaryLineText = string.Empty;
+
         EmployeeSummaries.Clear();
         AuditEvents.Clear();
         CriticalEvents.Clear();
         ActiveFilterChips.Clear();
         SelectedEventDiffRows.Clear();
+
+        NotifyCollectionStateChanged();
+        OnPropertyChanged(nameof(HasActiveFilters));
+        OnPropertyChanged(nameof(SelectedEventHasDiffTable));
+        OnPropertyChanged(nameof(CanPrintSelectedReceipt));
+        OnPropertyChanged(nameof(SelectedEventActorRoleDisplay));
     }
 
     private void NotifyCollectionStateChanged()

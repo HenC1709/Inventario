@@ -250,9 +250,11 @@ public partial class AuditViewModel
         return AuditDatePreset.Custom;
     }
 
+    internal Dispatcher? SearchDispatcherOverride { get; set; }
+
     private void ScheduleSearchFilter()
     {
-        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        var dispatcher = SearchDispatcherOverride ?? System.Windows.Application.Current?.Dispatcher;
         if (dispatcher == null)
         {
             ApplySearchFilter();
@@ -265,20 +267,32 @@ public partial class AuditViewModel
             {
                 Interval = TimeSpan.FromMilliseconds(220)
             };
-            _searchDebounceTimer.Tick += (_, _) =>
-            {
-                _searchDebounceTimer.Stop();
-                ApplySearchFilter();
-            };
+            _searchDebounceTimer.Tick += OnSearchDebounceTick;
         }
 
+        _pendingSearchVersion = _sessionVersion;
         _searchDebounceTimer.Stop();
         _searchDebounceTimer.Start();
     }
 
-    private void StopDebounceTimer()
+    private void OnSearchDebounceTick(object? sender, EventArgs e)
     {
         _searchDebounceTimer?.Stop();
+        if (_disposed || _pendingSearchVersion != _sessionVersion)
+            return;
+
+        ApplySearchFilter();
+    }
+
+    private void StopDebounceTimer()
+    {
+        _pendingSearchVersion = -1;
+        if (_searchDebounceTimer != null)
+        {
+            _searchDebounceTimer.Stop();
+            _searchDebounceTimer.Tick -= OnSearchDebounceTick;
+            _searchDebounceTimer = null;
+        }
     }
 
     private void ApplyFilters()
