@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Domain.Entities;
 using TiendaBodegas.UI.Services;
 
 namespace TiendaBodegas.UI.ViewModels;
@@ -9,9 +10,10 @@ namespace TiendaBodegas.UI.ViewModels;
 /// <summary>
 /// ViewModel coordinating inventory valuation CSV downloads and 30-day low-rotation audit generation.
 /// </summary>
-public partial class ReportsViewModel : ObservableObject
+public partial class ReportsViewModel : ObservableObject, IDisposable
 {
     public const int DefaultAuditDays = 30;
+    private const string InvalidDateRangeMessage = "La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.";
 
     private readonly IInventoryService _inventoryService;
     private readonly IInventoryExportService _exportService;
@@ -23,6 +25,7 @@ public partial class ReportsViewModel : ObservableObject
     private readonly IEmployeeAuditService? _employeeAuditService;
     private readonly IUserService? _userService;
     private bool _isUpdatingAuditFilters;
+    private bool _disposed;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowLowRotationPreview))]
@@ -121,7 +124,8 @@ public partial class ReportsViewModel : ObservableObject
         new StringFilterOption("Venta", "Ventas"),
         new StringFilterOption("Entrada", "Entradas"),
         new StringFilterOption("Inventario", "Ajustes inventario"),
-        new StringFilterOption("Envío", "Envíos")
+        new StringFilterOption("Envío", "Envíos"),
+        new StringFilterOption("Cartera", "Cartera y abonos")
     };
 
     /// <summary>
@@ -138,6 +142,9 @@ public partial class ReportsViewModel : ObservableObject
         new StringFilterOption("Envío detenido", "Envío detenido"),
         new StringFilterOption("Devolución de envío", "Devolución de envío"),
         new StringFilterOption("Envío", "Envío directo"),
+        new StringFilterOption("Armado de combo", "Armado de combo"),
+        new StringFilterOption("Edición de combo", "Edición de combo"),
+        new StringFilterOption("Desarme de combo", "Desarme de combo"),
         new StringFilterOption("Edición de producto", "Edición de producto"),
         new StringFilterOption("Creación de producto", "Creación de producto"),
         new StringFilterOption("Eliminación de producto", "Eliminación de producto")
@@ -215,7 +222,34 @@ public partial class ReportsViewModel : ObservableObject
         _selectedEmployeeAuditCategoryFilter = EmployeeAuditCategoryFilters[0];
 
         if (_settingsService != null)
+        {
             CurrencyCode = _settingsService.GetSettings().CurrencyCode;
+            _settingsService.SettingsChanged += OnSettingsChanged;
+        }
+    }
+
+    /// <summary>
+    /// Unsubscribes from external settings change notifications.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        if (_settingsService != null)
+            _settingsService.SettingsChanged -= OnSettingsChanged;
+    }
+
+    private void OnSettingsChanged(AppSettings settings)
+    {
+        if (_disposed)
+            return;
+
+        var changed = !string.Equals(CurrencyCode, settings.CurrencyCode, StringComparison.OrdinalIgnoreCase);
+        CurrencyCode = settings.CurrencyCode;
+        if (changed && HasGeneratedEmployeeAudit && EmployeeAuditSummaries.Count > 0)
+            PopulateEmployeeAudit();
     }
 
     /// <summary>
@@ -237,15 +271,45 @@ public partial class ReportsViewModel : ObservableObject
             PopulateEmployeeAudit();
     }
 
-    /// <summary>Clears administrative report collections and status messages between user sessions.</summary>
+    /// <summary>Clears administrative report collections, filters, flags, summaries, and status messages between user sessions.</summary>
     public void ResetSessionState()
     {
+        ClearStatus();
+        _isUpdatingAuditFilters = true;
+        try
+        {
+            HasGeneratedAudit = false;
+            HasGeneratedModificationsReport = false;
+            HasGeneratedEmployeeAudit = false;
+            IsShowingModificationsReport = false;
+            IsShowingEmployeeAudit = false;
+
+            AuditSummaryText = string.Empty;
+            ModificationsSummaryText = string.Empty;
+            EmployeeAuditSummaryText = string.Empty;
+
+            EmployeeAuditFromDate = null;
+            EmployeeAuditToDate = null;
+            SelectedModificationActionFilter = ModificationActionFilters[0];
+            SelectedModificationEmployeeFilter = null;
+            SelectedEmployeeAuditFilter = null;
+            SelectedEmployeeAuditCategoryFilter = EmployeeAuditCategoryFilters[0];
+            SelectedEmployeeAuditSummary = null;
+            EmployeeAuditFilters.Clear();
+        }
+        finally
+        {
+            _isUpdatingAuditFilters = false;
+        }
+
         LowRotationItems.Clear();
         ModificationItems.Clear();
         EmployeeAuditSummaries.Clear();
         EmployeeAuditEvents.Clear();
-        EmployeeAuditFilters.Clear();
-        ClearStatus();
+
+        OnPropertyChanged(nameof(HasNoLowRotationItems));
+        OnPropertyChanged(nameof(HasNoModificationItems));
+        OnPropertyChanged(nameof(HasNoEmployeeAuditEvents));
     }
 
     private void ClearStatus()
