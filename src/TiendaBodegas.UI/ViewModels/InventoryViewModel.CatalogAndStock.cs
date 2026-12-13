@@ -72,6 +72,43 @@ public partial class InventoryViewModel
     }
 
     [RelayCommand]
+    public void ViewComboDetailsByItem(ProductStockSummaryDto? item)
+    {
+        if (item == null)
+            return;
+
+        ClearStatus();
+        try
+        {
+            var detail = _inventoryService.GetMarketComboDetails(item.ProductId);
+            if (detail == null)
+            {
+                SetErrorStatus("Este producto no tiene componentes de combo registrados.");
+                return;
+            }
+
+            var settings = _settingsService?.GetSettings();
+            var formViewModel = new MarketComboFormViewModel(
+                _inventoryService,
+                currencyCode: CurrencyCode,
+                defaultMinStock: detail.MinStock,
+                barcodeService: _barcodeService,
+                dialogService: _dialogService,
+                pdfExportService: _pdfExportService,
+                printerService: _printerService,
+                businessName: settings?.BusinessName,
+                comboToEdit: detail,
+                isReadOnly: true);
+
+            _dialogService.ShowMarketComboForm(formViewModel);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            SetErrorStatus(ex.Message);
+        }
+    }
+
+    [RelayCommand]
     public void EditProductByItem(ProductStockSummaryDto? item)
     {
         if (item == null)
@@ -81,6 +118,38 @@ public partial class InventoryViewModel
         if (!CanManageCatalog)
         {
             SetErrorStatus("Solo el empleador (administrador) puede editar productos del catálogo.");
+            return;
+        }
+
+        if (_inventoryService.IsMarketCombo(item.ProductId))
+        {
+            var detail = _inventoryService.GetMarketComboDetails(item.ProductId);
+            if (detail == null)
+            {
+                SetErrorStatus("No se encontraron los detalles del combo seleccionado.");
+                return;
+            }
+
+            var settings = _settingsService?.GetSettings();
+            var comboFormViewModel = new MarketComboFormViewModel(
+                _inventoryService,
+                currencyCode: CurrencyCode,
+                defaultMinStock: detail.MinStock,
+                barcodeService: _barcodeService,
+                dialogService: _dialogService,
+                pdfExportService: _pdfExportService,
+                printerService: _printerService,
+                businessName: settings?.BusinessName,
+                comboToEdit: detail,
+                isReadOnly: false);
+
+            if (_dialogService.ShowMarketComboForm(comboFormViewModel) && comboFormViewModel.UpdatedResult != null)
+            {
+                var updated = comboFormViewModel.UpdatedResult;
+                LoadData();
+                SetSuccessStatus($"Combo \"{updated.ComboName}\" ({updated.ComboSku}) actualizado correctamente.");
+            }
+
             return;
         }
 

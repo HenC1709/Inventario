@@ -16,4 +16,5 @@ public sealed record ProductStockSummaryDto(
     int TotalStock,
     bool IsOutOfStock,
     bool IsLowStock,
-    string StockStatusLabel);
+    string StockStatusLabel,
+    bool IsMarketCombo = false);

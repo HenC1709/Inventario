@@ -44,7 +44,7 @@
                                        FontSize="18"
                                        FontWeight="Bold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" />
-                            <TextBlock Text="Se creará como producto independiente en Inventario, descontará el stock real de cada componente y generará su código de barras listo para imprimir."
+                            <TextBlock Text="{Binding Subtitle}"
                                        FontSize="12"
                                        Foreground="{DynamicResource TextMutedBrush}"
                                        Margin="0,3,32,0"
@@ -90,6 +90,7 @@
                                 <TextBlock Text="NOMBRE DEL COMBO" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,5" />
                                 <TextBox x:Name="ComboNameTextBox"
                                          Text="{Binding ComboName, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding IsEditable}"
                                          Tag="Ej. Combo Mercado Familiar"
                                          Style="{StaticResource ModernTextBoxStyle}"
                                          AutomationProperties.Name="Nombre del combo de mercado" />
@@ -98,14 +99,16 @@
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="SKU / CÓDIGO (OPCIONAL)" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,5" />
                                 <TextBox Text="{Binding ComboSku, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding IsEditable}"
                                          Tag="{Binding SkuPlaceholder}"
                                          Style="{StaticResource ModernTextBoxStyle}"
                                          AutomationProperties.Name="Código SKU opcional del combo" />
                             </StackPanel>
 
                             <StackPanel Grid.Column="4">
-                                <TextBlock Text="COMBOS A ARMAR" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,5" />
+                                <TextBlock Text="{Binding ComboQuantityFieldLabel}" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,5" />
                                 <TextBox Text="{Binding ComboQuantityText, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding IsEditable}"
                                          Tag="1"
                                          Style="{StaticResource ModernTextBoxStyle}"
                                          AutomationProperties.Name="Cantidad de combos a armar" />
@@ -118,7 +121,8 @@
                                 BorderThickness="1"
                                 CornerRadius="12"
                                 Padding="14,12"
-                                Margin="0,16,0,0">
+                                Margin="0,16,0,0"
+                                Visibility="{Binding IsEditable, Converter={StaticResource BoolToVisibility}}">
                             <StackPanel>
                                 <TextBlock Text="AGREGAR PRODUCTOS QUE SE DESCONTARÁN DEL INVENTARIO"
                                            Style="{StaticResource FieldLabelTextStyle}"
@@ -296,6 +300,7 @@
                                                     <Button Grid.Column="5"
                                                             Command="{Binding DataContext.RemoveComponentCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                             CommandParameter="{Binding}"
+                                                            Visibility="{Binding DataContext.IsEditable, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"
                                                             Style="{StaticResource ModalCloseButtonStyle}"
                                                             Width="26"
                                                             Height="26"
@@ -330,13 +335,16 @@
                             <StackPanel Grid.Column="0">
                                 <TextBlock Text="{Binding SalePriceLabel}" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,5" />
                                 <TextBox Text="{Binding SalePriceText, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding IsEditable}"
                                          behaviors:NumericGroupingBehavior.EnableDotGrouping="True"
                                          Tag="{Binding PricePlaceholder}"
                                          Style="{StaticResource ModernTextBoxStyle}"
                                          AutomationProperties.Name="Precio de venta del combo" />
                             </StackPanel>
 
-                            <StackPanel Grid.Column="2" VerticalAlignment="Bottom">
+                            <StackPanel Grid.Column="2"
+                                        VerticalAlignment="Bottom"
+                                        Visibility="{Binding IsEditable, Converter={StaticResource BoolToVisibility}}">
                                 <TextBlock Text="DESCUENTO RÁPIDO" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,5" />
                                 <StackPanel Orientation="Horizontal">
                                     <Button Content="0%" Command="{Binding ApplyDiscountCommand}" CommandParameter="0" Style="{StaticResource NeutralButtonStyle}" Height="38" Padding="10,0" Margin="0,0,6,0" />
@@ -557,13 +565,14 @@
                         BorderThickness="0,1,0,0"
                         Padding="24,14">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Content="Cancelar"
+                        <Button Content="{Binding CancelButtonLabel}"
                                 Command="{Binding CancelCommand}"
                                 Style="{StaticResource NeutralButtonStyle}"
                                 Margin="0,0,10,0" />
                         <Button Content="{Binding SaveButtonLabel}"
                                 Command="{Binding SaveCommand}"
                                 IsEnabled="{Binding CanSave}"
+                                Visibility="{Binding IsEditable, Converter={StaticResource BoolToVisibility}}"
                                 IsDefault="True"
                                 Style="{StaticResource PrimaryButtonStyle}" />
                     </StackPanel>

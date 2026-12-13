@@ -253,7 +253,8 @@ public partial class InventoryViewModel : ObservableObject
 
         TotalProductsCount = _allItems.Count;
         CombosCount = _allItems.Count(item =>
-            string.Equals(item.Category, CombosCategoryName, StringComparison.OrdinalIgnoreCase));
+            item.IsMarketCombo
+            || string.Equals(item.Category, CombosCategoryName, StringComparison.OrdinalIgnoreCase));
         LowAndOutOfStockCount = _allItems.Count(item => item.IsLowStock || item.IsOutOfStock);
         ActiveCategoriesCount = _allItems
             .Select(item => item.Category.Trim())

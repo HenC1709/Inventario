@@ -693,6 +693,26 @@ public static class SqliteSchemaMigrator
                 CREATE INDEX IF NOT EXISTS IX_StockMovements_MovementType ON StockMovements (MovementType);
                 CREATE INDEX IF NOT EXISTS IX_StockMovements_PerformedByGuid ON StockMovements (PerformedByGuid);
                 CREATE INDEX IF NOT EXISTS IX_StockMovements_PaymentMethod ON StockMovements (PaymentMethod);
+                """),
+        new SchemaMigration(
+            Version: 22,
+            Description: "Add MarketComboComponents table to persist market combo recipes with referential integrity",
+            Sql: """
+                CREATE TABLE IF NOT EXISTS MarketComboComponents (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ComboProductId INTEGER NOT NULL,
+                    ComponentProductId INTEGER NOT NULL,
+                    QuantityPerCombo INTEGER NOT NULL CHECK (QuantityPerCombo > 0),
+                    FOREIGN KEY (ComboProductId) REFERENCES Products (Id) ON DELETE RESTRICT,
+                    FOREIGN KEY (ComponentProductId) REFERENCES Products (Id) ON DELETE RESTRICT,
+                    CHECK (ComboProductId <> ComponentProductId)
+                );
+
+                CREATE UNIQUE INDEX IF NOT EXISTS UX_MarketComboComponents_Pair
+                    ON MarketComboComponents (ComboProductId, ComponentProductId);
+
+                CREATE INDEX IF NOT EXISTS IX_MarketComboComponents_ComponentProductId
+                    ON MarketComboComponents (ComponentProductId);
                 """)
     ];
 
