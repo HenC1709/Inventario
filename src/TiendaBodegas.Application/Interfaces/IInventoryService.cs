@@ -76,4 +76,21 @@ public interface IInventoryService
     /// </summary>
     AssembleMarketComboResultDto AssembleMarketCombo(AssembleMarketComboRequest request) =>
         throw new NotSupportedException("El armado de combos de mercado no está disponible en esta implementación.");
+
+    /// <summary>
+    /// Returns whether the specified product identifier has a persisted market combo recipe.
+    /// </summary>
+    bool IsMarketCombo(int productId) => false;
+
+    /// <summary>
+    /// Retrieves persisted metadata, component recipe, live component stocks, and additional assembly capacity for a combo.
+    /// </summary>
+    MarketComboDetailDto? GetMarketComboDetails(int comboProductId) => null;
+
+    /// <summary>
+    /// Atomically updates an existing market combo's metadata, component recipe, and assembled quantity,
+    /// validating net additional component requirements and restoring removed or reduced component units.
+    /// </summary>
+    UpdateMarketComboResultDto UpdateMarketCombo(UpdateMarketComboRequest request) =>
+        throw new NotSupportedException("La edición de combos de mercado no está disponible en esta implementación.");
 }

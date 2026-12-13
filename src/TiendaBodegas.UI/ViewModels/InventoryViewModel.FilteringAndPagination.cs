@@ -259,6 +259,7 @@ public partial class InventoryViewModel
         IEnumerable<ProductStockSummaryDto> query = _allItems.Where(item =>
         {
             var matchesTab = !IsCombosTabActive
+                || item.IsMarketCombo
                 || string.Equals(item.Category, CombosCategoryName, StringComparison.OrdinalIgnoreCase);
 
             var matchesTerm = string.IsNullOrEmpty(term)

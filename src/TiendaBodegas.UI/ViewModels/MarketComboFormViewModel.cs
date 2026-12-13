@@ -36,14 +36,21 @@ public sealed record MarketComboComponentLine(
     decimal PurchasePrice,
     int AvailableStock,
     int ComboQuantity,
-    string CurrencyCode)
+    string CurrencyCode,
+    int CommittedInExistingCombos = 0)
 {
-    public int TotalToDeduct => QuantityPerCombo * Math.Max(1, ComboQuantity);
+    public int TotalRequiredUnits => QuantityPerCombo * Math.Max(0, ComboQuantity);
+    public int TotalToDeduct => TotalRequiredUnits - CommittedInExistingCombos;
     public int RemainingStock => AvailableStock - TotalToDeduct;
     public bool HasInsufficientStock => RemainingStock < 0;
     public decimal LineTotal => UnitPrice * QuantityPerCombo;
     public string QuantityPerComboLabel => $"{QuantityPerCombo} u.";
-    public string DeductionLabel => $"-{TotalToDeduct} u.";
+    public string DeductionLabel => TotalToDeduct switch
+    {
+        > 0 => $"-{TotalToDeduct} u.",
+        < 0 => $"+{-TotalToDeduct} u.",
+        _ => "0 u."
+    };
     public string AvailableStockLabel => $"{AvailableStock} u.";
     public string RemainingStockLabel => HasInsufficientStock
         ? $"Faltan {-RemainingStock} u."
@@ -64,6 +71,10 @@ public partial class MarketComboFormViewModel : ObservableObject
     private readonly IPrinterService? _printerService;
     private readonly string _currencyCode;
     private readonly int _defaultMinStock;
+    private readonly int? _editingComboProductId;
+    private readonly int _originalComboStock;
+    private readonly Dictionary<int, int> _originalCommittedByProductId = new();
+    private readonly bool _isReadOnly;
 
     [ObservableProperty]
     private MarketComboProductOption? _selectedProduct;
@@ -137,14 +148,41 @@ public partial class MarketComboFormViewModel : ObservableObject
     /// <summary>Gets the component rows showing exact stock deductions for the combo.</summary>
     public ObservableCollection<MarketComboComponentLine> Components { get; } = new();
 
-    /// <summary>Gets the persisted assembly result after a successful save.</summary>
+    /// <summary>Gets the persisted assembly result after a successful create save.</summary>
     public AssembleMarketComboResultDto? CreatedResult { get; private set; }
+
+    /// <summary>Gets the persisted update result after a successful edit save.</summary>
+    public UpdateMarketComboResultDto? UpdatedResult { get; private set; }
+
+    /// <summary>Gets whether the dialog is editing an existing combo.</summary>
+    public bool IsEditMode => _editingComboProductId.HasValue;
+
+    /// <summary>Gets whether the dialog is open strictly for read-only inspection.</summary>
+    public bool IsReadOnly => _isReadOnly;
+
+    /// <summary>Gets whether form controls and component editing are enabled.</summary>
+    public bool IsEditable => !_isReadOnly;
 
     /// <summary>Gets the business name displayed on the live barcode label card.</summary>
     public string BusinessName { get; }
 
     /// <summary>Gets the dialog window title.</summary>
-    public string Title => "Crear Combo de Mercado";
+    public string Title => IsReadOnly
+        ? "Detalle del Combo de Mercado"
+        : (IsEditMode ? "Editar Combo de Mercado" : "Crear Combo de Mercado");
+
+    /// <summary>Gets the header subtitle matching create, edit, or read-only inspection mode.</summary>
+    public string Subtitle => IsReadOnly
+        ? "Consulta la composición, existencias actuales de los componentes y código de barras del combo."
+        : (IsEditMode
+            ? "Modifica nombre, precio, cantidad armada o reemplaza componentes; el stock se ajustará automáticamente dentro de la misma transacción."
+            : "Se creará como producto independiente en Inventario, descontará el stock real de cada componente y generará su código de barras listo para imprimir.");
+
+    /// <summary>Gets the quantity input field label matching create vs edit mode.</summary>
+    public string ComboQuantityFieldLabel => IsEditMode ? "COMBOS ARMADOS" : "COMBOS A ARMAR";
+
+    /// <summary>Gets the secondary footer button label.</summary>
+    public string CancelButtonLabel => IsReadOnly ? "Cerrar" : "Cancelar";
 
     /// <summary>Gets whether integrated barcode preview/export is available.</summary>
     public bool HasBarcodeService => _barcodeService != null;
@@ -216,17 +254,17 @@ public partial class MarketComboFormViewModel : ObservableObject
     /// <summary>Gets whether printing the 80 mm barcode label is available.</summary>
     public bool CanPrintBarcodeLabel => HasBarcodePreview && _printerService != null;
 
-    /// <summary>Gets the parsed positive combo count to assemble, or 0 when invalid.</summary>
-    public int ParsedComboQuantity =>
-        int.TryParse(ComboQuantityText?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var qty) && qty > 0
-            ? qty
-            : 0;
+    /// <summary>Gets the parsed combo quantity (strictly positive in create mode; non-negative in edit mode).</summary>
+    public int ParsedComboQuantity => TryParseComboQuantity(out var qty) ? qty : 0;
+
+    /// <summary>Gets whether the entered combo quantity is valid for the current dialog mode.</summary>
+    public bool IsComboQuantityValid => TryParseComboQuantity(out _);
 
     /// <summary>Gets the total units per single combo across all component products.</summary>
     public int UnitsPerCombo => Components.Sum(c => c.QuantityPerCombo);
 
-    /// <summary>Gets the total component units that will be deducted across all assembled combos.</summary>
-    public int TotalUnitsToDeduct => Components.Sum(c => c.TotalToDeduct);
+    /// <summary>Gets the net component units that will be deducted across all components.</summary>
+    public int TotalUnitsToDeduct => Components.Sum(c => Math.Max(0, c.TotalToDeduct));
 
     /// <summary>Gets the undiscounted sum of individual sale prices for one combo.</summary>
     public decimal RegularComboTotal => Components.Sum(c => c.LineTotal);
@@ -234,16 +272,18 @@ public partial class MarketComboFormViewModel : ObservableObject
     /// <summary>Gets the formatted regular individual price sum.</summary>
     public string RegularComboTotalFormatted => CurrencyFormatter.Format(RegularComboTotal, _currencyCode);
 
-    /// <summary>Gets the maximum number of combos that can be assembled from current live stock.</summary>
+    /// <summary>Gets the maximum number of combos supported by live component stocks (plus units already committed in edit mode).</summary>
     public int MaxAssemblableCombos => Components.Count == 0
         ? 0
-        : Components.Min(c => c.QuantityPerCombo > 0 ? c.AvailableStock / c.QuantityPerCombo : 0);
+        : Components.Min(c => c.QuantityPerCombo > 0
+            ? Math.Max(0, c.AvailableStock + c.CommittedInExistingCombos) / c.QuantityPerCombo
+            : 0);
 
     /// <summary>Gets whether any component row lacks sufficient stock for the requested combo quantity.</summary>
     public bool HasAnyStockShortage => Components.Any(c => c.HasInsufficientStock);
 
-    /// <summary>Gets whether the combo can currently be saved and assembled.</summary>
-    public bool CanSave => Components.Count > 0 && ParsedComboQuantity > 0 && !HasAnyStockShortage;
+    /// <summary>Gets whether the combo can currently be saved.</summary>
+    public bool CanSave => IsEditable && Components.Count > 0 && IsComboQuantityValid && !HasAnyStockShortage;
 
     /// <summary>Gets a plain-Spanish summary showing the maximum assemblable combos from live stock.</summary>
     public string MaxAssemblableSummaryText
@@ -255,6 +295,9 @@ public partial class MarketComboFormViewModel : ObservableObject
 
             if (HasAnyStockShortage)
                 return $"Stock insuficiente para {ParsedComboQuantity} combo(s). Máximo armable con stock actual: {MaxAssemblableCombos} combo(s).";
+
+            if (IsEditMode)
+                return $"Stock suficiente · Combos armados: {ParsedComboQuantity} · Máximo total armable: {MaxAssemblableCombos} combo(s).";
 
             return $"Stock suficiente · Máximo armable: {MaxAssemblableCombos} combo(s) · Total a descontar: {TotalUnitsToDeduct} u.";
         }
@@ -285,14 +328,15 @@ public partial class MarketComboFormViewModel : ObservableObject
     /// <summary>Gets whether the savings summary line should be shown.</summary>
     public bool HasSavingsSummary => !string.IsNullOrWhiteSpace(SavingsSummaryText);
 
-    /// <summary>Gets the action button caption reflecting the number of combos to create.</summary>
-    public string SaveButtonLabel => ParsedComboQuantity > 1
-        ? $"Crear {ParsedComboQuantity} combos y descontar stock"
-        : "Crear combo y descontar stock";
+    /// <summary>Gets the action button caption reflecting the dialog mode and combo quantity.</summary>
+    public string SaveButtonLabel => IsEditMode
+        ? "Guardar cambios del combo"
+        : (ParsedComboQuantity > 1
+            ? $"Crear {ParsedComboQuantity} combos y descontar stock"
+            : "Crear combo y descontar stock");
 
     /// <summary>
-    /// Initializes a new instance of <see cref="MarketComboFormViewModel"/> loaded with live inventory stock summaries
-    /// and optional barcode preview/export services.
+    /// Initializes a new instance of <see cref="MarketComboFormViewModel"/> in create, edit, or read-only inspection mode.
     /// </summary>
     public MarketComboFormViewModel(
         IInventoryService inventoryService,
@@ -302,7 +346,9 @@ public partial class MarketComboFormViewModel : ObservableObject
         IDialogService? dialogService = null,
         IPdfExportService? pdfExportService = null,
         IPrinterService? printerService = null,
-        string? businessName = null)
+        string? businessName = null,
+        MarketComboDetailDto? comboToEdit = null,
+        bool isReadOnly = false)
     {
         _inventoryService = inventoryService ?? throw new ArgumentNullException(nameof(inventoryService));
         _barcodeService = barcodeService;
@@ -310,10 +356,14 @@ public partial class MarketComboFormViewModel : ObservableObject
         _pdfExportService = pdfExportService;
         _printerService = printerService;
         _currencyCode = CurrencyFormatter.NormalizeCurrencyCode(currencyCode);
-        _defaultMinStock = Math.Max(0, defaultMinStock);
+        _defaultMinStock = Math.Max(0, comboToEdit?.MinStock ?? defaultMinStock);
+        _editingComboProductId = comboToEdit?.ComboProductId;
+        _originalComboStock = comboToEdit?.CurrentComboStock ?? 0;
+        _isReadOnly = isReadOnly;
         BusinessName = string.IsNullOrWhiteSpace(businessName) ? "Almacén Central" : businessName.Trim();
 
         var products = _inventoryService.GetProductStockSummary()
+            .Where(p => !p.IsMarketCombo && p.ProductId != _editingComboProductId)
             .OrderByDescending(p => p.TotalStock > 0)
             .ThenBy(p => p.ProductName, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -323,6 +373,43 @@ public partial class MarketComboFormViewModel : ObservableObject
 
         SelectedProduct = AvailableProducts.FirstOrDefault(p => p.AvailableStock > 0)
             ?? AvailableProducts.FirstOrDefault();
+
+        if (comboToEdit != null)
+        {
+            _comboName = comboToEdit.Name;
+            _comboSku = comboToEdit.Sku;
+            _comboCategory = string.IsNullOrWhiteSpace(comboToEdit.Category) ? "Combos" : comboToEdit.Category;
+            _comboQuantityText = comboToEdit.CurrentComboStock.ToString(CultureInfo.InvariantCulture);
+
+            var decimals = string.Equals(_currencyCode, "COP", StringComparison.OrdinalIgnoreCase) ? 0 : 2;
+            _salePriceText = comboToEdit.SalePrice.ToString(decimals == 0 ? "0" : "0.##", CultureInfo.InvariantCulture);
+
+            if (BarcodeValueHelper.TryNormalizeEan13(comboToEdit.Sku, out _, out _))
+                _selectedSymbology = BarcodeSymbology.Ean13;
+
+            foreach (var comp in comboToEdit.Components)
+            {
+                var committed = checked(comp.QuantityPerCombo * comboToEdit.CurrentComboStock);
+                _originalCommittedByProductId[comp.ProductId] = committed;
+                Components.Add(new MarketComboComponentLine(
+                    comp.ProductId,
+                    comp.ProductName,
+                    comp.ProductSku,
+                    comp.QuantityPerCombo,
+                    comp.SalePrice,
+                    comp.PurchasePrice,
+                    comp.CurrentComponentStock,
+                    comboToEdit.CurrentComboStock,
+                    _currencyCode,
+                    CommittedInExistingCombos: committed));
+            }
+
+            if (comboToEdit.CurrentComboStock is >= 1 and <= 30)
+                _labelCopies = comboToEdit.CurrentComboStock;
+
+            NotifyCalculatedProperties();
+            RefreshBarcodePreview();
+        }
     }
 
     partial void OnComboQuantityTextChanged(string value)
@@ -380,6 +467,9 @@ public partial class MarketComboFormViewModel : ObservableObject
     [RelayCommand]
     public void AddComponent()
     {
+        if (IsReadOnly)
+            return;
+
         ClearFeedback();
         if (SelectedProduct == null)
         {
@@ -395,13 +485,16 @@ public partial class MarketComboFormViewModel : ObservableObject
             return;
         }
 
-        if (SelectedProduct.AvailableStock <= 0)
+        var comboQty = IsEditMode ? Math.Max(0, ParsedComboQuantity) : Math.Max(1, ParsedComboQuantity);
+        var committed = _originalCommittedByProductId.GetValueOrDefault(SelectedProduct.ProductId, 0);
+        var effectiveAvailable = SelectedProduct.AvailableStock + committed;
+
+        if (comboQty > 0 && effectiveAvailable <= 0)
         {
             FormError = $"\"{SelectedProduct.ProductName}\" no tiene stock disponible (0 u.).";
             return;
         }
 
-        var comboQty = Math.Max(1, ParsedComboQuantity);
         var existingIndex = -1;
         for (var i = 0; i < Components.Count; i++)
         {
@@ -416,9 +509,9 @@ public partial class MarketComboFormViewModel : ObservableObject
             ? Components[existingIndex].QuantityPerCombo + qty
             : qty;
 
-        if (updatedPerCombo > SelectedProduct.AvailableStock)
+        if (comboQty > 0 && updatedPerCombo > effectiveAvailable)
         {
-            FormError = $"Stock insuficiente para \"{SelectedProduct.ProductName}\". Disponible: {SelectedProduct.AvailableStock} u., solicitado por combo: {updatedPerCombo} u.";
+            FormError = $"Stock insuficiente para \"{SelectedProduct.ProductName}\". Disponible: {effectiveAvailable} u., solicitado por combo: {updatedPerCombo} u.";
             return;
         }
 
@@ -431,7 +524,8 @@ public partial class MarketComboFormViewModel : ObservableObject
             SelectedProduct.PurchasePrice,
             SelectedProduct.AvailableStock,
             comboQty,
-            _currencyCode);
+            _currencyCode,
+            CommittedInExistingCombos: committed);
 
         if (existingIndex >= 0)
             Components[existingIndex] = line;
@@ -439,7 +533,8 @@ public partial class MarketComboFormViewModel : ObservableObject
             Components.Add(line);
 
         QuantityPerComboText = "1";
-        SyncSuggestedPrice();
+        if (!IsEditMode)
+            SyncSuggestedPrice();
         NotifyCalculatedProperties();
         RefreshBarcodePreview();
     }
@@ -448,11 +543,12 @@ public partial class MarketComboFormViewModel : ObservableObject
     [RelayCommand]
     public void RemoveComponent(MarketComboComponentLine? line)
     {
-        if (line == null || !Components.Remove(line))
+        if (IsReadOnly || line == null || !Components.Remove(line))
             return;
 
         ClearFeedback();
-        SyncSuggestedPrice();
+        if (!IsEditMode)
+            SyncSuggestedPrice();
         NotifyCalculatedProperties();
         RefreshBarcodePreview();
     }
@@ -571,25 +667,30 @@ public partial class MarketComboFormViewModel : ObservableObject
     [RelayCommand]
     public void Save()
     {
+        if (IsReadOnly)
+            return;
+
         ClearFeedback();
 
         if (Components.Count == 0)
         {
-            FormError = "Agregue al menos un producto componente para crear el combo.";
+            FormError = "Agregue al menos un producto componente para guardar el combo.";
             return;
         }
 
-        var comboQty = ParsedComboQuantity;
-        if (comboQty <= 0)
+        if (!TryParseComboQuantity(out var comboQty))
         {
-            FormError = "Ingrese una cantidad entera mayor a cero de combos a armar.";
+            FormError = IsEditMode
+                ? "Ingrese una cantidad entera mayor o igual a cero de combos armados."
+                : "Ingrese una cantidad entera mayor a cero de combos a armar.";
             return;
         }
 
         RefreshComponentDeductions();
         if (HasAnyStockShortage)
         {
-            FormError = $"No hay stock suficiente para armar {comboQty} combo(s). Máximo armable con el stock actual: {MaxAssemblableCombos}.";
+            var shortageLine = Components.First(c => c.HasInsufficientStock);
+            FormError = $"Stock insuficiente para \"{shortageLine.ProductName}\". Máximo armable con el stock actual: {MaxAssemblableCombos} combo(s).";
             return;
         }
 
@@ -603,23 +704,42 @@ public partial class MarketComboFormViewModel : ObservableObject
             return;
         }
 
-        // Persist the exact barcode shown in the live preview (Code 128 CMB-... or EAN-13 21...) as the product SKU.
         var resolvedSku = ResolveEffectiveBarcodeValue(resolvedName);
-
-        var request = new AssembleMarketComboRequest(
-            Name: resolvedName,
-            Sku: resolvedSku,
-            Category: string.IsNullOrWhiteSpace(ComboCategory) ? "Combos" : ComboCategory.Trim(),
-            SalePrice: salePrice,
-            ComboQuantity: comboQty,
-            Components: Components
-                .Select(c => new MarketComboComponentRequest(c.ProductId, c.QuantityPerCombo))
-                .ToList(),
-            MinStock: _defaultMinStock);
+        var resolvedCategory = string.IsNullOrWhiteSpace(ComboCategory) ? "Combos" : ComboCategory.Trim();
+        var componentRequests = Components
+            .Select(c => new MarketComboComponentRequest(c.ProductId, c.QuantityPerCombo))
+            .ToList();
 
         try
         {
-            CreatedResult = _inventoryService.AssembleMarketCombo(request);
+            if (_editingComboProductId.HasValue)
+            {
+                var updateRequest = new UpdateMarketComboRequest(
+                    ComboProductId: _editingComboProductId.Value,
+                    Name: resolvedName,
+                    Sku: resolvedSku,
+                    Category: resolvedCategory,
+                    SalePrice: salePrice,
+                    TargetComboStock: comboQty,
+                    Components: componentRequests,
+                    MinStock: _defaultMinStock);
+
+                UpdatedResult = _inventoryService.UpdateMarketCombo(updateRequest);
+            }
+            else
+            {
+                var request = new AssembleMarketComboRequest(
+                    Name: resolvedName,
+                    Sku: resolvedSku,
+                    Category: resolvedCategory,
+                    SalePrice: salePrice,
+                    ComboQuantity: comboQty,
+                    Components: componentRequests,
+                    MinStock: _defaultMinStock);
+
+                CreatedResult = _inventoryService.AssembleMarketCombo(request);
+            }
+
             RequestClose?.Invoke(true);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
@@ -688,9 +808,23 @@ public partial class MarketComboFormViewModel : ObservableObject
         return BarcodeLabelViewModel.DeriveComboBarcodeValue(SelectedSymbology, resolvedName, comboItems);
     }
 
+    private bool TryParseComboQuantity(out int quantity)
+    {
+        if (!int.TryParse(ComboQuantityText?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out quantity))
+        {
+            quantity = 0;
+            return false;
+        }
+
+        if (IsEditMode)
+            return quantity >= 0;
+
+        return quantity > 0;
+    }
+
     private void RefreshComponentDeductions()
     {
-        var comboQty = Math.Max(1, ParsedComboQuantity);
+        var comboQty = IsEditMode ? Math.Max(0, ParsedComboQuantity) : Math.Max(1, ParsedComboQuantity);
         for (var i = 0; i < Components.Count; i++)
         {
             if (Components[i].ComboQuantity != comboQty)

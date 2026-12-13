@@ -38,6 +38,7 @@ public static class DependencyInjection
         services.AddSingleton<IProductRepository, SqliteProductRepository>();
         services.AddSingleton<IStockMovementRepository, SqliteStockMovementRepository>();
         services.AddSingleton<IProductModificationRepository, SqliteProductModificationRepository>();
+        services.AddSingleton<IMarketComboRepository, SqliteMarketComboRepository>();
         services.AddSingleton<IDispatchRepository, SqliteDispatchRepository>();
         services.AddSingleton<IStoreCreditRepository, SqliteStoreCreditRepository>();
         services.AddSingleton<ISettingsRepository, SqliteSettingsRepository>();

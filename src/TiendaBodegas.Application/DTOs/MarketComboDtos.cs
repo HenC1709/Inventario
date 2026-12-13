@@ -40,3 +40,56 @@ public sealed record AssembleMarketComboResultDto(
     decimal SalePrice,
     int AssembledQuantity,
     IReadOnlyList<MarketComboDeductionDto> Deductions);
+
+/// <summary>
+/// Persisted component detail paired with its current live stock balance.
+/// </summary>
+public sealed record MarketComboComponentDetailDto(
+    int ProductId,
+    string ProductSku,
+    string ProductName,
+    int QuantityPerCombo,
+    decimal PurchasePrice,
+    decimal SalePrice,
+    int CurrentComponentStock);
+
+/// <summary>
+/// Complete detail projection for inspecting or editing an existing market combo product.
+/// </summary>
+public sealed record MarketComboDetailDto(
+    int ComboProductId,
+    string Name,
+    string Sku,
+    string Category,
+    decimal PurchasePrice,
+    decimal SalePrice,
+    int MinStock,
+    int CurrentComboStock,
+    int MaxAdditionalAssemblable,
+    IReadOnlyList<MarketComboComponentDetailDto> Components);
+
+/// <summary>
+/// Request payload to modify an existing market combo's metadata, component recipe, and assembled stock level.
+/// </summary>
+public sealed record UpdateMarketComboRequest(
+    int ComboProductId,
+    string Name,
+    string Sku,
+    string Category,
+    decimal SalePrice,
+    int TargetComboStock,
+    IReadOnlyList<MarketComboComponentRequest> Components,
+    int MinStock = 2);
+
+/// <summary>
+/// Result returned after atomically updating a market combo and applying net component stock deltas.
+/// </summary>
+public sealed record UpdateMarketComboResultDto(
+    int ComboProductId,
+    string ComboSku,
+    string ComboName,
+    decimal PurchasePrice,
+    decimal SalePrice,
+    int PreviousStock,
+    int NewStock,
+    IReadOnlyList<MarketComboDeductionDto> ComponentChanges);

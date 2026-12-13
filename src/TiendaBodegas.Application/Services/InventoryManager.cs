@@ -19,6 +19,7 @@ public class InventoryManager : IInventoryService
     private readonly ISettingsService? _settingsService;
     private readonly IStoreCreditRepository? _storeCreditRepository;
     private readonly IUnitOfWork? _unitOfWork;
+    private readonly IMarketComboRepository? _marketComboRepository;
 
     /// <summary>
     /// Initializes a new instance of <see cref="InventoryManager"/>.
@@ -31,7 +32,8 @@ public class InventoryManager : IInventoryService
         IAuthService? authService = null,
         ISettingsService? settingsService = null,
         IStoreCreditRepository? storeCreditRepository = null,
-        IUnitOfWork? unitOfWork = null)
+        IUnitOfWork? unitOfWork = null,
+        IMarketComboRepository? marketComboRepository = null)
     {
         _movementRepository = movementRepository;
         _productRepository = productRepository;
@@ -41,6 +43,7 @@ public class InventoryManager : IInventoryService
         _settingsService = settingsService;
         _storeCreditRepository = storeCreditRepository;
         _unitOfWork = unitOfWork;
+        _marketComboRepository = marketComboRepository;
     }
 
     /// <summary>
@@ -220,17 +223,33 @@ public class InventoryManager : IInventoryService
                     "El stock inicial solo puede registrarse en productos sin movimientos previos.");
             }
 
+            var now = DateTime.Now;
+            var activeCurrency = ResolveActiveCurrency();
             var (actorGuid, actorName) = ResolveCurrentActorIdentity();
+
+            if (originType == MovementOriginType.Standard
+                && TryGetComboComponents(productId, out var comboComponents))
+            {
+                DeductComboComponentsForAdditionalAssembly(
+                    product,
+                    comboComponents,
+                    quantity,
+                    activeCurrency,
+                    now,
+                    actorGuid,
+                    actorName);
+            }
+
             var newMovement = new StockMovement(
                 productId,
                 quantity,
                 MovementType.Entry,
                 notes ?? string.Empty,
-                DateTime.Now,
+                now,
                 actorGuid,
                 actorName,
                 unitPrice: product.PurchasePrice,
-                currencyCode: ResolveActiveCurrency(),
+                currencyCode: activeCurrency,
                 productSku: product.SKU,
                 originType: originType);
 
@@ -420,6 +439,7 @@ public class InventoryManager : IInventoryService
             .ToDictionary(s => s.Id);
 
         var stockByProduct = _movementRepository.GetStockSumsByProduct();
+        var comboProductIds = _marketComboRepository?.GetAllComboProductIds();
 
         return products.Select(product =>
         {
@@ -448,7 +468,8 @@ public class InventoryManager : IInventoryService
                 totalStock,
                 isOutOfStock,
                 isLowStock,
-                statusLabel);
+                statusLabel,
+                IsMarketCombo: comboProductIds?.Contains(product.Id) == true);
         })
         .OrderBy(p => p.ProductName, StringComparer.OrdinalIgnoreCase)
         .ToList();
@@ -542,11 +563,25 @@ public class InventoryManager : IInventoryService
             var previousStock = GetTotalStockByProduct(productId);
             var cleanNotes = (notes ?? string.Empty).Trim();
 
+            var now = DateTime.Now;
             var (actorGuid, actorName) = ResolveCurrentActorIdentity();
             var activeCurrency = ResolveActiveCurrency();
+            var isCombo = TryGetComboComponents(productId, out var comboComponents);
 
             if (quantityDelta > 0)
             {
+                if (isCombo)
+                {
+                    DeductComboComponentsForAdditionalAssembly(
+                        product,
+                        comboComponents,
+                        quantityDelta,
+                        activeCurrency,
+                        now,
+                        actorGuid,
+                        actorName);
+                }
+
                 var movementNote = string.IsNullOrEmpty(cleanNotes)
                     ? "Suma rápida desde inventario"
                     : $"Suma rápida: {cleanNotes}";
@@ -555,7 +590,7 @@ public class InventoryManager : IInventoryService
                     quantityDelta,
                     MovementType.Entry,
                     movementNote,
-                    DateTime.Now,
+                    now,
                     actorGuid,
                     actorName,
                     unitPrice: product.PurchasePrice,
@@ -572,6 +607,18 @@ public class InventoryManager : IInventoryService
                         $"Stock insuficiente. Disponible: {previousStock}, solicitado: {reduction}.");
                 }
 
+                if (isCombo)
+                {
+                    RestoreComboComponentsForDisassembly(
+                        product,
+                        comboComponents,
+                        reduction,
+                        activeCurrency,
+                        now,
+                        actorGuid,
+                        actorName);
+                }
+
                 var movementNote = string.IsNullOrEmpty(cleanNotes)
                     ? "Reducción rápida desde inventario"
                     : $"Reducción rápida: {cleanNotes}";
@@ -580,7 +627,7 @@ public class InventoryManager : IInventoryService
                     reduction,
                     MovementType.Exit,
                     movementNote,
-                    DateTime.Now,
+                    now,
                     actorGuid,
                     actorName,
                     unitPrice: product.SalePrice,
@@ -659,6 +706,12 @@ public class InventoryManager : IInventoryService
                 var component = _productRepository.GetById(productId)
                     ?? throw new ArgumentException($"El producto componente Id={productId} no existe.", nameof(request));
 
+                if (_marketComboRepository != null && _marketComboRepository.IsComboProduct(component.Id))
+                {
+                    throw new InvalidOperationException(
+                        $"\"{component.Name}\" ya es un combo de mercado y no puede usarse como componente de otro combo.");
+                }
+
                 var requiredTotal = checked(qtyPerCombo * request.ComboQuantity);
                 var available = _movementRepository.GetStockSumByProductId(component.Id);
                 if (available < requiredTotal)
@@ -691,6 +744,10 @@ public class InventoryManager : IInventoryService
                 salePrice: normalizedSalePrice,
                 minStock: request.MinStock);
             _productRepository.Add(comboProduct);
+
+            _marketComboRepository?.ReplaceComponents(
+                comboProduct.Id,
+                resolvedLines.Select(l => new MarketComboComponent(comboProduct.Id, l.Product.Id, l.QuantityPerCombo)));
 
             var now = DateTime.Now;
             var (actorGuid, actorName) = ResolveCurrentActorIdentity();
@@ -775,6 +832,462 @@ public class InventoryManager : IInventoryService
                 request.ComboQuantity,
                 deductions);
         });
+    }
+
+    /// <summary>
+    /// Returns whether the specified product identifier has a persisted market combo recipe.
+    /// </summary>
+    public bool IsMarketCombo(int productId) =>
+        productId > 0 && _marketComboRepository?.IsComboProduct(productId) == true;
+
+    /// <summary>
+    /// Retrieves persisted metadata, component recipe, live component stocks, and additional assembly capacity for a combo.
+    /// </summary>
+    public MarketComboDetailDto? GetMarketComboDetails(int comboProductId)
+    {
+        RolePermissions.EnsureAuthenticated(_authService, "consultar los detalles de combos de mercado");
+
+        if (comboProductId <= 0 || _marketComboRepository == null)
+            return null;
+
+        var components = _marketComboRepository.GetByComboProductId(comboProductId);
+        if (components.Count == 0)
+            return null;
+
+        var comboProduct = _productRepository.GetById(comboProductId);
+        if (comboProduct == null)
+            return null;
+
+        var stockByProduct = _movementRepository.GetStockSumsByProduct();
+        var currentComboStock = stockByProduct.GetValueOrDefault(comboProduct.Id, 0);
+        var componentDetails = new List<MarketComboComponentDetailDto>(components.Count);
+
+        foreach (var line in components)
+        {
+            var component = _productRepository.GetById(line.ComponentProductId);
+            if (component == null)
+                continue;
+
+            var componentStock = stockByProduct.GetValueOrDefault(component.Id, 0);
+            componentDetails.Add(new MarketComboComponentDetailDto(
+                component.Id,
+                component.SKU,
+                component.Name,
+                line.QuantityPerCombo,
+                component.PurchasePrice,
+                component.SalePrice,
+                componentStock));
+        }
+
+        if (componentDetails.Count == 0)
+            return null;
+
+        var maxAdditional = componentDetails.Min(c => c.QuantityPerCombo > 0
+            ? Math.Max(0, c.CurrentComponentStock) / c.QuantityPerCombo
+            : 0);
+
+        return new MarketComboDetailDto(
+            comboProduct.Id,
+            comboProduct.Name,
+            comboProduct.SKU,
+            comboProduct.Category,
+            comboProduct.PurchasePrice,
+            comboProduct.SalePrice,
+            comboProduct.MinStock,
+            currentComboStock,
+            maxAdditional,
+            componentDetails);
+    }
+
+    /// <summary>
+    /// Atomically updates an existing market combo's metadata, component recipe, and assembled quantity,
+    /// validating net additional component requirements and restoring removed or reduced component units.
+    /// </summary>
+    public UpdateMarketComboResultDto UpdateMarketCombo(UpdateMarketComboRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanManageCatalog, "editar combos de mercado");
+
+        if (_marketComboRepository == null)
+            throw new InvalidOperationException("La persistencia de componentes de combos no está configurada.");
+
+        if (request.ComboProductId <= 0)
+            throw new ArgumentException("El combo especificado no es válido.", nameof(request));
+
+        var comboName = (request.Name ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(comboName))
+            throw new ArgumentException("El nombre del combo de mercado es obligatorio.", nameof(request));
+
+        var comboSku = (request.Sku ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(comboSku))
+            throw new ArgumentException("El SKU del combo de mercado es obligatorio.", nameof(request));
+
+        if (request.SalePrice <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(request), "El precio de venta del combo debe ser mayor a cero.");
+
+        if (request.TargetComboStock < 0)
+            throw new ArgumentOutOfRangeException(nameof(request), "La cantidad de combos armados no puede ser negativa.");
+
+        if (request.MinStock < 0)
+            throw new ArgumentOutOfRangeException(nameof(request), "El stock mínimo del combo no puede ser negativo.");
+
+        if (request.Components == null || request.Components.Count == 0)
+            throw new ArgumentException("El combo debe mantener al menos un producto componente.", nameof(request));
+
+        foreach (var component in request.Components)
+        {
+            if (component.ProductId <= 0)
+                throw new ArgumentException("Todos los componentes del combo deben corresponder a productos válidos.", nameof(request));
+            if (component.ProductId == request.ComboProductId)
+                throw new ArgumentException("Un combo no puede incluirse a sí mismo como componente.", nameof(request));
+            if (component.QuantityPerCombo <= 0)
+                throw new ArgumentOutOfRangeException(nameof(request), "La cantidad por combo de cada componente debe ser mayor a cero.");
+        }
+
+        var category = string.IsNullOrWhiteSpace(request.Category) ? "Combos" : request.Category.Trim();
+
+        return ExecuteInTransaction(() =>
+        {
+            var existingProduct = GetRequiredProduct(request.ComboProductId);
+            var oldComponents = _marketComboRepository.GetByComboProductId(existingProduct.Id);
+            if (oldComponents.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    "El producto especificado no tiene una receta de combo registrada.");
+            }
+
+            var skuCollision = _productRepository.GetBySku(comboSku);
+            if (skuCollision != null && skuCollision.Id != existingProduct.Id)
+                throw new InvalidOperationException($"Ya existe un producto registrado con el SKU '{comboSku}'.");
+
+            var aggregatedNew = request.Components
+                .GroupBy(c => c.ProductId)
+                .Select(g => (ProductId: g.Key, QuantityPerCombo: g.Sum(x => x.QuantityPerCombo)))
+                .ToList();
+
+            var newComponentProducts = new Dictionary<int, (Product Product, int QuantityPerCombo)>(aggregatedNew.Count);
+            foreach (var (productId, qtyPerCombo) in aggregatedNew)
+            {
+                var compProduct = _productRepository.GetById(productId)
+                    ?? throw new ArgumentException($"El producto componente Id={productId} no existe.", nameof(request));
+
+                if (_marketComboRepository.IsComboProduct(compProduct.Id))
+                {
+                    throw new InvalidOperationException(
+                        $"\"{compProduct.Name}\" ya es un combo de mercado y no puede usarse como componente de otro combo.");
+                }
+
+                newComponentProducts[productId] = (compProduct, qtyPerCombo);
+            }
+
+            var previousComboStock = _movementRepository.GetStockSumByProductId(existingProduct.Id);
+            var oldQtyByProduct = oldComponents.ToDictionary(c => c.ComponentProductId, c => c.QuantityPerCombo);
+            var allInvolvedIds = oldQtyByProduct.Keys
+                .Union(newComponentProducts.Keys)
+                .OrderBy(id => id)
+                .ToList();
+
+            var plannedDeltas = new List<(Product Product, int NetDeltaToDeduct, int AvailableStock)>();
+            foreach (var componentId in allInvolvedIds)
+            {
+                var oldQty = oldQtyByProduct.GetValueOrDefault(componentId, 0);
+                var newQty = newComponentProducts.TryGetValue(componentId, out var entry) ? entry.QuantityPerCombo : 0;
+                var oldCommitted = checked(previousComboStock * oldQty);
+                var newRequired = checked(request.TargetComboStock * newQty);
+                var netDelta = checked(newRequired - oldCommitted);
+
+                if (netDelta == 0)
+                    continue;
+
+                var compProduct = newComponentProducts.TryGetValue(componentId, out var newEntry)
+                    ? newEntry.Product
+                    : GetRequiredProduct(componentId);
+
+                var available = _movementRepository.GetStockSumByProductId(componentId);
+                if (netDelta > 0 && available < netDelta)
+                {
+                    throw new InvalidOperationException(
+                        $"Stock insuficiente para el componente \"{compProduct.Name}\" del combo \"{comboName}\". Disponible: {available}, requerido adicional: {netDelta}.");
+                }
+
+                plannedDeltas.Add((compProduct, netDelta, available));
+            }
+
+            var activeCurrency = ResolveActiveCurrency();
+            var normalizedSalePrice = PaymentMethodCatalog.NormalizeMonetaryAmount(request.SalePrice, activeCurrency);
+            var rawPurchasePrice = newComponentProducts.Values.Sum(v => v.Product.PurchasePrice * v.QuantityPerCombo);
+            var normalizedPurchasePrice = PaymentMethodCatalog.NormalizeMonetaryAmount(rawPurchasePrice, activeCurrency);
+            var now = DateTime.Now;
+            var (actorGuid, actorName) = ResolveCurrentActorIdentity();
+
+            var changes = new List<MarketComboDeductionDto>(plannedDeltas.Count);
+            foreach (var (compProduct, netDelta, available) in plannedDeltas)
+            {
+                if (netDelta > 0)
+                {
+                    var note = $"Ajuste de componente por edición del combo {comboName} ({comboSku})";
+                    _movementRepository.Add(new StockMovement(
+                        compProduct.Id,
+                        netDelta,
+                        MovementType.Exit,
+                        note,
+                        now,
+                        actorGuid,
+                        actorName,
+                        unitPrice: compProduct.PurchasePrice,
+                        currencyCode: activeCurrency,
+                        productSku: compProduct.SKU,
+                        originType: MovementOriginType.QuickAdjustment));
+
+                    var remaining = available - netDelta;
+                    _modificationRepository?.Add(new ProductModification(
+                        compProduct.Id,
+                        compProduct.SKU,
+                        compProduct.Name,
+                        "Edición de combo",
+                        -netDelta,
+                        available,
+                        remaining,
+                        actorName,
+                        note,
+                        now,
+                        actorGuid));
+
+                    changes.Add(new MarketComboDeductionDto(
+                        compProduct.Id,
+                        compProduct.SKU,
+                        compProduct.Name,
+                        netDelta,
+                        available,
+                        remaining));
+                }
+                else
+                {
+                    var restored = -netDelta;
+                    var note = $"Reintegro de componente por edición del combo {comboName} ({comboSku})";
+                    _movementRepository.Add(new StockMovement(
+                        compProduct.Id,
+                        restored,
+                        MovementType.Entry,
+                        note,
+                        now,
+                        actorGuid,
+                        actorName,
+                        unitPrice: compProduct.PurchasePrice,
+                        currencyCode: activeCurrency,
+                        productSku: compProduct.SKU,
+                        originType: MovementOriginType.QuickAdjustment));
+
+                    var remaining = available + restored;
+                    _modificationRepository?.Add(new ProductModification(
+                        compProduct.Id,
+                        compProduct.SKU,
+                        compProduct.Name,
+                        "Edición de combo",
+                        restored,
+                        available,
+                        remaining,
+                        actorName,
+                        note,
+                        now,
+                        actorGuid));
+
+                    changes.Add(new MarketComboDeductionDto(
+                        compProduct.Id,
+                        compProduct.SKU,
+                        compProduct.Name,
+                        -restored,
+                        available,
+                        remaining));
+                }
+            }
+
+            existingProduct.Update(
+                comboName,
+                comboSku,
+                category,
+                supplierId: null,
+                normalizedPurchasePrice,
+                normalizedSalePrice,
+                request.MinStock);
+            _productRepository.Update(existingProduct);
+
+            _marketComboRepository.ReplaceComponents(
+                existingProduct.Id,
+                aggregatedNew.Select(item => new MarketComboComponent(existingProduct.Id, item.ProductId, item.QuantityPerCombo)));
+
+            var stockDelta = request.TargetComboStock - previousComboStock;
+            var componentsSummary = string.Join(
+                " + ",
+                aggregatedNew.Select(item => $"{item.QuantityPerCombo}x {newComponentProducts[item.ProductId].Product.Name}"));
+            var comboNote = $"Edición de combo {comboName} ({comboSku}): {componentsSummary}";
+
+            if (stockDelta > 0)
+            {
+                _movementRepository.Add(new StockMovement(
+                    existingProduct.Id,
+                    stockDelta,
+                    MovementType.Entry,
+                    comboNote,
+                    now,
+                    actorGuid,
+                    actorName,
+                    unitPrice: normalizedPurchasePrice,
+                    currencyCode: activeCurrency,
+                    productSku: existingProduct.SKU,
+                    originType: MovementOriginType.QuickAdjustment));
+            }
+            else if (stockDelta < 0)
+            {
+                _movementRepository.Add(new StockMovement(
+                    existingProduct.Id,
+                    -stockDelta,
+                    MovementType.Exit,
+                    comboNote,
+                    now,
+                    actorGuid,
+                    actorName,
+                    unitPrice: normalizedPurchasePrice,
+                    currencyCode: activeCurrency,
+                    productSku: existingProduct.SKU,
+                    originType: MovementOriginType.QuickAdjustment));
+            }
+
+            _modificationRepository?.Add(new ProductModification(
+                existingProduct.Id,
+                existingProduct.SKU,
+                existingProduct.Name,
+                "Edición de combo",
+                stockDelta,
+                previousComboStock,
+                request.TargetComboStock,
+                actorName,
+                comboNote,
+                now,
+                actorGuid));
+
+            return new UpdateMarketComboResultDto(
+                existingProduct.Id,
+                existingProduct.SKU,
+                existingProduct.Name,
+                normalizedPurchasePrice,
+                normalizedSalePrice,
+                previousComboStock,
+                request.TargetComboStock,
+                changes);
+        });
+    }
+
+    private bool TryGetComboComponents(int productId, out IReadOnlyList<MarketComboComponent> components)
+    {
+        if (_marketComboRepository == null)
+        {
+            components = Array.Empty<MarketComboComponent>();
+            return false;
+        }
+
+        components = _marketComboRepository.GetByComboProductId(productId);
+        return components.Count > 0;
+    }
+
+    private void DeductComboComponentsForAdditionalAssembly(
+        Product comboProduct,
+        IReadOnlyList<MarketComboComponent> components,
+        int additionalComboQuantity,
+        string activeCurrency,
+        DateTime timestamp,
+        Guid? actorGuid,
+        string actorName)
+    {
+        var planned = new List<(Product Component, int Required, int Available)>(components.Count);
+
+        foreach (var line in components)
+        {
+            var component = GetRequiredProduct(line.ComponentProductId);
+            var required = checked(line.QuantityPerCombo * additionalComboQuantity);
+            var available = _movementRepository.GetStockSumByProductId(component.Id);
+            if (available < required)
+            {
+                throw new InvalidOperationException(
+                    $"Stock insuficiente para el componente \"{component.Name}\" del combo \"{comboProduct.Name}\". Disponible: {available}, requerido para armar {additionalComboQuantity} combo(s): {required}.");
+            }
+
+            planned.Add((component, required, available));
+        }
+
+        foreach (var (component, required, available) in planned)
+        {
+            var exitNote = $"Descuento por armado de {additionalComboQuantity}x {comboProduct.Name} ({comboProduct.SKU})";
+            _movementRepository.Add(new StockMovement(
+                component.Id,
+                required,
+                MovementType.Exit,
+                exitNote,
+                timestamp,
+                actorGuid,
+                actorName,
+                unitPrice: component.PurchasePrice,
+                currencyCode: activeCurrency,
+                productSku: component.SKU,
+                originType: MovementOriginType.QuickAdjustment));
+
+            _modificationRepository?.Add(new ProductModification(
+                component.Id,
+                component.SKU,
+                component.Name,
+                "Armado de combo",
+                -required,
+                available,
+                available - required,
+                actorName,
+                exitNote,
+                timestamp,
+                actorGuid));
+        }
+    }
+
+    private void RestoreComboComponentsForDisassembly(
+        Product comboProduct,
+        IReadOnlyList<MarketComboComponent> components,
+        int disassembledComboQuantity,
+        string activeCurrency,
+        DateTime timestamp,
+        Guid? actorGuid,
+        string actorName)
+    {
+        foreach (var line in components)
+        {
+            var component = GetRequiredProduct(line.ComponentProductId);
+            var restored = checked(line.QuantityPerCombo * disassembledComboQuantity);
+            var available = _movementRepository.GetStockSumByProductId(component.Id);
+            var entryNote = $"Reintegro por desarme de {disassembledComboQuantity}x {comboProduct.Name} ({comboProduct.SKU})";
+
+            _movementRepository.Add(new StockMovement(
+                component.Id,
+                restored,
+                MovementType.Entry,
+                entryNote,
+                timestamp,
+                actorGuid,
+                actorName,
+                unitPrice: component.PurchasePrice,
+                currencyCode: activeCurrency,
+                productSku: component.SKU,
+                originType: MovementOriginType.QuickAdjustment));
+
+            _modificationRepository?.Add(new ProductModification(
+                component.Id,
+                component.SKU,
+                component.Name,
+                "Desarme de combo",
+                restored,
+                available,
+                available + restored,
+                actorName,
+                entryNote,
+                timestamp,
+                actorGuid));
+        }
     }
 
     private string GenerateUniqueComboSku(

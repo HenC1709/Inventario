@@ -618,8 +618,24 @@
                           Stretch="Uniform" />
                 </Button>
 
-                <Button ToolTip="Editar producto"
-                        AutomationProperties.Name="Editar producto"
+                <Button ToolTip="Ver componentes del combo"
+                        AutomationProperties.Name="Ver componentes del combo"
+                        Style="{StaticResource CompactTableIconButtonStyle}"
+                        Command="{Binding DataContext.ViewComboDetailsByItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}"
+                        Visibility="{Binding IsMarketCombo, Converter={StaticResource BoolToVisibility}}"
+                        Margin="0,0,4,0">
+                    <Path Data="M 1.5,8 C 3.5,4.2 6,3 8,3 C 10,3 12.5,4.2 14.5,8 C 12.5,11.8 10,13 8,13 C 6,13 3.5,11.8 1.5,8 Z M 8,6 A 2,2 0 1 1 8,10 A 2,2 0 1 1 8,6 Z"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.4"
+                          StrokeLineJoin="Round"
+                          Width="14"
+                          Height="14"
+                          Stretch="Uniform" />
+                </Button>
+
+                <Button ToolTip="Editar producto o combo"
+                        AutomationProperties.Name="Editar producto o combo"
                         Style="{StaticResource CompactTableIconButtonStyle}"
                         Command="{Binding DataContext.EditProductByItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                         CommandParameter="{Binding}"
@@ -1555,8 +1571,8 @@
                         <!-- ACCIONES -->
                         <DataGridTemplateColumn CellStyle="{StaticResource InventoryCenteredCellStyle}"
                                                 CellTemplate="{StaticResource RowActionsTemplate}"
-                                                Width="206"
-                                                MinWidth="202">
+                                                Width="236"
+                                                MinWidth="228">
                             <DataGridTemplateColumn.Header>
                                 <TextBlock Text="ACCIONES" HorizontalAlignment="Center" />
                             </DataGridTemplateColumn.Header>
