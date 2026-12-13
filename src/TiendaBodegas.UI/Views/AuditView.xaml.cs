@@ -81,7 +81,7 @@ public partial class AuditView : UserControl
         {
             UpdateResponsiveDrawerLayout(ActualWidth);
             if (_subscribedViewModel?.IsDetailDrawerOpen == true && IsLoaded)
-                AnimationHelper.PlayDirectionalTransition(DetailDrawerHost, offsetX: 14, offsetY: 0, fromOpacity: 0.35, durationMs: 110);
+                AnimationHelper.PlayDirectionalTransition(DetailDrawerHost, offsetX: 10, offsetY: 0, fromOpacity: 0.55, durationMs: 90);
         }
     }
 

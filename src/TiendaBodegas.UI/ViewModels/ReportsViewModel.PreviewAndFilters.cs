@@ -12,7 +12,9 @@ public partial class ReportsViewModel
     public void GenerateLowRotationReport()
     {
         ClearStatus();
-        PopulateLowRotationAudit();
+        if (!PopulateLowRotationAudit())
+            return;
+
         HasGeneratedAudit = true;
         IsShowingModificationsReport = false;
         IsShowingEmployeeAudit = false;
@@ -27,7 +29,9 @@ public partial class ReportsViewModel
     {
         ClearStatus();
         RefreshEmployeeFilters();
-        PopulateModificationsReport();
+        if (!PopulateModificationsReport())
+            return;
+
         HasGeneratedModificationsReport = true;
         IsShowingModificationsReport = true;
         IsShowingEmployeeAudit = false;
@@ -47,22 +51,20 @@ public partial class ReportsViewModel
             return;
         }
 
-        try
-        {
-            if (_settingsService != null)
-                CurrencyCode = _settingsService.GetSettings().CurrencyCode;
+        if (!ValidateEmployeeAuditDateRange())
+            return;
 
-            RefreshEmployeeFilters();
-            PopulateEmployeeAudit();
-            HasGeneratedEmployeeAudit = true;
-            IsShowingModificationsReport = false;
-            IsShowingEmployeeAudit = true;
-            SetSuccessStatus("Auditoría por empleado generada correctamente.");
-        }
-        catch (InvalidOperationException ex)
-        {
-            SetErrorStatus(ex.Message);
-        }
+        if (_settingsService != null)
+            CurrencyCode = _settingsService.GetSettings().CurrencyCode;
+
+        RefreshEmployeeFilters();
+        if (!PopulateEmployeeAudit())
+            return;
+
+        HasGeneratedEmployeeAudit = true;
+        IsShowingModificationsReport = false;
+        IsShowingEmployeeAudit = true;
+        SetSuccessStatus("Auditoría por empleado generada correctamente.");
     }
 
     /// <summary>
@@ -160,24 +162,49 @@ public partial class ReportsViewModel
         PopulateEmployeeAudit();
     }
 
-    private void PopulateLowRotationAudit()
+    private bool ValidateEmployeeAuditDateRange()
     {
-        var items = _inventoryService.GetLowRotationProducts(DefaultAuditDays).ToList();
-
-        LowRotationItems.Clear();
-        foreach (var item in items)
+        if (EmployeeAuditFromDate.HasValue
+            && EmployeeAuditToDate.HasValue
+            && EmployeeAuditFromDate.Value.Date > EmployeeAuditToDate.Value.Date)
         {
-            LowRotationItems.Add(item);
+            SetErrorStatus(InvalidDateRangeMessage);
+            return false;
         }
 
-        AuditSummaryText = LowRotationItems.Count == 0
-            ? $"Sin novedades: todos los productos registraron movimientos en los últimos {DefaultAuditDays} días."
-            : $"{LowRotationItems.Count} producto(s) sin movimientos en los últimos {DefaultAuditDays} días.";
-
-        OnPropertyChanged(nameof(HasNoLowRotationItems));
+        return true;
     }
 
-    private void PopulateModificationsReport()
+    private bool PopulateLowRotationAudit()
+    {
+        try
+        {
+            var items = _inventoryService.GetLowRotationProducts(DefaultAuditDays).ToList();
+
+            LowRotationItems.Clear();
+            foreach (var item in items)
+            {
+                LowRotationItems.Add(item);
+            }
+
+            AuditSummaryText = LowRotationItems.Count == 0
+                ? $"Sin novedades: todos los productos registraron movimientos en los últimos {DefaultAuditDays} días."
+                : $"{LowRotationItems.Count} producto(s) sin movimientos en los últimos {DefaultAuditDays} días.";
+
+            OnPropertyChanged(nameof(HasNoLowRotationItems));
+            return true;
+        }
+        catch (InvalidOperationException ex)
+        {
+            LowRotationItems.Clear();
+            AuditSummaryText = string.Empty;
+            SetErrorStatus(ex.Message);
+            OnPropertyChanged(nameof(HasNoLowRotationItems));
+            return false;
+        }
+    }
+
+    private bool PopulateModificationsReport()
     {
         var actionType = SelectedModificationActionFilter?.Value;
         var actorGuid = SelectedModificationEmployeeFilter?.UserGuid;
@@ -199,31 +226,34 @@ public partial class ReportsViewModel
             ModificationsSummaryText = ModificationItems.Count == 0
                 ? "Sin modificaciones registradas para el criterio actual."
                 : $"{ModificationItems.Count} modificación(es) auditada(s) registradas localmente.";
+
+            OnPropertyChanged(nameof(HasNoModificationItems));
+            return true;
         }
         catch (InvalidOperationException ex)
         {
             ModificationItems.Clear();
             ModificationsSummaryText = string.Empty;
             SetErrorStatus(ex.Message);
+            OnPropertyChanged(nameof(HasNoModificationItems));
+            return false;
         }
-
-        OnPropertyChanged(nameof(HasNoModificationItems));
     }
 
-    private void PopulateEmployeeAudit()
+    private bool PopulateEmployeeAudit()
     {
         if (_employeeAuditService == null)
-            return;
+            return false;
 
-        if (EmployeeAuditFromDate.HasValue
-            && EmployeeAuditToDate.HasValue
-            && EmployeeAuditFromDate.Value.Date > EmployeeAuditToDate.Value.Date)
+        if (!ValidateEmployeeAuditDateRange())
         {
             EmployeeAuditEvents.Clear();
-            SetErrorStatus("La fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.");
             OnPropertyChanged(nameof(HasNoEmployeeAuditEvents));
-            return;
+            return false;
         }
+
+        if (IsErrorMessage && StatusMessage == InvalidDateRangeMessage)
+            ClearStatus();
 
         try
         {
@@ -259,6 +289,9 @@ public partial class ReportsViewModel
             EmployeeAuditSummaryText = EmployeeAuditEvents.Count == 0
                 ? $"Sin eventos auditados para {scopeLabel}."
                 : $"{EmployeeAuditSummaries.Count} cuenta(s) con GUID · {EmployeeAuditEvents.Count} evento(s) para {scopeLabel}.";
+
+            OnPropertyChanged(nameof(HasNoEmployeeAuditEvents));
+            return true;
         }
         catch (InvalidOperationException ex)
         {
@@ -267,9 +300,9 @@ public partial class ReportsViewModel
             SelectedEmployeeAuditSummary = null;
             EmployeeAuditSummaryText = string.Empty;
             SetErrorStatus(ex.Message);
+            OnPropertyChanged(nameof(HasNoEmployeeAuditEvents));
+            return false;
         }
-
-        OnPropertyChanged(nameof(HasNoEmployeeAuditEvents));
     }
 
     private void RefreshEmployeeFilters()

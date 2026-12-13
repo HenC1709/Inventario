@@ -13,12 +13,8 @@ public partial class ReportsViewModel
     public void ExportValuationCsv()
     {
         ClearStatus();
-        var report = _inventoryService.GetCategoryValuationReport().ToList();
-        if (report.Count == 0)
-        {
-            SetErrorStatus("No hay productos registrados para generar la valoración.");
+        if (!TryGetCategoryValuationReport(out var report))
             return;
-        }
 
         var path = _dialogService.ShowSaveFileDialog(
             "valoracion_inventario.csv",
@@ -46,8 +42,8 @@ public partial class ReportsViewModel
     public void ExportLowRotationCsv()
     {
         ClearStatus();
-        if (!HasGeneratedAudit)
-            PopulateLowRotationAudit();
+        if (!PopulateLowRotationAudit())
+            return;
 
         var path = _dialogService.ShowSaveFileDialog(
             "productos_rotacion_baja.csv",
@@ -81,12 +77,8 @@ public partial class ReportsViewModel
             return;
         }
 
-        var report = _inventoryService.GetCategoryValuationReport().ToList();
-        if (report.Count == 0)
-        {
-            SetErrorStatus("No hay productos registrados para generar la valoración.");
+        if (!TryGetCategoryValuationReport(out var report))
             return;
-        }
 
         var path = _dialogService.ShowSaveFileDialog(
             "valoracion_inventario.pdf",
@@ -121,8 +113,8 @@ public partial class ReportsViewModel
             return;
         }
 
-        if (!HasGeneratedAudit)
-            PopulateLowRotationAudit();
+        if (!PopulateLowRotationAudit())
+            return;
 
         var path = _dialogService.ShowSaveFileDialog(
             "productos_rotacion_baja.pdf",
@@ -157,12 +149,8 @@ public partial class ReportsViewModel
             return;
         }
 
-        var items = _inventoryService.GetProductStockSummary().ToList();
-        if (items.Count == 0)
-        {
-            SetErrorStatus("No hay productos registrados para exportar.");
+        if (!TryGetProductStockSummary(out var items))
             return;
-        }
 
         var path = _dialogService.ShowSaveFileDialog(
             "inventario_productos.pdf",
@@ -197,12 +185,8 @@ public partial class ReportsViewModel
             return;
         }
 
-        var report = _inventoryService.GetCategoryValuationReport().ToList();
-        if (report.Count == 0)
-        {
-            SetErrorStatus("No hay productos registrados para generar la valoración.");
+        if (!TryGetCategoryValuationReport(out var report))
             return;
-        }
 
         TrySaveBinaryReport(
             "valoracion_inventario.xlsx",
@@ -229,8 +213,8 @@ public partial class ReportsViewModel
             return;
         }
 
-        if (!HasGeneratedAudit)
-            PopulateLowRotationAudit();
+        if (!PopulateLowRotationAudit())
+            return;
 
         TrySaveBinaryReport(
             "productos_rotacion_baja.xlsx",
@@ -257,12 +241,8 @@ public partial class ReportsViewModel
             return;
         }
 
-        var items = _inventoryService.GetProductStockSummary().ToList();
-        if (items.Count == 0)
-        {
-            SetErrorStatus("No hay productos registrados para exportar.");
+        if (!TryGetProductStockSummary(out var items))
             return;
-        }
 
         TrySaveBinaryReport(
             "inventario_productos.xlsx",
@@ -311,6 +291,48 @@ public partial class ReportsViewModel
         catch (Exception ex)
         {
             SetErrorStatus($"No se pudo imprimir el ticket: {ex.Message}");
+        }
+    }
+
+    private bool TryGetCategoryValuationReport(out List<TiendaBodegas.Application.DTOs.CategoryValuationDto> report)
+    {
+        try
+        {
+            report = _inventoryService.GetCategoryValuationReport().ToList();
+            if (report.Count == 0)
+            {
+                SetErrorStatus("No hay productos registrados para generar la valoración.");
+                return false;
+            }
+
+            return true;
+        }
+        catch (InvalidOperationException ex)
+        {
+            report = new List<TiendaBodegas.Application.DTOs.CategoryValuationDto>();
+            SetErrorStatus(ex.Message);
+            return false;
+        }
+    }
+
+    private bool TryGetProductStockSummary(out List<TiendaBodegas.Application.DTOs.ProductStockSummaryDto> items)
+    {
+        try
+        {
+            items = _inventoryService.GetProductStockSummary().ToList();
+            if (items.Count == 0)
+            {
+                SetErrorStatus("No hay productos registrados para exportar.");
+                return false;
+            }
+
+            return true;
+        }
+        catch (InvalidOperationException ex)
+        {
+            items = new List<TiendaBodegas.Application.DTOs.ProductStockSummaryDto>();
+            SetErrorStatus(ex.Message);
+            return false;
         }
     }
 

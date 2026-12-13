@@ -20,7 +20,9 @@ public partial class ReportsViewModel
             return;
         }
 
-        PopulateEmployeeAudit();
+        if (!PopulateEmployeeAudit())
+            return;
+
         var path = _dialogService.ShowSaveFileDialog(
             "auditoria_empleados.csv",
             "Archivo CSV (*.csv)|*.csv");
@@ -53,7 +55,9 @@ public partial class ReportsViewModel
             return;
         }
 
-        PopulateEmployeeAudit();
+        if (!PopulateEmployeeAudit())
+            return;
+
         var scopeSummaries = GetScopedSummariesForExport();
 
         TrySaveBinaryReport(
@@ -85,7 +89,9 @@ public partial class ReportsViewModel
             return;
         }
 
-        PopulateEmployeeAudit();
+        if (!PopulateEmployeeAudit())
+            return;
+
         var scopeSummaries = GetScopedSummariesForExport();
 
         TrySaveBinaryReport(
@@ -117,6 +123,23 @@ public partial class ReportsViewModel
             return;
         }
 
+        if (!ValidateEmployeeAuditDateRange())
+            return;
+
+        string json;
+        try
+        {
+            json = _employeeAuditService.ExportAuditPackageJson(
+                SelectedEmployeeAuditFilter?.UserGuid,
+                EmployeeAuditFromDate,
+                EmployeeAuditToDate);
+        }
+        catch (InvalidOperationException ex)
+        {
+            SetErrorStatus(ex.Message);
+            return;
+        }
+
         var path = _dialogService.ShowSaveFileDialog(
             $"paquete_auditoria_{DateTime.Now:yyyyMMdd_HHmm}.json",
             "Paquete de auditoría JSON (*.json)|*.json");
@@ -126,14 +149,10 @@ public partial class ReportsViewModel
 
         try
         {
-            var json = _employeeAuditService.ExportAuditPackageJson(
-                SelectedEmployeeAuditFilter?.UserGuid,
-                EmployeeAuditFromDate,
-                EmployeeAuditToDate);
             File.WriteAllText(path, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             SetSuccessStatus("Paquete de auditoría JSON exportado correctamente.");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             SetErrorStatus($"No se pudo exportar el paquete JSON de auditoría: {ex.Message}");
         }
@@ -146,7 +165,8 @@ public partial class ReportsViewModel
     public void ExportModificationsCsv()
     {
         ClearStatus();
-        PopulateModificationsReport();
+        if (!PopulateModificationsReport())
+            return;
 
         var path = _dialogService.ShowSaveFileDialog(
             "reporte_modificaciones.csv",
@@ -180,7 +200,8 @@ public partial class ReportsViewModel
             return;
         }
 
-        PopulateModificationsReport();
+        if (!PopulateModificationsReport())
+            return;
 
         TrySaveBinaryReport(
             "reporte_modificaciones.xlsx",
@@ -207,7 +228,8 @@ public partial class ReportsViewModel
             return;
         }
 
-        PopulateModificationsReport();
+        if (!PopulateModificationsReport())
+            return;
 
         TrySaveBinaryReport(
             "reporte_modificaciones.pdf",

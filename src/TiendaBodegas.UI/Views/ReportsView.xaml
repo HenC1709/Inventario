@@ -333,6 +333,10 @@
                           ItemsSource="{Binding LowRotationItems}"
                           AutoGenerateColumns="False"
                           CanUserSortColumns="False"
+                          MaxHeight="380"
+                          EnableRowVirtualization="True"
+                          VirtualizingPanel.IsVirtualizing="True"
+                          VirtualizingPanel.VirtualizationMode="Recycling"
                           BorderThickness="0"
                           Style="{StaticResource ModernDataGridStyle}">
                     <DataGrid.Columns>
@@ -432,9 +436,13 @@
 
                 <DataGrid Grid.Row="1"
                           MinHeight="220"
+                          MaxHeight="380"
                           ItemsSource="{Binding ModificationItems}"
                           AutoGenerateColumns="False"
                           CanUserSortColumns="False"
+                          EnableRowVirtualization="True"
+                          VirtualizingPanel.IsVirtualizing="True"
+                          VirtualizingPanel.VirtualizationMode="Recycling"
                           BorderThickness="0"
                           Style="{StaticResource ModernDataGridStyle}">
                     <DataGrid.Columns>
@@ -580,6 +588,9 @@
                               CanUserSortColumns="False"
                               MinHeight="135"
                               MaxHeight="220"
+                              EnableRowVirtualization="True"
+                              VirtualizingPanel.IsVirtualizing="True"
+                              VirtualizingPanel.VirtualizationMode="Recycling"
                               BorderThickness="1"
                               BorderBrush="{DynamicResource Pearl200Brush}"
                               Style="{StaticResource ModernDataGridStyle}">
@@ -638,6 +649,9 @@
                               CanUserSortColumns="False"
                               MinHeight="220"
                               MaxHeight="360"
+                              EnableRowVirtualization="True"
+                              VirtualizingPanel.IsVirtualizing="True"
+                              VirtualizingPanel.VirtualizationMode="Recycling"
                               BorderThickness="0,1,0,0"
                               BorderBrush="{DynamicResource Pearl200Brush}"
                               Style="{StaticResource ModernDataGridStyle}">

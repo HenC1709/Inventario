@@ -948,7 +948,7 @@
 
             <!-- Contenido Principal -->
             <Grid Grid.Row="1" Margin="28,20,28,24">
-                <ContentControl x:Name="SectionContentHost" Content="{Binding CurrentViewModel}" />
+                <ContentControl x:Name="SectionContentHost" />
             </Grid>
 
             <!-- Notificaciones Flotantes Tipo Toast (Esquina Inferior Derecha) -->
