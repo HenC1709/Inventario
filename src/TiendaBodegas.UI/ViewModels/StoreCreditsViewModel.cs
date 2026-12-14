@@ -42,7 +42,7 @@ public sealed record RecentPaymentConfirmationDto(
 /// ViewModel for the dedicated Cartera (Crédito propio) section separating active receivables
 /// from liquidated/cancelled history, settlement receipts, customer credit balances, compensating reversals, and financial audit logs.
 /// </summary>
-public partial class StoreCreditsViewModel : ObservableObject
+public partial class StoreCreditsViewModel : ObservableObject, IDisposable
 {
     private readonly IStoreCreditService _storeCreditService;
     private readonly IDialogService _dialogService;
@@ -53,6 +53,8 @@ public partial class StoreCreditsViewModel : ObservableObject
     private readonly IInventoryService? _inventoryService;
     private readonly List<StoreCreditAccountDto> _allAccounts = new();
     private bool _isUpdatingFilters;
+    private bool _hasLoadedSessionData;
+    private bool _disposed;
 
     [ObservableProperty]
     private string _searchText = string.Empty;
@@ -149,7 +151,7 @@ public partial class StoreCreditsViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCancelSelected))]
     [NotifyPropertyChangedFor(nameof(CanReversePayments))]
-    private bool _canCancelCredits = true;
+    private bool _canCancelCredits;
 
     [ObservableProperty]
     private string _paymentAmountText = string.Empty;
@@ -320,18 +322,34 @@ public partial class StoreCreditsViewModel : ObservableObject
         if (_settingsService != null)
         {
             CurrencyCode = _settingsService.GetSettings().CurrencyCode;
-            _settingsService.SettingsChanged += s =>
-            {
-                var changed = !string.Equals(CurrencyCode, s.CurrencyCode, StringComparison.OrdinalIgnoreCase);
-                CurrencyCode = s.CurrencyCode;
-                RefreshInstallmentPaymentMethods(s);
-                if (changed)
-                    LoadData();
-            };
+            _settingsService.SettingsChanged += OnSettingsChanged;
         }
 
         RefreshInstallmentPaymentMethods();
         LoadData();
+    }
+
+    /// <summary>Unsubscribes from external settings change notifications.</summary>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        if (_settingsService != null)
+            _settingsService.SettingsChanged -= OnSettingsChanged;
+    }
+
+    private void OnSettingsChanged(AppSettings settings)
+    {
+        if (_disposed)
+            return;
+
+        var changed = !string.Equals(CurrencyCode, settings.CurrencyCode, StringComparison.OrdinalIgnoreCase);
+        CurrencyCode = settings.CurrencyCode;
+        RefreshInstallmentPaymentMethods(settings);
+        if (changed && _hasLoadedSessionData && IsSessionAuthorized())
+            LoadData();
     }
 
     /// <summary>Reloads store credit accounts, separated active/historical KPI totals, and selected account history.</summary>
@@ -348,7 +366,16 @@ public partial class StoreCreditsViewModel : ObservableObject
             RefreshInstallmentPaymentMethods();
         }
 
+        if (!IsSessionAuthorized())
+        {
+            _hasLoadedSessionData = false;
+            CanCancelCredits = false;
+            ClearLoadedPortfolioData();
+            return;
+        }
+
         CanCancelCredits = RolePermissions.IsAuthorized(_authService, RolePermissions.CanCancelStoreCredit);
+        _hasLoadedSessionData = true;
 
         var all = _storeCreditService.GetAccounts();
         _allAccounts.Clear();
@@ -370,9 +397,10 @@ public partial class StoreCreditsViewModel : ObservableObject
         ApplyFilters();
     }
 
-    /// <summary>Clears cached credit accounts, active forms, filters, and banners between user sessions.</summary>
+    /// <summary>Clears cached credit accounts, KPIs, active forms, filters, permissions, and banners between user sessions.</summary>
     public void ResetSessionState()
     {
+        _hasLoadedSessionData = false;
         ClearStatus();
         _isUpdatingFilters = true;
         try
@@ -385,6 +413,38 @@ public partial class StoreCreditsViewModel : ObservableObject
             _isUpdatingFilters = false;
         }
 
+        CanCancelCredits = false;
+        ClearLoadedPortfolioData();
+
+        var defaultMethod = InstallmentPaymentMethods.Count > 0
+            ? InstallmentPaymentMethods[0].Method
+            : PaymentMethodType.Cash;
+        SelectedInstallmentMethod = defaultMethod;
+        SelectedOverpaymentMode = OverpaymentHandlingMode.Reject;
+        PaymentAmountText = string.Empty;
+        PaymentReferenceText = string.Empty;
+        PaymentNotesText = string.Empty;
+        SelectedCreditBalanceRefundMethod = defaultMethod;
+        CreditBalanceRefundReferenceText = string.Empty;
+        ReversalReasonText = string.Empty;
+        CancelReasonText = string.Empty;
+        IsManualCreditFormOpen = false;
+        ManualCustomerName = string.Empty;
+        SelectedManualDocumentType = CustomerDocumentType.Cc;
+        ManualCustomerDocument = string.Empty;
+        ManualCustomerPhone = string.Empty;
+        ManualAmountText = string.Empty;
+        ManualProductSummary = string.Empty;
+        SelectedManualFrequency = InstallmentFrequency.Monthly;
+        SelectedManualInstallmentCount = 1;
+        ManualNotes = string.Empty;
+    }
+
+    private bool IsSessionAuthorized() =>
+        RolePermissions.IsAuthorized(_authService, role => RolePermissions.CanAccess(role, AccessArea.StoreCredits));
+
+    private void ClearLoadedPortfolioData()
+    {
         _allAccounts.Clear();
         Accounts.Clear();
         SelectedAccount = null;
@@ -395,20 +455,21 @@ public partial class StoreCreditsViewModel : ObservableObject
         SelectedSettlementReceipt = null;
         LastSettlementReceipt = null;
         RecentPaymentConfirmation = null;
-        PaymentAmountText = string.Empty;
-        PaymentReferenceText = string.Empty;
-        PaymentNotesText = string.Empty;
-        CreditBalanceRefundReferenceText = string.Empty;
-        ReversalReasonText = string.Empty;
-        CancelReasonText = string.Empty;
-        IsManualCreditFormOpen = false;
-        ManualCustomerName = string.Empty;
-        ManualCustomerDocument = string.Empty;
-        ManualCustomerPhone = string.Empty;
-        ManualAmountText = string.Empty;
-        ManualProductSummary = string.Empty;
-        ManualNotes = string.Empty;
+
+        OpenAccountsCount = 0;
+        OverdueAccountsCount = 0;
+        PartiallyPaidAccountsCount = 0;
+        PaidAccountsCount = 0;
+        CancelledAccountsCount = 0;
+        TotalReceivableBalance = 0m;
+        TotalCollectedAmount = 0m;
+        TotalHistoricalGrantedAmount = 0m;
+        TotalCustomerCreditBalance = 0m;
+
         OnPropertyChanged(nameof(HasNoAccounts));
+        OnPropertyChanged(nameof(HasNoSelectedPayments));
+        OnPropertyChanged(nameof(HasSelectedAuditEntries));
+        OnPropertyChanged(nameof(HasAvailableTargetCreditsForBalance));
     }
 
     private void RefreshInstallmentPaymentMethods(AppSettings? settings = null)
