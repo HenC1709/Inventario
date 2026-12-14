@@ -93,7 +93,9 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
 
             var userMods = modifications.Where(m => m.PerformedByGuid == user.UserGuid).ToList();
             var userDispatches = dispatches.Where(d => d.CreatedByGuid == user.UserGuid).ToList();
-            var userCreditPayments = creditPayments.Where(p => p.ReceivedByGuid == user.UserGuid).ToList();
+            var userCreditPayments = creditPayments
+                .Where(p => p.ReceivedByGuid == user.UserGuid && !p.IsCreditBalanceTransfer)
+                .ToList();
             var creditCollected = userCreditPayments.Sum(p => p.Amount);
 
             var timestamps = userMovements.Select(m => m.Date)
@@ -220,7 +222,9 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
                 var customerLabel = account?.CustomerName ?? $"Crédito #{audit.StoreCreditAccountId}";
                 var methodLabel = audit.PaymentMethod.HasValue
                     ? PaymentMethodCatalog.GetLabel(audit.PaymentMethod.Value)
-                    : string.Empty;
+                    : (audit.EventType is "Settlement" or "Payment" or "Reversal" or "Reactivation"
+                        ? "Saldo a favor"
+                        : string.Empty);
 
                 var actionLabel = audit.EventType switch
                 {
@@ -231,6 +235,7 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
                     "Cancellation" => "Anulación crédito propio",
                     "CreditBalanceRefund" => $"Devolución saldo a favor · {methodLabel}",
                     "CreditBalanceAppliedOut" => "Saldo a favor aplicado a crédito",
+                    "CreditBalanceRestored" => "Saldo a favor restaurado por reversión",
                     _ => string.IsNullOrEmpty(methodLabel) ? "Abono crédito" : $"Abono crédito · {methodLabel}"
                 };
 
@@ -288,7 +293,9 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
 
                 accountsById.TryGetValue(payment.StoreCreditAccountId, out var account);
                 var customerLabel = account?.CustomerName ?? $"Crédito #{payment.StoreCreditAccountId}";
-                var methodLabel = PaymentMethodCatalog.GetLabel(payment.PaymentMethod);
+                var methodLabel = payment.IsCreditBalanceTransfer
+                    ? "Saldo a favor"
+                    : PaymentMethodCatalog.GetLabel(payment.PaymentMethod);
                 var noteParts = new List<string> { $"Medio: {methodLabel}" };
                 if (!string.IsNullOrWhiteSpace(payment.ReferenceCode))
                     noteParts.Add($"Ref: {payment.ReferenceCode}");

@@ -24,6 +24,8 @@ public class StoreCreditPayment
     public decimal TenderedAmount { get; private set; }
     public decimal ExcessAmount { get; private set; }
     public OverpaymentHandlingMode OverpaymentMode { get; private set; } = OverpaymentHandlingMode.Reject;
+    public int? SourceStoreCreditAccountId { get; private set; }
+    public bool IsCreditBalanceTransfer => SourceStoreCreditAccountId.HasValue;
 
     /// <summary>Parameterless constructor for serialization and hydration.</summary>
     public StoreCreditPayment() { }
@@ -44,10 +46,19 @@ public class StoreCreditPayment
         string receiptCode = "",
         decimal? tenderedAmount = null,
         decimal excessAmount = 0m,
-        OverpaymentHandlingMode overpaymentMode = OverpaymentHandlingMode.Reject)
+        OverpaymentHandlingMode overpaymentMode = OverpaymentHandlingMode.Reject,
+        int? sourceStoreCreditAccountId = null)
     {
         if (storeCreditAccountId <= 0)
             throw new ArgumentOutOfRangeException(nameof(storeCreditAccountId), "La cuenta de crédito no es válida.");
+
+        if (sourceStoreCreditAccountId.HasValue)
+        {
+            if (sourceStoreCreditAccountId.Value <= 0)
+                throw new ArgumentOutOfRangeException(nameof(sourceStoreCreditAccountId), "La cuenta origen del saldo a favor no es válida.");
+            if (sourceStoreCreditAccountId.Value == storeCreditAccountId)
+                throw new ArgumentException("La cuenta origen del saldo a favor debe ser distinta de la cuenta destino.", nameof(sourceStoreCreditAccountId));
+        }
 
         if (amount <= 0m)
             throw new ArgumentOutOfRangeException(nameof(amount), "El monto del abono debe ser mayor a cero.");
@@ -75,6 +86,7 @@ public class StoreCreditPayment
         TenderedAmount = tenderedAmount.HasValue && tenderedAmount.Value > 0m ? tenderedAmount.Value : amount;
         ExcessAmount = Math.Max(0m, excessAmount);
         OverpaymentMode = Enum.IsDefined(overpaymentMode) ? overpaymentMode : OverpaymentHandlingMode.Reject;
+        SourceStoreCreditAccountId = sourceStoreCreditAccountId;
     }
 
     /// <summary>Creates a signed negative refund/credit-note ledger entry offsetting prior installments.</summary>
@@ -153,7 +165,8 @@ public class StoreCreditPayment
             EntryKind = StoreCreditPaymentKind.Reversal,
             OperationId = (operationId ?? string.Empty).Trim(),
             ReversedPaymentId = originalPayment.Id,
-            TenderedAmount = originalPayment.Amount
+            TenderedAmount = originalPayment.Amount,
+            SourceStoreCreditAccountId = originalPayment.SourceStoreCreditAccountId
         };
     }
 
@@ -175,7 +188,8 @@ public class StoreCreditPayment
         string receiptCode = "",
         decimal? tenderedAmount = null,
         decimal excessAmount = 0m,
-        OverpaymentHandlingMode overpaymentMode = OverpaymentHandlingMode.Reject)
+        OverpaymentHandlingMode overpaymentMode = OverpaymentHandlingMode.Reject,
+        int? sourceStoreCreditAccountId = null)
     {
         var resolvedKind = entryKind ?? (amount < 0m ? StoreCreditPaymentKind.Refund : StoreCreditPaymentKind.Installment);
         return new StoreCreditPayment
@@ -196,11 +210,14 @@ public class StoreCreditPayment
             ReceiptCode = receiptCode ?? string.Empty,
             TenderedAmount = tenderedAmount.HasValue && tenderedAmount.Value > 0m ? tenderedAmount.Value : Math.Abs(amount),
             ExcessAmount = Math.Max(0m, excessAmount),
-            OverpaymentMode = Enum.IsDefined(overpaymentMode) ? overpaymentMode : OverpaymentHandlingMode.Reject
+            OverpaymentMode = Enum.IsDefined(overpaymentMode) ? overpaymentMode : OverpaymentHandlingMode.Reject,
+            SourceStoreCreditAccountId = sourceStoreCreditAccountId.HasValue && sourceStoreCreditAccountId.Value > 0
+                ? sourceStoreCreditAccountId
+                : null
         };
     }
 
-    /// <summary>Re-denominates the payment amount when the store changes its operating currency.</summary>
+    /// <summary>Re-denominates payment, tendered, and excess amounts when the store changes its operating currency.</summary>
     public void ConvertCurrency(decimal exchangeRate, string targetCurrencyCode, int decimalPlaces = 2)
     {
         if (exchangeRate <= 0m)
@@ -212,8 +229,29 @@ public class StoreCreditPayment
         var minPositive = decimalPlaces == 0 ? 1m : (decimal)Math.Pow(10, -decimalPlaces);
         var sign = Math.Sign(Amount);
         var absAmount = Math.Abs(Amount);
-        var converted = Math.Round(absAmount * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
-        Amount = absAmount > 0m && converted == 0m ? sign * minPositive : sign * converted;
+        var convertedAmount = Math.Round(absAmount * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+        var normalizedAbsAmount = absAmount > 0m && convertedAmount == 0m ? minPositive : convertedAmount;
+        Amount = sign * normalizedAbsAmount;
+
+        if (ExcessAmount > 0m)
+        {
+            var convertedExcess = Math.Round(ExcessAmount * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+            ExcessAmount = convertedExcess == 0m ? minPositive : convertedExcess;
+        }
+
+        if (Amount > 0m && ExcessAmount > 0m)
+        {
+            TenderedAmount = Amount + ExcessAmount;
+        }
+        else if (TenderedAmount > 0m && TenderedAmount != absAmount)
+        {
+            var convertedTendered = Math.Round(TenderedAmount * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+            TenderedAmount = convertedTendered == 0m ? minPositive : convertedTendered;
+        }
+        else
+        {
+            TenderedAmount = normalizedAbsAmount;
+        }
 
         if (!string.IsNullOrWhiteSpace(targetCurrencyCode))
             CurrencyCode = targetCurrencyCode.Trim().ToUpperInvariant();

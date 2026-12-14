@@ -140,6 +140,9 @@ public class StoreCreditAccount
         decimal customerCreditBalance = 0m,
         int version = 1)
     {
+        if (customerCreditBalance < 0m)
+            throw new ArgumentOutOfRangeException(nameof(customerCreditBalance), "El saldo a favor persistido no puede ser negativo.");
+
         return new StoreCreditAccount
         {
             Id = id,
@@ -156,7 +159,7 @@ public class StoreCreditAccount
             DueDate = dueDate,
             UpdatedAt = updatedAt,
             SettledAt = settledAt,
-            CustomerCreditBalance = Math.Max(0m, customerCreditBalance),
+            CustomerCreditBalance = customerCreditBalance,
             Version = Math.Max(1, version),
             ExpectedVersion = Math.Max(1, version),
             Notes = notes,
@@ -323,8 +326,15 @@ public class StoreCreditAccount
         var now = timestamp ?? DateTime.Now;
         var wasPaid = Status == StoreCreditStatus.Paid;
 
+        var nextCreditBalance = CustomerCreditBalance + creditBalanceDelta;
+        if (nextCreditBalance < 0m)
+        {
+            throw new InvalidOperationException(
+                "No se puede revertir este abono porque el saldo a favor generado por su excedente ya fue utilizado o devuelto.");
+        }
+
         PaidAmount = netPaidAmount;
-        CustomerCreditBalance = Math.Max(0m, CustomerCreditBalance + creditBalanceDelta);
+        CustomerCreditBalance = nextCreditBalance;
         UpdatedAt = now;
 
         var reactivated = false;
@@ -364,6 +374,26 @@ public class StoreCreditAccount
             throw new InvalidOperationException("El monto solicitado supera el saldo a favor disponible del cliente.");
 
         CustomerCreditBalance -= normalizedAmount;
+        UpdatedAt = timestamp ?? DateTime.Now;
+        Version++;
+    }
+
+    /// <summary>
+    /// Restores a previously applied customer credit balance when the destination payment is reversed.
+    /// </summary>
+    public void RestoreCustomerCreditBalance(decimal amount, DateTime? timestamp = null)
+    {
+        if (Status == StoreCreditStatus.Cancelled)
+            throw new InvalidOperationException("No se puede restaurar saldo a favor en un crédito anulado.");
+
+        if (amount <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(amount), "El monto de saldo a favor a restaurar debe ser mayor a cero.");
+
+        var normalizedAmount = PaymentMethodCatalog.NormalizeMonetaryAmount(amount, CurrencyCode);
+        if (normalizedAmount <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(amount), "El monto de saldo a favor a restaurar debe ser mayor a cero.");
+
+        CustomerCreditBalance += normalizedAmount;
         UpdatedAt = timestamp ?? DateTime.Now;
         Version++;
     }

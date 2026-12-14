@@ -757,6 +757,28 @@ public static class SqliteSchemaMigrator
                     AND m.PaymentReference = ('#CR-' || printf('%04d', a.Id))
                 WHERE a.MovementId IS NULL
                   AND a.DispatchId IS NULL;
+                """),
+        new SchemaMigration(
+            Version: 24,
+            Description: "Track SourceStoreCreditAccountId on StoreCreditPayments for internal credit balance transfers and backfill legacy FAV-CR links",
+            Sql: """
+                ALTER TABLE StoreCreditPayments ADD COLUMN SourceStoreCreditAccountId INTEGER NULL;
+
+                CREATE INDEX IF NOT EXISTS IX_StoreCreditPayments_SourceAccountId
+                    ON StoreCreditPayments (SourceStoreCreditAccountId)
+                    WHERE SourceStoreCreditAccountId IS NOT NULL;
+
+                UPDATE StoreCreditPayments
+                SET SourceStoreCreditAccountId = CAST(substr(ReferenceCode, 8) AS INTEGER)
+                WHERE SourceStoreCreditAccountId IS NULL
+                  AND ReferenceCode LIKE 'FAV-CR-%'
+                  AND CAST(substr(ReferenceCode, 8) AS INTEGER) > 0
+                  AND CAST(substr(ReferenceCode, 8) AS INTEGER) <> StoreCreditAccountId
+                  AND EXISTS (
+                      SELECT 1
+                      FROM StoreCreditAccounts a
+                      WHERE a.Id = CAST(substr(ReferenceCode, 8) AS INTEGER)
+                  );
                 """)
     ];
 

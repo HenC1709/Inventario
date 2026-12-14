@@ -166,12 +166,22 @@ public partial class StoreCreditsViewModel
             if (SelectedAccount.IsSettled)
                 SelectedSettlementReceipt = _storeCreditService.GetSettlementReceipt(SelectedAccount.Id);
 
-            if (SelectedAccount.HasCustomerCreditBalance)
+            if (SelectedAccount.HasCustomerCreditBalance
+                && CustomerDocumentId.TryParse(SelectedAccount.CustomerDocument, out var selectedDoc, out _))
             {
+                var selectedCurrency = string.IsNullOrWhiteSpace(SelectedAccount.CurrencyCode)
+                    ? CurrencyCode
+                    : SelectedAccount.CurrencyCode;
+
                 var openCandidates = _allAccounts
-                    .Where(a => a.Status == StoreCreditStatus.Open && a.Id != SelectedAccount.Id)
-                    .OrderByDescending(a => string.Equals(a.CustomerDocument, SelectedAccount.CustomerDocument, StringComparison.OrdinalIgnoreCase))
-                    .ThenByDescending(a => string.Equals(a.CustomerName, SelectedAccount.CustomerName, StringComparison.OrdinalIgnoreCase))
+                    .Where(a => a.Status == StoreCreditStatus.Open
+                        && a.Id != SelectedAccount.Id
+                        && CustomerDocumentId.TryParse(a.CustomerDocument, out var candidateDoc, out _)
+                        && string.Equals(candidateDoc.CanonicalValue, selectedDoc.CanonicalValue, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(
+                            string.IsNullOrWhiteSpace(a.CurrencyCode) ? CurrencyCode : a.CurrencyCode,
+                            selectedCurrency,
+                            StringComparison.OrdinalIgnoreCase))
                     .ToList();
 
                 foreach (var candidate in openCandidates)

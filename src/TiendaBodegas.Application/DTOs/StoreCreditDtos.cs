@@ -193,8 +193,12 @@ public sealed record StoreCreditPaymentDto(
     bool IsReversed = false,
     decimal TenderedAmount = 0m,
     decimal ExcessAmount = 0m,
-    OverpaymentHandlingMode OverpaymentMode = OverpaymentHandlingMode.Reject)
+    OverpaymentHandlingMode OverpaymentMode = OverpaymentHandlingMode.Reject,
+    int? SourceStoreCreditAccountId = null)
 {
+    /// <summary>Gets whether this ledger entry originated from an internal customer credit balance transfer.</summary>
+    public bool IsCreditBalanceTransfer => SourceStoreCreditAccountId.HasValue;
+
     /// <summary>Gets whether this ledger entry represents a refund/credit note reversing collected installments.</summary>
     public bool IsRefund => EntryKind == StoreCreditPaymentKind.Refund || (Amount < 0m && EntryKind != StoreCreditPaymentKind.Reversal);
 
@@ -221,14 +225,21 @@ public sealed record StoreCreditPaymentDto(
     };
 
     /// <summary>Gets the Spanish label for the payment method used for this installment, settlement, reversal, or refund.</summary>
-    public string PaymentMethodLabel => EntryKind switch
-    {
-        StoreCreditPaymentKind.Reversal => $"Reversión ({PaymentMethodCatalog.GetLabel(PaymentMethod)})",
-        StoreCreditPaymentKind.Refund => $"Reembolso ({PaymentMethodCatalog.GetLabel(PaymentMethod)})",
-        StoreCreditPaymentKind.Settlement => $"Liquidación ({PaymentMethodCatalog.GetLabel(PaymentMethod)})",
-        _ when Amount < 0m => $"Reembolso ({PaymentMethodCatalog.GetLabel(PaymentMethod)})",
-        _ => PaymentMethodCatalog.GetLabel(PaymentMethod)
-    };
+    public string PaymentMethodLabel => IsCreditBalanceTransfer
+        ? EntryKind switch
+        {
+            StoreCreditPaymentKind.Reversal => $"Reversión (Saldo a favor #CR-{SourceStoreCreditAccountId!.Value:0000})",
+            StoreCreditPaymentKind.Settlement => $"Liquidación (Saldo a favor #CR-{SourceStoreCreditAccountId!.Value:0000})",
+            _ => $"Saldo a favor (#CR-{SourceStoreCreditAccountId!.Value:0000})"
+        }
+        : EntryKind switch
+        {
+            StoreCreditPaymentKind.Reversal => $"Reversión ({PaymentMethodCatalog.GetLabel(PaymentMethod)})",
+            StoreCreditPaymentKind.Refund => $"Reembolso ({PaymentMethodCatalog.GetLabel(PaymentMethod)})",
+            StoreCreditPaymentKind.Settlement => $"Liquidación ({PaymentMethodCatalog.GetLabel(PaymentMethod)})",
+            _ when Amount < 0m => $"Reembolso ({PaymentMethodCatalog.GetLabel(PaymentMethod)})",
+            _ => PaymentMethodCatalog.GetLabel(PaymentMethod)
+        };
 
     /// <summary>Gets a compact timestamp label.</summary>
     public string DateShort => Date.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
@@ -349,6 +360,7 @@ public sealed record StoreCreditAuditEntryDto(
         "Cancellation" => "Anulación",
         "CreditBalanceRefund" => "Devolución saldo a favor",
         "CreditBalanceAppliedOut" => "Saldo a favor aplicado",
+        "CreditBalanceRestored" => "Saldo a favor restaurado",
         _ => EventType
     };
 }
