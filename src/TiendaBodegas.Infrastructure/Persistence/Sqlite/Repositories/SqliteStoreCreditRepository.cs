@@ -22,7 +22,7 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
 
     private const string PaymentColumns =
         "Id, StoreCreditAccountId, Date, Amount, PaymentMethod, ReferenceCode, Notes, ReceivedByGuid, ReceivedByName, "
-        + "CurrencyCode, EntryKind, OperationId, ReversedPaymentId, ReceiptCode, TenderedAmount, ExcessAmount, OverpaymentMode";
+        + "CurrencyCode, EntryKind, OperationId, ReversedPaymentId, ReceiptCode, TenderedAmount, ExcessAmount, OverpaymentMode, SourceStoreCreditAccountId";
 
     private const string AuditColumns =
         "Id, TransactionId, StoreCreditAccountId, PaymentId, EventType, OccurredAt, ActorGuid, ActorName, "
@@ -292,11 +292,11 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
         command.CommandText = """
             INSERT INTO StoreCreditPayments (
                 StoreCreditAccountId, Date, Amount, PaymentMethod, ReferenceCode, Notes, ReceivedByGuid, ReceivedByName,
-                CurrencyCode, EntryKind, OperationId, ReversedPaymentId, ReceiptCode, TenderedAmount, ExcessAmount, OverpaymentMode
+                CurrencyCode, EntryKind, OperationId, ReversedPaymentId, ReceiptCode, TenderedAmount, ExcessAmount, OverpaymentMode, SourceStoreCreditAccountId
             )
             VALUES (
                 @StoreCreditAccountId, @Date, @Amount, @PaymentMethod, @ReferenceCode, @Notes, @ReceivedByGuid, @ReceivedByName,
-                @CurrencyCode, @EntryKind, @OperationId, @ReversedPaymentId, @ReceiptCode, @TenderedAmount, @ExcessAmount, @OverpaymentMode
+                @CurrencyCode, @EntryKind, @OperationId, @ReversedPaymentId, @ReceiptCode, @TenderedAmount, @ExcessAmount, @OverpaymentMode, @SourceStoreCreditAccountId
             );
             SELECT last_insert_rowid();
             """;
@@ -316,6 +316,7 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
         command.Parameters.AddWithValue("@TenderedAmount", payment.TenderedAmount.ToString(CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("@ExcessAmount", payment.ExcessAmount.ToString(CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("@OverpaymentMode", (int)payment.OverpaymentMode);
+        command.Parameters.AddWithValue("@SourceStoreCreditAccountId", payment.SourceStoreCreditAccountId.HasValue ? payment.SourceStoreCreditAccountId.Value : DBNull.Value);
 
         try
         {
@@ -560,11 +561,15 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
                 command.CommandText = """
                     UPDATE StoreCreditPayments SET
                         Amount = @Amount,
+                        TenderedAmount = @TenderedAmount,
+                        ExcessAmount = @ExcessAmount,
                         CurrencyCode = @CurrencyCode
                     WHERE Id = @Id;
                     """;
                 command.Parameters.AddWithValue("@Id", payment.Id);
                 command.Parameters.AddWithValue("@Amount", payment.Amount.ToString(CultureInfo.InvariantCulture));
+                command.Parameters.AddWithValue("@TenderedAmount", payment.TenderedAmount.ToString(CultureInfo.InvariantCulture));
+                command.Parameters.AddWithValue("@ExcessAmount", payment.ExcessAmount.ToString(CultureInfo.InvariantCulture));
                 command.Parameters.AddWithValue("@CurrencyCode", payment.CurrencyCode ?? string.Empty);
                 command.ExecuteNonQuery();
             }
@@ -657,6 +662,9 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
             ? parsedExcess
             : 0m;
         var overpaymentMode = reader.IsDBNull(16) ? OverpaymentHandlingMode.Reject : (OverpaymentHandlingMode)reader.GetInt32(16);
+        var sourceStoreCreditAccountId = reader.FieldCount > 17 && !reader.IsDBNull(17)
+            ? (int?)reader.GetInt32(17)
+            : null;
 
         return StoreCreditPayment.Hydrate(
             id: reader.GetInt32(0),
@@ -675,7 +683,8 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
             receiptCode: receiptCode,
             tenderedAmount: tendered,
             excessAmount: excess,
-            overpaymentMode: overpaymentMode);
+            overpaymentMode: overpaymentMode,
+            sourceStoreCreditAccountId: sourceStoreCreditAccountId);
     }
 
     private static StoreCreditAuditEntry MapAuditEntry(SqliteDataReader reader)
