@@ -33,7 +33,35 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
 
-        var dataDirectory = AppDataPaths.ResolveDataDirectory();
+        var startupDirectory = ResolveStartupDataDirectory(e.Args);
+        if (!startupDirectory.IsValid)
+        {
+            MessageBox.Show(
+                startupDirectory.ErrorMessage ?? "El parámetro --data-dir es inválido. Se canceló el inicio para proteger la base de datos habitual.",
+                "StockFlow",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            Shutdown(2);
+            return;
+        }
+
+        string dataDirectory;
+        try
+        {
+            dataDirectory = AppDataPaths.ResolveDataDirectory(startupDirectory.CustomDataDirectory);
+        }
+        catch (Exception ex) when (startupDirectory.CustomDataDirectory != null
+                                   && ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            MessageBox.Show(
+                $"No se pudo preparar el directorio de datos indicado en --data-dir ({ex.Message}). Se canceló el inicio para proteger la base de datos habitual.",
+                "StockFlow",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            Shutdown(2);
+            return;
+        }
+
         _instanceMutex = AcquireDataDirectoryMutex(dataDirectory, out var isPrimaryInstance);
         if (!isPrimaryInstance)
         {
@@ -194,6 +222,100 @@ public partial class App : System.Windows.Application
             if (isTerminating)
                 SafeDisposeLogger(logger);
         }
+    }
+
+    internal readonly record struct StartupDataDirectoryResolution(
+        bool IsValid,
+        string? CustomDataDirectory,
+        string? ErrorMessage);
+
+    internal static StartupDataDirectoryResolution ResolveStartupDataDirectory(string[]? args)
+    {
+        if (args == null || args.Length == 0)
+            return new StartupDataDirectoryResolution(IsValid: true, CustomDataDirectory: null, ErrorMessage: null);
+
+        string? rawDirectory = null;
+        var seenFlag = false;
+        var hasUnexpectedPositionalArgs = false;
+
+        for (var i = 0; i < args.Length; i++)
+        {
+            var arg = args[i] ?? string.Empty;
+            if (!arg.StartsWith("--data-dir", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!arg.StartsWith("-", StringComparison.Ordinal))
+                    hasUnexpectedPositionalArgs = true;
+                continue;
+            }
+
+            if (string.Equals(arg, "--data-dir", StringComparison.OrdinalIgnoreCase))
+            {
+                if (seenFlag)
+                    return new StartupDataDirectoryResolution(false, null, "El parámetro --data-dir se especificó más de una vez. Se canceló el inicio para proteger la base habitual.");
+
+                seenFlag = true;
+                if (i + 1 >= args.Length)
+                    return new StartupDataDirectoryResolution(false, null, "El parámetro --data-dir requiere una ruta absoluta de directorio. Se canceló el inicio para proteger la base habitual.");
+
+                var next = args[++i] ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(next) || next.StartsWith("-", StringComparison.Ordinal))
+                    return new StartupDataDirectoryResolution(false, null, "El valor del parámetro --data-dir está incompleto o es ambiguo. Se canceló el inicio para proteger la base habitual.");
+
+                rawDirectory = next;
+            }
+            else if (arg.StartsWith("--data-dir=", StringComparison.OrdinalIgnoreCase))
+            {
+                if (seenFlag)
+                    return new StartupDataDirectoryResolution(false, null, "El parámetro --data-dir se especificó más de una vez. Se canceló el inicio para proteger la base habitual.");
+
+                seenFlag = true;
+                rawDirectory = arg["--data-dir=".Length..];
+            }
+            else
+            {
+                return new StartupDataDirectoryResolution(false, null, $"Parámetro de directorio de datos ambiguo: '{arg}'. Use --data-dir <ruta-absoluta>.");
+            }
+        }
+
+        if (!seenFlag)
+            return new StartupDataDirectoryResolution(IsValid: true, CustomDataDirectory: null, ErrorMessage: null);
+
+        if (hasUnexpectedPositionalArgs)
+            return new StartupDataDirectoryResolution(false, null, "Se detectaron argumentos adicionales junto a --data-dir. Si la ruta contiene espacios, debe ir entre comillas.");
+
+        return ValidateCustomDataDirectory(rawDirectory);
+    }
+
+    private static StartupDataDirectoryResolution ValidateCustomDataDirectory(string? rawValue)
+    {
+        var trimmed = rawValue?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(trimmed))
+            return new StartupDataDirectoryResolution(false, null, "La ruta indicada en --data-dir no puede estar vacía.");
+
+        if (trimmed.IndexOfAny(['\0', '"', '<', '>', '|', '*', '?']) >= 0)
+            return new StartupDataDirectoryResolution(false, null, "La ruta indicada en --data-dir contiene caracteres no permitidos.");
+
+        if (!Path.IsPathFullyQualified(trimmed))
+            return new StartupDataDirectoryResolution(false, null, "El parámetro --data-dir exige una ruta absoluta completa (no relativa).");
+
+        string fullPath;
+        try
+        {
+            fullPath = Path.GetFullPath(trimmed).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return new StartupDataDirectoryResolution(false, null, "La ruta indicada en --data-dir no tiene un formato válido.");
+        }
+
+        var root = Path.GetPathRoot(fullPath)?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (string.IsNullOrEmpty(fullPath) || string.Equals(fullPath, root, StringComparison.OrdinalIgnoreCase))
+            return new StartupDataDirectoryResolution(false, null, "El parámetro --data-dir no puede apuntar a la raíz de una unidad.");
+
+        if (File.Exists(fullPath))
+            return new StartupDataDirectoryResolution(false, null, "La ruta indicada en --data-dir apunta a un archivo existente y debe ser un directorio.");
+
+        return new StartupDataDirectoryResolution(IsValid: true, CustomDataDirectory: fullPath, ErrorMessage: null);
     }
 
     internal static Mutex AcquireDataDirectoryMutex(string dataDirectory, out bool createdNew)
