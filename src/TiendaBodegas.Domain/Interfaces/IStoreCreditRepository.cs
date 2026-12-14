@@ -70,6 +70,16 @@ public interface IStoreCreditRepository
             ? null
             : GetAllAuditEntries().FirstOrDefault(e => string.Equals(e.TransactionId, transactionId.Trim(), StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Links a deducted exit movement to the manual store credit account that created it.</summary>
+    void AddStockMovementLink(int storeCreditAccountId, int exitMovementId, int productId, int quantity) { }
+
+    /// <summary>Returns all deducted stock movement links associated with a store credit account.</summary>
+    IReadOnlyList<StoreCreditStockMovementLink> GetStockMovementLinksByAccountId(int storeCreditAccountId) =>
+        Array.Empty<StoreCreditStockMovementLink>();
+
+    /// <summary>Marks a stock movement link as restored with its compensating entry movement identifier.</summary>
+    bool TryMarkStockMovementRestored(int linkId, int restoredMovementId, DateTime restoredAt) => false;
+
     /// <summary>Batch-updates credit accounts and installment payments during currency re-denomination.</summary>
     void UpdateCurrencyAmountsRange(IEnumerable<StoreCreditAccount> accounts, IEnumerable<StoreCreditPayment> payments) { }
 }

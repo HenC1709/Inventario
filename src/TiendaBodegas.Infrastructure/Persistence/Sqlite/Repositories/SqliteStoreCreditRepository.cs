@@ -431,6 +431,94 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
     }
 
     /// <inheritdoc />
+    public void AddStockMovementLink(int storeCreditAccountId, int exitMovementId, int productId, int quantity)
+    {
+        if (storeCreditAccountId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(storeCreditAccountId));
+        if (exitMovementId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(exitMovementId));
+        if (productId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(productId));
+        if (quantity <= 0)
+            throw new ArgumentOutOfRangeException(nameof(quantity));
+
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = """
+            INSERT INTO StoreCreditStockMovements (
+                StoreCreditAccountId, ExitMovementId, ProductId, Quantity, RestoredMovementId, RestoredAt
+            )
+            VALUES (
+                @StoreCreditAccountId, @ExitMovementId, @ProductId, @Quantity, NULL, ''
+            );
+            """;
+        command.Parameters.AddWithValue("@StoreCreditAccountId", storeCreditAccountId);
+        command.Parameters.AddWithValue("@ExitMovementId", exitMovementId);
+        command.Parameters.AddWithValue("@ProductId", productId);
+        command.Parameters.AddWithValue("@Quantity", quantity);
+        command.ExecuteNonQuery();
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoreCreditStockMovementLink> GetStockMovementLinksByAccountId(int storeCreditAccountId)
+    {
+        if (storeCreditAccountId <= 0)
+            return Array.Empty<StoreCreditStockMovementLink>();
+
+        var items = new List<StoreCreditStockMovementLink>();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = """
+            SELECT Id, StoreCreditAccountId, ExitMovementId, ProductId, Quantity, RestoredMovementId, RestoredAt
+            FROM StoreCreditStockMovements
+            WHERE StoreCreditAccountId = @AccountId
+            ORDER BY Id ASC;
+            """;
+        command.Parameters.AddWithValue("@AccountId", storeCreditAccountId);
+
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var restoredMovementId = reader.IsDBNull(5) ? (int?)null : reader.GetInt32(5);
+            var restoredAtText = reader.IsDBNull(6) ? string.Empty : reader.GetString(6);
+            DateTime? restoredAt = DateTime.TryParse(restoredAtText, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
+                ? parsed
+                : null;
+
+            items.Add(new StoreCreditStockMovementLink(
+                Id: reader.GetInt32(0),
+                StoreCreditAccountId: reader.GetInt32(1),
+                ExitMovementId: reader.GetInt32(2),
+                ProductId: reader.GetInt32(3),
+                Quantity: reader.GetInt32(4),
+                RestoredMovementId: restoredMovementId,
+                RestoredAt: restoredAt));
+        }
+
+        return items;
+    }
+
+    /// <inheritdoc />
+    public bool TryMarkStockMovementRestored(int linkId, int restoredMovementId, DateTime restoredAt)
+    {
+        if (linkId <= 0 || restoredMovementId <= 0)
+            return false;
+
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = """
+            UPDATE StoreCreditStockMovements
+            SET RestoredMovementId = @RestoredMovementId,
+                RestoredAt = @RestoredAt
+            WHERE Id = @Id AND RestoredMovementId IS NULL;
+            """;
+        command.Parameters.AddWithValue("@Id", linkId);
+        command.Parameters.AddWithValue("@RestoredMovementId", restoredMovementId);
+        command.Parameters.AddWithValue("@RestoredAt", restoredAt.ToString("O", CultureInfo.InvariantCulture));
+        return command.ExecuteNonQuery() == 1;
+    }
+
+    /// <inheritdoc />
     public void UpdateCurrencyAmountsRange(
         IEnumerable<StoreCreditAccount> accounts,
         IEnumerable<StoreCreditPayment> payments)

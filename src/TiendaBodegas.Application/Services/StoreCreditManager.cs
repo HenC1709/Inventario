@@ -102,6 +102,7 @@ public class StoreCreditManager : IStoreCreditService
                         productSku: product.SKU,
                         originType: MovementOriginType.Standard);
                     _movementRepository!.Add(exitMovement);
+                    _creditRepository.AddStockMovementLink(account.Id, exitMovement.Id, product.Id, quantity);
                 }
             }
 
@@ -336,6 +337,18 @@ public class StoreCreditManager : IStoreCreditService
                 ? ResolveActiveCurrency()
                 : account.CurrencyCode;
 
+            var restoredUnits = RestoreManualCreditStockOnCancellation(
+                account,
+                reason.Trim(),
+                now,
+                actorGuid,
+                actorName,
+                currency);
+
+            var cancellationNotes = restoredUnits > 0
+                ? $"Anulado: {reason.Trim()} · Stock reintegrado ({restoredUnits} u.)"
+                : $"Anulado: {reason.Trim()}";
+
             _creditRepository.AddAuditEntry(new StoreCreditAuditEntry(
                 transactionId: $"OP-CAN-{Guid.NewGuid():N}",
                 storeCreditAccountId: account.Id,
@@ -351,11 +364,67 @@ public class StoreCreditManager : IStoreCreditService
                 previousStatus: previousStatus,
                 newStatus: account.Status,
                 receiptReference: $"#CR-{account.Id:0000}",
-                notes: $"Anulado: {reason.Trim()}",
+                notes: cancellationNotes,
                 currencyCode: currency));
 
             return ToAccountDto(account);
         });
+    }
+
+    private int RestoreManualCreditStockOnCancellation(
+        StoreCreditAccount account,
+        string trimmedReason,
+        DateTime now,
+        Guid? actorGuid,
+        string actorName,
+        string currency)
+    {
+        if (account.DispatchId.HasValue || account.MovementId.HasValue)
+            return 0;
+
+        var links = _creditRepository.GetStockMovementLinksByAccountId(account.Id);
+        var pendingLinks = links.Where(l => !l.RestoredMovementId.HasValue).ToList();
+        if (pendingLinks.Count == 0)
+            return 0;
+
+        if (_movementRepository == null)
+        {
+            throw new InvalidOperationException(
+                "El servicio de inventario no está disponible para reintegrar el stock del crédito anulado.");
+        }
+
+        var folio = $"#CR-{account.Id:0000}";
+        var restoreNotes = $"Reintegro por anulación de crédito {folio} · {account.CustomerName} · {trimmedReason}";
+        var totalRestored = 0;
+
+        foreach (var link in pendingLinks)
+        {
+            var product = _productRepository?.GetById(link.ProductId);
+            var restoreMovement = new StockMovement(
+                productId: link.ProductId,
+                quantity: link.Quantity,
+                movementType: MovementType.Entry,
+                notes: restoreNotes,
+                date: now,
+                performedByGuid: actorGuid,
+                performedByName: actorName,
+                paymentMethod: PaymentMethodType.StoreCredit,
+                paymentReference: folio,
+                customerName: account.CustomerName,
+                unitPrice: product?.SalePrice,
+                currencyCode: currency,
+                productSku: product?.SKU ?? string.Empty,
+                originType: MovementOriginType.DispatchRestore);
+
+            _movementRepository.Add(restoreMovement);
+
+            if (!_creditRepository.TryMarkStockMovementRestored(link.Id, restoreMovement.Id, now))
+                throw new InvalidOperationException("El stock asociado a este crédito ya fue reintegrado anteriormente.");
+
+            totalRestored = checked(totalRestored + link.Quantity);
+        }
+
+        return totalRestored;
     }
 
     /// <inheritdoc />
