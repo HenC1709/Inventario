@@ -34,15 +34,14 @@ public sealed record ManualStoreCreditProductSuggestion(
 /// </summary>
 public partial class ManualStoreCreditFormViewModel : ValidatableViewModel
 {
-    private const int MaxTypedSuggestions = 8;
-    private const int MaxBrowseSuggestions = 12;
-
     private readonly IStoreCreditService _storeCreditService;
     private readonly string _currencyCode;
     private readonly IReadOnlyList<ManualStoreCreditProductSuggestion> _allProducts;
     private readonly Dictionary<string, int> _pickedProductIdsByLabel = new(StringComparer.OrdinalIgnoreCase);
     private bool _isApplyingSuggestion;
     private bool _isBrowsingCatalog;
+    private bool _isUpdatingAmountFromProducts;
+    private bool _isAmountManuallyOverridden;
 
     [ObservableProperty]
     private string _customerName = string.Empty;
@@ -183,6 +182,9 @@ public partial class ManualStoreCreditFormViewModel : ValidatableViewModel
 
     partial void OnAmountTextChanged(string value)
     {
+        if (!_isUpdatingAmountFromProducts)
+            _isAmountManuallyOverridden = !string.IsNullOrWhiteSpace(value);
+
         if (!string.IsNullOrEmpty(AmountError))
             ValidateAmount();
     }
@@ -191,6 +193,8 @@ public partial class ManualStoreCreditFormViewModel : ValidatableViewModel
     {
         if (_isApplyingSuggestion || _allProducts.Count == 0)
             return;
+
+        SyncAmountFromCatalogSummary(value);
 
         _isBrowsingCatalog = false;
         var token = ExtractActiveQueryToken(value);
@@ -202,7 +206,7 @@ public partial class ManualStoreCreditFormViewModel : ValidatableViewModel
             return;
         }
 
-        RefreshSuggestions(token, MaxTypedSuggestions);
+        RefreshSuggestions(token);
         IsProductDropdownOpen = FilteredProductSuggestions.Count > 0;
         SelectedProductSuggestion = FilteredProductSuggestions.FirstOrDefault();
     }
@@ -222,7 +226,7 @@ public partial class ManualStoreCreditFormViewModel : ValidatableViewModel
         }
 
         _isBrowsingCatalog = true;
-        RefreshSuggestions(string.Empty, MaxBrowseSuggestions);
+        RefreshSuggestions(string.Empty);
         SelectedProductSuggestion = null;
         IsProductDropdownOpen = FilteredProductSuggestions.Count > 0;
     }
@@ -256,12 +260,18 @@ public partial class ManualStoreCreditFormViewModel : ValidatableViewModel
         {
             ProductSummary = UpsertCompactProductSegment(ProductSummary, suggestion.CompactName, isReplacingPartialToken);
 
-            if (suggestion.SalePrice > 0m)
+            if (!_isAmountManuallyOverridden
+                && TryCalculateCatalogTotal(ProductSummary, out var catalogTotal)
+                && catalogTotal > 0m)
+            {
+                SetAmountFromCatalog(MonetaryInputParser.FormatEditableAmount(catalogTotal, _currencyCode));
+            }
+            else if (suggestion.SalePrice > 0m)
             {
                 var currentAmount = MonetaryInputParser.TryParsePositive(AmountText, _currencyCode, out var parsed)
                     ? parsed
                     : 0m;
-                AmountText = MonetaryInputParser.FormatEditableAmount(currentAmount + suggestion.SalePrice, _currencyCode);
+                SetAmountFromCatalog(MonetaryInputParser.FormatEditableAmount(currentAmount + suggestion.SalePrice, _currencyCode));
             }
 
             if (_isBrowsingCatalog)
@@ -294,7 +304,70 @@ public partial class ManualStoreCreditFormViewModel : ValidatableViewModel
         SelectedProductSuggestion = FilteredProductSuggestions[nextIndex];
     }
 
-    private void RefreshSuggestions(string queryToken, int maxResults)
+    private void SyncAmountFromCatalogSummary(string? summary)
+    {
+        if (_isAmountManuallyOverridden)
+            return;
+
+        if (TryCalculateCatalogTotal(summary, out var catalogTotal) && catalogTotal > 0m)
+        {
+            SetAmountFromCatalog(MonetaryInputParser.FormatEditableAmount(catalogTotal, _currencyCode));
+        }
+        else if (string.IsNullOrWhiteSpace(summary))
+        {
+            SetAmountFromCatalog(string.Empty);
+        }
+    }
+
+    private bool TryCalculateCatalogTotal(string? summary, out decimal total)
+    {
+        total = 0m;
+        if (_allProducts.Count == 0 || string.IsNullOrWhiteSpace(summary))
+            return false;
+
+        var matchedAny = false;
+        foreach (var segment in SplitConceptSegments(summary))
+        {
+            var (label, qty, isValidQty) = ParseCountedSegmentStrict(segment);
+            if (!isValidQty || qty <= 0)
+                continue;
+
+            var matched = ResolveSuggestionByLabel(label);
+            if (matched == null)
+                continue;
+
+            matchedAny = true;
+            if (matched.SalePrice <= 0m)
+                continue;
+
+            try
+            {
+                total = checked(total + (matched.SalePrice * qty));
+            }
+            catch (OverflowException)
+            {
+                total = 0m;
+                return false;
+            }
+        }
+
+        return matchedAny;
+    }
+
+    private void SetAmountFromCatalog(string formattedAmount)
+    {
+        _isUpdatingAmountFromProducts = true;
+        try
+        {
+            AmountText = formattedAmount;
+        }
+        finally
+        {
+            _isUpdatingAmountFromProducts = false;
+        }
+    }
+
+    private void RefreshSuggestions(string queryToken)
     {
         var compareInfo = CultureInfo.InvariantCulture.CompareInfo;
         IEnumerable<ManualStoreCreditProductSuggestion> matches = string.IsNullOrWhiteSpace(queryToken)
@@ -304,7 +377,7 @@ public partial class ManualStoreCreditFormViewModel : ValidatableViewModel
                 || compareInfo.IndexOf(p.Sku, queryToken, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0);
 
         FilteredProductSuggestions.Clear();
-        foreach (var item in matches.Take(maxResults))
+        foreach (var item in matches)
             FilteredProductSuggestions.Add(item);
     }
 

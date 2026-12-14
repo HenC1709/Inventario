@@ -713,6 +713,50 @@ public static class SqliteSchemaMigrator
 
                 CREATE INDEX IF NOT EXISTS IX_MarketComboComponents_ComponentProductId
                     ON MarketComboComponents (ComponentProductId);
+                """),
+        new SchemaMigration(
+            Version: 23,
+            Description: "Add StoreCreditStockMovements link table with idempotent restore tracking and backfill legacy manual credit exits",
+            Sql: """
+                CREATE TABLE IF NOT EXISTS StoreCreditStockMovements (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    StoreCreditAccountId INTEGER NOT NULL,
+                    ExitMovementId INTEGER NOT NULL,
+                    ProductId INTEGER NOT NULL,
+                    Quantity INTEGER NOT NULL CHECK (Quantity > 0),
+                    RestoredMovementId INTEGER NULL,
+                    RestoredAt TEXT NOT NULL DEFAULT '',
+                    FOREIGN KEY (StoreCreditAccountId) REFERENCES StoreCreditAccounts (Id) ON DELETE RESTRICT,
+                    FOREIGN KEY (ExitMovementId) REFERENCES StockMovements (Id) ON DELETE RESTRICT,
+                    FOREIGN KEY (RestoredMovementId) REFERENCES StockMovements (Id) ON DELETE RESTRICT
+                );
+
+                CREATE UNIQUE INDEX IF NOT EXISTS UX_StoreCreditStockMovements_ExitMovementId
+                    ON StoreCreditStockMovements (ExitMovementId);
+
+                CREATE UNIQUE INDEX IF NOT EXISTS UX_StoreCreditStockMovements_RestoredMovementId
+                    ON StoreCreditStockMovements (RestoredMovementId)
+                    WHERE RestoredMovementId IS NOT NULL;
+
+                CREATE INDEX IF NOT EXISTS IX_StoreCreditStockMovements_AccountId
+                    ON StoreCreditStockMovements (StoreCreditAccountId);
+
+                INSERT OR IGNORE INTO StoreCreditStockMovements (
+                    StoreCreditAccountId, ExitMovementId, ProductId, Quantity
+                )
+                SELECT
+                    a.Id,
+                    m.Id,
+                    m.ProductId,
+                    m.Quantity
+                FROM StoreCreditAccounts a
+                INNER JOIN StockMovements m
+                    ON m.MovementType = 1
+                    AND m.PaymentMethod = 5
+                    AND m.OriginType = 0
+                    AND m.PaymentReference = ('#CR-' || printf('%04d', a.Id))
+                WHERE a.MovementId IS NULL
+                  AND a.DispatchId IS NULL;
                 """)
     ];
 
