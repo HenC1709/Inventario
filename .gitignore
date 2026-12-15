@@ -10,3 +10,6 @@ installer/output/
 *.docx
 ~$*.docx
 graphify-out/
+.local/test-db/
+*.db-wal
+*.db-shm

@@ -8,4 +8,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/TiendaBodegas.Tests/TiendaBodegas.Tests.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/StockFlow.TestDbCli/StockFlow.TestDbCli.csproj" />
+  </Folder>
 </Solution>
