@@ -3,15 +3,16 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:enums="clr-namespace:TiendaBodegas.Domain.Enums;assembly=TiendaBodegas.Domain"
              mc:Ignorable="d"
-             d:DesignHeight="600" d:DesignWidth="980">
+             d:DesignHeight="760" d:DesignWidth="1020">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
 
         <Style x:Key="TextLinkButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="4,2" />
+            <Setter Property="Padding" Value="6,3" />
             <Setter Property="Foreground" Value="{DynamicResource Cool600Brush}" />
             <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
             <Setter Property="FontSize" Value="12" />
@@ -21,16 +22,241 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="Transparent" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter VerticalAlignment="Center" />
-                        </Border>
+                        <Grid SnapsToDevicePixels="True" UseLayoutRounding="True">
+                            <Border x:Name="LinkBorder"
+                                    Background="Transparent"
+                                    CornerRadius="6"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter VerticalAlignment="Center" />
+                            </Border>
+                            <Border x:Name="FocusRing"
+                                    CornerRadius="6"
+                                    BorderThickness="2"
+                                    BorderBrush="{DynamicResource Cool600Brush}"
+                                    Visibility="Collapsed"
+                                    IsHitTestVisible="False" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="LinkBorder" Property="Background" Value="{DynamicResource Cool50Brush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource Cool800Brush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                                <Setter Property="Cursor" Value="Arrow" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+
+        <Style x:Key="PeriodToggleButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="MinWidth" Value="48" />
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid SnapsToDevicePixels="True" UseLayoutRounding="True">
+                            <Border x:Name="PillBorder"
+                                    Background="{TemplateBinding Background}"
+                                    CornerRadius="8"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center" />
+                            </Border>
+                            <Border x:Name="FocusRing"
+                                    CornerRadius="8"
+                                    BorderThickness="2"
+                                    BorderBrush="{DynamicResource Cool600Brush}"
+                                    Visibility="Collapsed"
+                                    IsHitTestVisible="False" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="PillBorder" Property="Background" Value="{DynamicResource SurfaceWhiteBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="Tag" Value="Selected">
+                                <Setter TargetName="PillBorder" Property="Background" Value="{DynamicResource PrimaryActionBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+                                <Setter Property="FontWeight" Value="Bold" />
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="Tag" Value="Selected" />
+                                    <Condition Property="IsMouseOver" Value="True" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="PillBorder" Property="Background" Value="{DynamicResource PrimaryActionHoverBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+                            </MultiTrigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                                <Setter Property="Cursor" Value="Arrow" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PeriodDeltaBadgeBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Pearl200Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="9,3" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsPeriodChangePositive}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource SuccessBorderBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsPeriodChangeNegative}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="PeriodDeltaBadgeTextStyle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsPeriodChangePositive}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsPeriodChangeNegative}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="TrendColumnHostStyle" TargetType="Grid">
+            <Setter Property="Background" Value="Transparent" />
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Foreground" Value="{DynamicResource Cool800Brush}" />
+                    <Setter Property="Background" Value="{DynamicResource Pearl100Brush}" />
                 </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="TrendBarFillStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Cool600Brush}" />
+            <Setter Property="CornerRadius" Value="4,4,0,0" />
+            <Setter Property="Margin" Value="2,0" />
+            <Setter Property="VerticalAlignment" Value="Bottom" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=Grid}, Path=IsMouseOver}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Warm500Brush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="PaymentMethodSwatchStyle" TargetType="Border">
+            <Setter Property="Width" Value="9" />
+            <Setter Property="Height" Value="9" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="Background" Value="{DynamicResource Cool600Brush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding PaymentMethod}" Value="{x:Static enums:PaymentMethodType.Cash}">
+                    <Setter Property="Background" Value="{DynamicResource Cool600Brush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding PaymentMethod}" Value="{x:Static enums:PaymentMethodType.Transfer}">
+                    <Setter Property="Background" Value="{DynamicResource AuditDispatchTextBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding PaymentMethod}" Value="{x:Static enums:PaymentMethodType.Card}">
+                    <Setter Property="Background" Value="{DynamicResource FeedGreenTextBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding PaymentMethod}" Value="{x:Static enums:PaymentMethodType.Addi}">
+                    <Setter Property="Background" Value="{DynamicResource Warm500Brush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding PaymentMethod}" Value="{x:Static enums:PaymentMethodType.Sistecredito}">
+                    <Setter Property="Background" Value="{DynamicResource AuditCreditTextBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding PaymentMethod}" Value="{x:Static enums:PaymentMethodType.StoreCredit}">
+                    <Setter Property="Background" Value="{DynamicResource Stone600Brush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="PaymentMethodBarStyle" TargetType="ProgressBar" BasedOn="{StaticResource TerracottaProgressBarStyle}">
+            <Setter Property="Height" Value="7" />
+            <Setter Property="Foreground" Value="{DynamicResource Cool600Brush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding PaymentMethod}" Value="{x:Static enums:PaymentMethodType.Cash}">
+                    <Setter Property="Foreground" Value="{DynamicResource Cool600Brush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding PaymentMethod}" Value="{x:Static enums:PaymentMethodType.Transfer}">
+                    <Setter Property="Foreground" Value="{DynamicResource AuditDispatchTextBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding PaymentMethod}" Value="{x:Static enums:PaymentMethodType.Card}">
+                    <Setter Property="Foreground" Value="{DynamicResource FeedGreenTextBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding PaymentMethod}" Value="{x:Static enums:PaymentMethodType.Addi}">
+                    <Setter Property="Foreground" Value="{DynamicResource Warm500Brush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding PaymentMethod}" Value="{x:Static enums:PaymentMethodType.Sistecredito}">
+                    <Setter Property="Foreground" Value="{DynamicResource AuditCreditTextBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding PaymentMethod}" Value="{x:Static enums:PaymentMethodType.StoreCredit}">
+                    <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="TopProductBarStyle" TargetType="ProgressBar" BasedOn="{StaticResource TerracottaProgressBarStyle}">
+            <Setter Property="Height" Value="6" />
+            <Setter Property="Foreground" Value="{DynamicResource Cool600Brush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Rank}" Value="1">
+                    <Setter Property="Foreground" Value="{DynamicResource Warm500Brush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="TopProductRankBadgeStyle" TargetType="Border">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Margin" Value="0,0,10,0" />
+            <Setter Property="Background" Value="{DynamicResource Pearl200Brush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Rank}" Value="1">
+                    <Setter Property="Background" Value="{DynamicResource Warm100Brush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="TopProductRankTextStyle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource MonoFontFamily}" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Rank}" Value="1">
+                    <Setter Property="Foreground" Value="{DynamicResource Warm700Brush}" />
+                </DataTrigger>
             </Style.Triggers>
         </Style>
 
@@ -52,13 +278,433 @@
     </UserControl.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel>
-            <!-- Cabecera -->
-            <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitleTextStyle}" />
-            <TextBlock Text="{Binding Subtitle}"
-                       Style="{StaticResource PageSubtitleTextStyle}"
-                       Margin="0,3,0,22" />
+        <StackPanel Margin="0,0,0,12">
+            <!-- Cabecera y selector de ventana temporal -->
+            <Grid Margin="0,0,0,18">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
 
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitleTextStyle}" />
+                    <TextBlock Text="{Binding Subtitle}"
+                               Style="{StaticResource PageSubtitleTextStyle}"
+                               Margin="0,3,0,0" />
+                </StackPanel>
+
+                <Border Grid.Column="1"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource Pearl200Brush}"
+                        BorderBrush="{DynamicResource Pearl300Brush}"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="3">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="7D"
+                                Command="{Binding SelectPeriodCommand}"
+                                CommandParameter="7"
+                                ToolTip="Mostrar últimos 7 días"
+                                AutomationProperties.Name="Mostrar últimos 7 días">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource PeriodToggleButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Is7DaysSelected}" Value="True">
+                                            <Setter Property="Tag" Value="Selected" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="30D"
+                                Command="{Binding SelectPeriodCommand}"
+                                CommandParameter="30"
+                                Margin="2,0"
+                                ToolTip="Mostrar últimos 30 días"
+                                AutomationProperties.Name="Mostrar últimos 30 días">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource PeriodToggleButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Is30DaysSelected}" Value="True">
+                                            <Setter Property="Tag" Value="Selected" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="90D"
+                                Command="{Binding SelectPeriodCommand}"
+                                CommandParameter="90"
+                                ToolTip="Mostrar últimos 90 días"
+                                AutomationProperties.Name="Mostrar últimos 90 días">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource PeriodToggleButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Is90DaysSelected}" Value="True">
+                                            <Setter Property="Tag" Value="Selected" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Estado de carga explícito -->
+            <Border Background="{DynamicResource Cool50Brush}"
+                    BorderBrush="{DynamicResource Cool200Brush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="16,12"
+                    Margin="0,0,0,16"
+                    Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="Actualizando estadísticas del periodo..."
+                           FontSize="13"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource Cool700Brush}" />
+            </Border>
+
+            <!-- Estado de error con acción de recuperación -->
+            <Border Background="{DynamicResource DangerBgBrush}"
+                    BorderBrush="{DynamicResource DangerBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="16,12"
+                    Margin="0,0,0,16"
+                    Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding ErrorMessage}"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource DangerTextBrush}"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center"
+                               Margin="0,0,14,0" />
+                    <Button Grid.Column="1"
+                            Content="Reintentar"
+                            Command="{Binding RetryLoadCommand}"
+                            Style="{StaticResource SecondaryCoolButtonStyle}"
+                            VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+
+            <!-- Foco principal: tendencia de ventas netas -->
+            <Border Style="{StaticResource CardBorderStyle}"
+                    Padding="24,22"
+                    Margin="0,0,0,18">
+                <StackPanel>
+                    <Grid Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding SalesTrendHeading}"
+                                       Style="{StaticResource SectionHeadingTextStyle}" />
+                            <TextBlock Text="{Binding SalesTrendSubtitle}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Margin="0,3,0,0" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding PeriodNetSalesFormatted}"
+                                       FontFamily="{StaticResource DisplayFontFamily}"
+                                       FontSize="26"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       HorizontalAlignment="Right" />
+                            <Border Style="{StaticResource PeriodDeltaBadgeBorderStyle}"
+                                    HorizontalAlignment="Right"
+                                    Margin="0,4,0,0">
+                                <TextBlock Text="{Binding PeriodChangeLabel}"
+                                           Style="{StaticResource PeriodDeltaBadgeTextStyle}" />
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Cinta de métricas de soporte del periodo -->
+                    <Border Background="{DynamicResource Pearl100Brush}"
+                            BorderBrush="{DynamicResource Pearl200Brush}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="14,9"
+                            Margin="0,0,0,18">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <WrapPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock FontSize="12.5" Foreground="{DynamicResource Stone600Brush}" Margin="0,0,18,0">
+                                    <Run Text="Operaciones: " />
+                                    <Run Text="{Binding PeriodSalesCountLabel, Mode=OneWay}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                </TextBlock>
+                                <TextBlock FontSize="12.5" Foreground="{DynamicResource Stone600Brush}" Margin="0,0,18,0">
+                                    <Run Text="Unidades: " />
+                                    <Run Text="{Binding PeriodUnitsSoldLabel, Mode=OneWay}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                </TextBlock>
+                                <TextBlock FontSize="12.5" Foreground="{DynamicResource Stone600Brush}">
+                                    <Run Text="Ticket promedio: " />
+                                    <Run Text="{Binding PeriodAverageTicketFormatted, Mode=OneWay}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                </TextBlock>
+                            </WrapPanel>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding TrendPeakLabel}"
+                                           FontFamily="{StaticResource MonoFontFamily}"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource Stone600Brush}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,12,0"
+                                           Visibility="{Binding HasSalesData, Converter={StaticResource BoolToVisibility}}" />
+                                <Button Content="Ver ventas"
+                                        Command="{Binding GoToSalesCommand}"
+                                        Style="{StaticResource TextLinkButtonStyle}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Estado vacío accionable para ventas del periodo -->
+                    <Border Background="{DynamicResource Pearl100Brush}"
+                            BorderBrush="{DynamicResource Pearl300Brush}"
+                            BorderThickness="1"
+                            CornerRadius="12"
+                            Padding="20,18"
+                            Visibility="{Binding HasNoSalesData, Converter={StaticResource BoolToVisibility}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="{Binding EmptySalesMessage}"
+                                       FontSize="13"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,16,0" />
+                            <Button Grid.Column="1"
+                                    Content="Ir a ventas"
+                                    Command="{Binding GoToSalesCommand}"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Gráfico nativo de columnas verticales -->
+                    <Grid Visibility="{Binding HasSalesData, Converter={StaticResource BoolToVisibility}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="148" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Guías horizontales de referencia (50% y base) -->
+                        <Border Grid.Row="0"
+                                Height="1"
+                                VerticalAlignment="Center"
+                                Background="{DynamicResource Pearl200Brush}"
+                                IsHitTestVisible="False" />
+                        <Border Grid.Row="0"
+                                Height="1"
+                                VerticalAlignment="Bottom"
+                                Background="{DynamicResource Pearl300Brush}"
+                                IsHitTestVisible="False" />
+
+                        <ItemsControl Grid.Row="0"
+                                      ItemsSource="{Binding SalesTrendBars}"
+                                      Padding="0,8,0,0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Rows="1" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Style="{StaticResource TrendColumnHostStyle}"
+                                          ToolTip="{Binding TooltipText}"
+                                          VerticalAlignment="Stretch">
+                                        <Border Style="{StaticResource TrendBarFillStyle}"
+                                                Height="{Binding BarHeight}"
+                                                MaxWidth="36" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Etiquetas del eje X espaciadas según densidad -->
+                        <ItemsControl Grid.Row="1"
+                                      ItemsSource="{Binding SalesTrendBars}"
+                                      Margin="0,8,0,0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Rows="1" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding AxisLabel}"
+                                               FontFamily="{StaticResource MonoFontFamily}"
+                                               FontSize="10.5"
+                                               Foreground="{DynamicResource Stone600Brush}"
+                                               HorizontalAlignment="Center"
+                                               Visibility="{Binding ShowAxisLabel, Converter={StaticResource BoolToVisibility}}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Segunda fila asimétrica: medios de pago + top 5 productos -->
+            <Grid Margin="0,0,0,18"
+                  Visibility="{Binding HasSalesData, Converter={StaticResource BoolToVisibility}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.15*" />
+                    <ColumnDefinition Width="20" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Ingresos por medio de pago -->
+                <Border Grid.Column="0"
+                        Style="{StaticResource CardBorderStyle}"
+                        Padding="22,20"
+                        VerticalAlignment="Stretch">
+                    <StackPanel>
+                        <TextBlock Text="Ingresos por medio de pago"
+                                   Style="{StaticResource SectionHeadingTextStyle}" />
+                        <TextBlock Text="Participación sobre ventas netas del periodo"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   Margin="0,2,0,16" />
+
+                        <ItemsControl ItemsSource="{Binding PaymentMixItems}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,0,0,14">
+                                        <Grid Margin="0,0,0,5">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Border Style="{StaticResource PaymentMethodSwatchStyle}" />
+                                                <TextBlock Text="{Binding Label}"
+                                                           FontSize="13"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding SalesCountLabel, StringFormat=' · {0}'}"
+                                                           FontSize="12"
+                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding AmountFormatted}"
+                                                           FontSize="13"
+                                                           FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           Margin="0,0,8,0" />
+                                                <TextBlock Text="{Binding ShareLabel}"
+                                                           FontFamily="{StaticResource MonoFontFamily}"
+                                                           FontSize="11.5"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource Stone600Brush}"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <ProgressBar Style="{StaticResource PaymentMethodBarStyle}"
+                                                     Value="{Binding SharePercentage, Mode=OneWay}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- Top 5 productos con mayores ingresos -->
+                <Border Grid.Column="2"
+                        Style="{StaticResource CardBorderStyle}"
+                        Padding="22,20"
+                        VerticalAlignment="Stretch">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,16">
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Productos con mayores ingresos"
+                                           Style="{StaticResource SectionHeadingTextStyle}" />
+                                <TextBlock Text="Top 5 en la ventana activa"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Margin="0,2,0,0" />
+                            </StackPanel>
+                            <Button Content="Ir al inventario"
+                                    Command="{Binding GoToInventoryCommand}"
+                                    Style="{StaticResource TextLinkButtonStyle}"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Top" />
+                        </Grid>
+
+                        <ItemsControl ItemsSource="{Binding TopSellingProducts}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,0,0,13">
+                                        <Grid Margin="0,0,0,5">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <Border Grid.Column="0"
+                                                    Style="{StaticResource TopProductRankBadgeStyle}"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Rank, StringFormat='#{0}'}"
+                                                           Style="{StaticResource TopProductRankTextStyle}" />
+                                            </Border>
+
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <TextBlock Text="{Binding ProductName}"
+                                                           ToolTip="{Binding ProductName}"
+                                                           FontSize="13"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}">
+                                                    <Run Text="{Binding ProductSku, Mode=OneWay}" FontFamily="{StaticResource MonoFontFamily}" />
+                                                    <Run Text=" · " />
+                                                    <Run Text="{Binding UnitsLabel, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </StackPanel>
+
+                                            <TextBlock Grid.Column="2"
+                                                       Text="{Binding AmountFormatted}"
+                                                       FontSize="13"
+                                                       FontWeight="Bold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+
+                                        <ProgressBar Style="{StaticResource TopProductBarStyle}"
+                                                     Value="{Binding ShareOfTopPercentage, Mode=OneWay}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Tercera fila operativa: stock por categoría + alertas de reposición + cartera -->
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="2*" />
@@ -106,13 +752,13 @@
                         </ItemsControl>
 
                         <TextBlock Text="No hay categorías con productos registrados todavía."
-                                   Foreground="{DynamicResource TextSubtleBrush}"
+                                   Foreground="{DynamicResource TextMutedBrush}"
                                    FontSize="13"
                                    Visibility="{Binding HasNoCategories, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
                 </Border>
 
-                <!-- Columna Derecha: Paneles de Stock Bajo y Cartera de Créditos con hover coordinado -->
+                <!-- Columna Derecha: Paneles de Stock Bajo y Cartera de Créditos -->
                 <StackPanel Grid.Column="2" VerticalAlignment="Top">
                     <!-- Panel Stock Bajo / Alertas de Reposición -->
                     <Border Style="{StaticResource WarmPanelBorderStyle}"
