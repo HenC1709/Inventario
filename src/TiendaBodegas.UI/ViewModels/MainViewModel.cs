@@ -216,6 +216,7 @@ public partial class MainViewModel : ObservableObject
         _dashboardViewModel.NavigateToInventoryRequested += ShowInventory;
         _dashboardViewModel.NavigateToCriticalAlertsRequested += ShowInventoryLowStock;
         _dashboardViewModel.NavigateToStoreCreditsRequested += ShowStoreCredits;
+        _dashboardViewModel.NavigateToSalesRequested += ShowSales;
 
         if (_dispatchesViewModel != null)
         {
@@ -237,7 +238,12 @@ public partial class MainViewModel : ObservableObject
             };
         }
 
-        _movementsViewModel.MovementRecorded += RefreshOpenStoreCreditsCount;
+        _movementsViewModel.MovementRecorded += () =>
+        {
+            RefreshOpenStoreCreditsCount();
+            if (ActiveSection == NavigationSection.Dashboard)
+                _dashboardViewModel.LoadData();
+        };
 
         if (backupService != null)
             backupService.DatabaseRestored += OnDatabaseRestored;
@@ -340,9 +346,16 @@ public partial class MainViewModel : ObservableObject
 
     private void SyncFromSettings(AppSettings settings)
     {
+        var previousCurrency = CurrentCurrencyCode;
         IsDarkTheme = ThemeService.ResolveIsDark(settings.ThemeMode);
         CurrentBusinessName = string.IsNullOrWhiteSpace(settings.BusinessName) ? "Almacén Central" : settings.BusinessName;
         CurrentCurrencyCode = string.IsNullOrWhiteSpace(settings.CurrencyCode) ? "USD" : settings.CurrencyCode;
+
+        if (!string.Equals(previousCurrency, CurrentCurrencyCode, StringComparison.OrdinalIgnoreCase)
+            && ActiveSection == NavigationSection.Dashboard)
+        {
+            _dashboardViewModel.LoadData();
+        }
     }
 
     partial void OnActiveSectionChanged(NavigationSection value)
