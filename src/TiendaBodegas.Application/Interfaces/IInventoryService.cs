@@ -60,6 +60,12 @@ public interface IInventoryService
     IEnumerable<LowRotationProductDto> GetLowRotationProducts(int days = 30, DateTime? referenceDate = null);
 
     /// <summary>
+    /// Aggregates net sales trend, payment method mix, and top-selling products for the trailing <paramref name="days"/> window.
+    /// Excludes quick adjustments, restorations, stopped or returned dispatches, and cancelled store credits.
+    /// </summary>
+    DashboardAnalyticsDto GetDashboardAnalytics(int days = 30, DateTime? referenceDate = null);
+
+    /// <summary>
     /// Applies a quick signed stock adjustment (+N to add, -N to subtract) directly from inventory without editing product metadata,
     /// recording both the underlying stock movement and an auditable modification entry.
     /// </summary>

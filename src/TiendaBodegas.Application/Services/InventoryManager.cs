@@ -1,3 +1,4 @@
+using System.Globalization;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
 using TiendaBodegas.Domain.Entities;
@@ -20,6 +21,7 @@ public class InventoryManager : IInventoryService
     private readonly IStoreCreditRepository? _storeCreditRepository;
     private readonly IUnitOfWork? _unitOfWork;
     private readonly IMarketComboRepository? _marketComboRepository;
+    private readonly IDispatchRepository? _dispatchRepository;
 
     /// <summary>
     /// Initializes a new instance of <see cref="InventoryManager"/>.
@@ -33,7 +35,8 @@ public class InventoryManager : IInventoryService
         ISettingsService? settingsService = null,
         IStoreCreditRepository? storeCreditRepository = null,
         IUnitOfWork? unitOfWork = null,
-        IMarketComboRepository? marketComboRepository = null)
+        IMarketComboRepository? marketComboRepository = null,
+        IDispatchRepository? dispatchRepository = null)
     {
         _movementRepository = movementRepository;
         _productRepository = productRepository;
@@ -44,6 +47,7 @@ public class InventoryManager : IInventoryService
         _storeCreditRepository = storeCreditRepository;
         _unitOfWork = unitOfWork;
         _marketComboRepository = marketComboRepository;
+        _dispatchRepository = dispatchRepository;
     }
 
     /// <summary>
@@ -543,6 +547,230 @@ public class InventoryManager : IInventoryService
             .OrderBy(row => row.LastMovementDate.HasValue)
             .ThenBy(row => row.LastMovementDate)
             .ThenBy(row => row.ProductName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Aggregates net sales trend, payment method mix, and top-selling products for the trailing <paramref name="days"/> window.
+    /// Automatically scopes results to the active employee when the user lacks store-wide visibility.
+    /// </summary>
+    public DashboardAnalyticsDto GetDashboardAnalytics(int days = 30, DateTime? referenceDate = null)
+    {
+        if (days <= 0)
+            throw new ArgumentOutOfRangeException(nameof(days), "El periodo de días debe ser mayor a cero.");
+
+        var endDate = (referenceDate ?? DateTime.Now).Date;
+        var windowStart = endDate.AddDays(-(days - 1));
+        var previousStart = windowStart.AddDays(-days);
+
+        // One query covers both the active window and the prior baseline while preserving RBAC scoping.
+        var candidateMovements = GetMovementDetails(new StockMovementFilter(
+            FromDate: previousStart,
+            ToDate: endDate,
+            MovementType: MovementType.Exit));
+
+        var excludedMovementIds = GetRevertedOrCancelledSaleMovementIds();
+        var validSales = candidateMovements
+            .Where(m => m.OriginType is MovementOriginType.Standard or MovementOriginType.Dispatch
+                && !excludedMovementIds.Contains(m.Id))
+            .ToList();
+
+        var currentSales = validSales.Where(m => m.Date >= windowStart).ToList();
+        var previousSales = validSales.Where(m => m.Date < windowStart).ToList();
+
+        var totalNetSales = currentSales.Sum(m => m.ResolvedNetAmount);
+        var totalSalesCount = currentSales.Count;
+        var totalUnitsSold = currentSales.Sum(m => m.Quantity);
+        var averageTicket = totalSalesCount > 0
+            ? Math.Round(totalNetSales / totalSalesCount, 2, MidpointRounding.AwayFromZero)
+            : 0m;
+
+        var previousNetSales = previousSales.Sum(m => m.ResolvedNetAmount);
+        decimal? periodChangePercent = previousNetSales > 0m
+            ? Math.Round(((totalNetSales - previousNetSales) / previousNetSales) * 100m, 1, MidpointRounding.AwayFromZero)
+            : null;
+
+        var isWeeklyGrouped = days > 31;
+        var salesTrend = BuildSalesTrendBuckets(currentSales, windowStart, endDate, days, isWeeklyGrouped);
+        var paymentMix = BuildPaymentMix(currentSales, totalNetSales);
+        var topProducts = BuildTopProducts(currentSales);
+
+        var isScopedToEmployee = _authService?.CurrentUser is { } currentUser
+            && !RolePermissions.CanViewAllEmployeeActivity(currentUser.Role);
+
+        return new DashboardAnalyticsDto(
+            WindowDays: days,
+            WindowStart: windowStart,
+            WindowEnd: endDate,
+            IsWeeklyGrouped: isWeeklyGrouped,
+            CurrencyCode: ResolveActiveCurrency(),
+            IsScopedToCurrentEmployee: isScopedToEmployee,
+            ScopeLabel: isScopedToEmployee ? "Tus ventas" : "Ventas de la tienda",
+            TotalNetSales: totalNetSales,
+            TotalSalesCount: totalSalesCount,
+            TotalUnitsSold: totalUnitsSold,
+            AverageTicket: averageTicket,
+            PreviousPeriodNetSales: previousNetSales,
+            PeriodChangePercent: periodChangePercent,
+            SalesTrend: salesTrend,
+            PaymentMix: paymentMix,
+            TopProducts: topProducts);
+    }
+
+    private HashSet<int> GetRevertedOrCancelledSaleMovementIds()
+    {
+        var excluded = new HashSet<int>();
+
+        if (_dispatchRepository != null)
+        {
+            foreach (var order in _dispatchRepository.GetAll())
+            {
+                if (order.Status is DispatchStatus.Stopped or DispatchStatus.Returned && order.MovementId > 0)
+                    excluded.Add(order.MovementId);
+            }
+        }
+
+        if (_storeCreditRepository != null)
+        {
+            foreach (var account in _storeCreditRepository.GetAllAccounts())
+            {
+                if (account.Status != StoreCreditStatus.Cancelled)
+                    continue;
+
+                if (account.MovementId.HasValue && account.MovementId.Value > 0)
+                    excluded.Add(account.MovementId.Value);
+
+                foreach (var link in _storeCreditRepository.GetStockMovementLinksByAccountId(account.Id))
+                {
+                    if (link.ExitMovementId > 0)
+                        excluded.Add(link.ExitMovementId);
+                }
+            }
+        }
+
+        return excluded;
+    }
+
+    private static IReadOnlyList<DashboardSalesBucketDto> BuildSalesTrendBuckets(
+        IReadOnlyList<StockMovementDisplayDto> sales,
+        DateTime windowStart,
+        DateTime endDate,
+        int days,
+        bool isWeeklyGrouped)
+    {
+        var bucketSizeDays = isWeeklyGrouped ? 7 : 1;
+        var bucketCount = isWeeklyGrouped ? (int)Math.Ceiling(days / 7.0) : days;
+
+        var amounts = new decimal[bucketCount];
+        var counts = new int[bucketCount];
+        var units = new int[bucketCount];
+
+        foreach (var sale in sales)
+        {
+            var dayOffset = (int)(sale.Date.Date - windowStart).TotalDays;
+            if (dayOffset < 0)
+                continue;
+
+            var index = Math.Min(bucketCount - 1, dayOffset / bucketSizeDays);
+            amounts[index] += sale.ResolvedNetAmount;
+            counts[index]++;
+            units[index] += sale.Quantity;
+        }
+
+        var buckets = new List<DashboardSalesBucketDto>(bucketCount);
+        for (var i = 0; i < bucketCount; i++)
+        {
+            var bucketStart = windowStart.AddDays(i * bucketSizeDays);
+            var bucketEnd = isWeeklyGrouped
+                ? (bucketStart.AddDays(6) <= endDate ? bucketStart.AddDays(6) : endDate)
+                : bucketStart;
+
+            var label = bucketStart.ToString("dd/MM", CultureInfo.InvariantCulture);
+            var rangeLabel = isWeeklyGrouped && bucketEnd != bucketStart
+                ? $"{bucketStart.ToString("dd/MM", CultureInfo.InvariantCulture)} - {bucketEnd.ToString("dd/MM", CultureInfo.InvariantCulture)}"
+                : bucketStart.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+
+            buckets.Add(new DashboardSalesBucketDto(
+                bucketStart,
+                bucketEnd,
+                label,
+                rangeLabel,
+                amounts[i],
+                counts[i],
+                units[i]));
+        }
+
+        return buckets;
+    }
+
+    private static IReadOnlyList<DashboardPaymentMixItemDto> BuildPaymentMix(
+        IReadOnlyList<StockMovementDisplayDto> sales,
+        decimal totalNetSales)
+    {
+        return sales
+            .GroupBy(s => s.PaymentMethod)
+            .Select(group =>
+            {
+                var netAmount = group.Sum(s => s.ResolvedNetAmount);
+                var share = totalNetSales > 0m
+                    ? Math.Round((double)(netAmount / totalNetSales * 100m), 1)
+                    : 0.0;
+
+                return new DashboardPaymentMixItemDto(
+                    group.Key,
+                    PaymentMethodCatalog.GetLabel(group.Key),
+                    netAmount,
+                    group.Count(),
+                    share);
+            })
+            .OrderByDescending(item => item.NetAmount)
+            .ThenByDescending(item => item.SalesCount)
+            .ThenBy(item => item.Label, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static IReadOnlyList<DashboardTopProductDto> BuildTopProducts(
+        IReadOnlyList<StockMovementDisplayDto> sales)
+    {
+        const int maxTopProducts = 5;
+
+        var ranked = sales
+            .GroupBy(s => s.ProductId)
+            .Select(group =>
+            {
+                var latest = group.First();
+                return (
+                    ProductId: group.Key,
+                    ProductSku: latest.ProductSku,
+                    ProductName: latest.ProductName,
+                    UnitsSold: group.Sum(s => s.Quantity),
+                    NetSalesAmount: group.Sum(s => s.ResolvedNetAmount));
+            })
+            .OrderByDescending(entry => entry.NetSalesAmount)
+            .ThenByDescending(entry => entry.UnitsSold)
+            .ThenBy(entry => entry.ProductName, StringComparer.OrdinalIgnoreCase)
+            .Take(maxTopProducts)
+            .ToList();
+
+        if (ranked.Count == 0)
+            return Array.Empty<DashboardTopProductDto>();
+
+        var topAmount = ranked[0].NetSalesAmount;
+        return ranked
+            .Select(entry =>
+            {
+                var shareOfTop = topAmount > 0m
+                    ? Math.Round((double)(entry.NetSalesAmount / topAmount * 100m), 1)
+                    : 0.0;
+
+                return new DashboardTopProductDto(
+                    entry.ProductId,
+                    entry.ProductSku,
+                    entry.ProductName,
+                    entry.UnitsSold,
+                    entry.NetSalesAmount,
+                    shareOfTop);
+            })
             .ToList();
     }
 
