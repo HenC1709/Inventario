@@ -26,6 +26,13 @@ public static partial class SqliteSchemaMigrator
         ArgumentNullException.ThrowIfNull(context);
 
         using var connection = context.CreateRawOpenConnection();
+        Migrate(connection);
+    }
+
+    internal static void Migrate(SqliteConnection connection)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+
         EnsureVersionTable(connection);
 
         var appliedVersions = ReadAppliedVersions(connection).ToHashSet();
@@ -35,7 +42,6 @@ public static partial class SqliteSchemaMigrator
             if (appliedVersions.Contains(migration.Version))
                 continue;
 
-            var ranForeignKeyDisabledMigration = false;
             if (migration.RequiresForeignKeysDisabled)
             {
                 // PRAGMA foreign_keys cannot be toggled inside an active SQLite transaction.
@@ -75,17 +81,16 @@ public static partial class SqliteSchemaMigrator
                     versionCommand.ExecuteNonQuery();
                 }
 
+                if (migration.RequiresForeignKeysDisabled)
+                    VerifyForeignKeysBeforeCommit(connection, transaction, migration.Version);
+
                 transaction.Commit();
-                ranForeignKeyDisabledMigration = migration.RequiresForeignKeysDisabled;
             }
             finally
             {
                 if (migration.RequiresForeignKeysDisabled)
                     ExecutePragma(connection, "PRAGMA foreign_keys = ON;");
             }
-
-            if (ranForeignKeyDisabledMigration)
-                VerifyForeignKeysAfterRebuild(connection);
         }
     }
 
@@ -105,13 +110,36 @@ public static partial class SqliteSchemaMigrator
         command.ExecuteNonQuery();
     }
 
-    private static void VerifyForeignKeysAfterRebuild(SqliteConnection connection)
+    private static void VerifyForeignKeysBeforeCommit(SqliteConnection connection, SqliteTransaction transaction, int migrationVersion)
     {
-        using var command = connection.CreateCommand();
-        command.CommandText = "PRAGMA foreign_key_check;";
-        using var reader = command.ExecuteReader();
-        if (reader.Read())
-            throw new InvalidOperationException("La verificación de integridad referencial falló tras la migración del esquema.");
+        var details = new List<string>();
+        var totalViolations = 0;
+
+        using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = "PRAGMA foreign_key_check;";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                totalViolations++;
+                if (details.Count < 5)
+                {
+                    var table = reader.IsDBNull(0) ? "?" : reader.GetString(0);
+                    var rowId = reader.IsDBNull(1) ? "NULL" : Convert.ToString(reader.GetValue(1), CultureInfo.InvariantCulture);
+                    var parent = reader.IsDBNull(2) ? "?" : reader.GetString(2);
+                    var fkId = reader.IsDBNull(3) ? "?" : Convert.ToString(reader.GetValue(3), CultureInfo.InvariantCulture);
+                    details.Add($"{table}(rowid={rowId}) -> {parent}[fk={fkId}]");
+                }
+            }
+        }
+
+        if (totalViolations > 0)
+        {
+            var suffix = totalViolations > details.Count ? $" (+{totalViolations - details.Count} más)" : string.Empty;
+            throw new InvalidOperationException(
+                $"La verificación de integridad referencial falló durante la migración v{migrationVersion} ({totalViolations} violación(es)): {string.Join("; ", details)}{suffix}.");
+        }
     }
 
     /// <summary>
