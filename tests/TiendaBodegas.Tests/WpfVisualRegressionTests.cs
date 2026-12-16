@@ -267,6 +267,286 @@ public sealed class WpfVisualRegressionTests : IDisposable
         });
     }
 
+    /// <summary>
+    /// Materializes Lote 4 views and states: <see cref="ReportsView"/> across all three preview modes
+    /// (low rotation, product modifications, and per-employee audit), <see cref="SettingsView"/> with user
+    /// management and recovery-key reveal banner, and <see cref="LoginWindow"/> in Initial Setup and
+    /// Recovery Key Reveal modes across both Light and Dark themes.
+    /// </summary>
+    [Fact]
+    public void ReportsSettingsAndAuthSetupStates_MaterializeAndLayout_InLightAndDarkThemes()
+    {
+        using var provider = BuildPopulatedProvider();
+        var freshSetupDirectory = Path.Combine(Path.GetTempPath(), "TiendaBodegasWpfSetup_" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            var catalog = provider.GetRequiredService<ICatalogService>();
+            var inventory = provider.GetRequiredService<IInventoryService>();
+            var userService = provider.GetRequiredService<IUserService>();
+            var authService = provider.GetRequiredService<IAuthService>();
+            var settingsService = provider.GetRequiredService<ISettingsService>();
+            var backupService = provider.GetRequiredService<IDatabaseBackupService>();
+
+            var firstProduct = catalog.GetAllProducts().First();
+            inventory.AdjustStockQuick(firstProduct.Id, 3, "Ajuste positivo para prueba visual");
+            userService.CreateUser("vendedor1", "Ana Vendedora", "ClaveSegura1!");
+
+            WpfTestResources.RunOnAppSta(() =>
+            {
+                var previousReducedMotion = AnimationHelper.ReducedMotionOverride;
+                AnimationHelper.ReducedMotionOverride = true;
+                try
+                {
+                    var appResources = System.Windows.Application.Current!.Resources;
+
+                    // 1. ReportsView across all 3 interactive preview tables.
+                    var reportsVm = provider.GetRequiredService<ReportsViewModel>();
+                    reportsVm.LoadData();
+                    var reportsView = new ReportsView { DataContext = reportsVm };
+
+                    foreach (var isDark in new[] { false, true })
+                    {
+                        ThemeService.ApplyPalette(appResources, isDark);
+
+                        reportsVm.GenerateLowRotationReportCommand.Execute(null);
+                        Assert.True(reportsVm.ShowLowRotationPreview);
+                        MeasureAndLayout(reportsView, width: 1280, height: 800);
+                        MeasureAndLayout(reportsView, width: 960, height: 700);
+
+                        reportsVm.GenerateModificationsReportCommand.Execute(null);
+                        Assert.True(reportsVm.ShowModificationsPreview);
+                        Assert.NotEmpty(reportsVm.ModificationItems);
+                        MeasureAndLayout(reportsView, width: 1280, height: 800);
+                        MeasureAndLayout(reportsView, width: 960, height: 700);
+
+                        reportsVm.GenerateEmployeeAuditReportCommand.Execute(null);
+                        Assert.True(reportsVm.ShowEmployeeAuditPreview);
+                        Assert.NotEmpty(reportsVm.EmployeeAuditSummaries);
+                        Assert.NotEmpty(reportsVm.EmployeeAuditEvents);
+                        MeasureAndLayout(reportsView, width: 1280, height: 800);
+                        MeasureAndLayout(reportsView, width: 960, height: 700);
+                    }
+
+                    // 2. SettingsView with populated employee management and generated recovery-key banner.
+                    var userMgmtVm = new UserManagementViewModel(userService, authService, dialogService: null);
+                    var settingsVm = new SettingsViewModel(
+                        settingsService,
+                        provider.GetRequiredService<IExchangeRateService>(),
+                        backupService,
+                        dialogService: null,
+                        userManagement: userMgmtVm);
+                    settingsVm.LoadData();
+                    userMgmtVm.RotateRecoveryKeyCommand.Execute(null);
+                    Assert.True(userMgmtVm.HasGeneratedRecoveryKey);
+                    Assert.True(userMgmtVm.Users.Count >= 2);
+
+                    var settingsView = new SettingsView { DataContext = settingsVm };
+                    foreach (var isDark in new[] { false, true })
+                    {
+                        ThemeService.ApplyPalette(appResources, isDark);
+                        MeasureAndLayout(settingsView, width: 1280, height: 800);
+                        MeasureAndLayout(settingsView, width: 960, height: 700);
+                    }
+
+                    userMgmtVm.DismissGeneratedRecoveryKeyCommand.Execute(null);
+                    Assert.False(userMgmtVm.HasGeneratedRecoveryKey);
+                    MeasureAndLayout(settingsView, width: 1280, height: 800);
+
+                    // 3. LoginWindow in Initial Setup mode and Recovery Key Reveal mode on an empty DB.
+                    var setupServices = new ServiceCollection();
+                    setupServices.AddTiendaBodegasServices(freshSetupDirectory);
+                    setupServices.AddOfflineTestExchangeRates();
+                    using var setupProvider = setupServices.BuildServiceProvider();
+                    DependencyInjection.InitializeDatabase(setupProvider);
+
+                    var setupLoginVm = setupProvider.GetRequiredService<LoginViewModel>();
+                    Assert.True(setupLoginVm.ShowSetupForm);
+                    setupLoginVm.Username = "admin";
+                    setupLoginVm.DisplayName = "Administrador";
+                    setupLoginVm.Password = "ClaveSegura1!";
+                    setupLoginVm.ConfirmPassword = "ClaveSegura1!";
+                    setupLoginVm.SelectCurrencyCommand.Execute("COP");
+
+                    var setupWindow = new LoginWindow(setupLoginVm);
+                    try
+                    {
+                        foreach (var isDark in new[] { false, true })
+                        {
+                            ThemeService.ApplyPalette(appResources, isDark);
+                            MeasureAndLayout(setupWindow, width: 940, height: 640);
+                            setupLoginVm.TogglePasswordVisibilityCommand.Execute(null);
+                            MeasureAndLayout(setupWindow, width: 940, height: 640);
+                            setupLoginVm.TogglePasswordVisibilityCommand.Execute(null);
+                        }
+
+                        setupLoginVm.SubmitCommand.Execute(null);
+                        Assert.True(setupLoginVm.IsRecoveryKeyRevealMode);
+
+                        foreach (var isDark in new[] { false, true })
+                        {
+                            ThemeService.ApplyPalette(appResources, isDark);
+                            MeasureAndLayout(setupWindow, width: 940, height: 640);
+                        }
+                    }
+                    finally
+                    {
+                        setupWindow.Close();
+                    }
+                }
+                finally
+                {
+                    ThemeService.ApplyPalette(System.Windows.Application.Current!.Resources, isDark: false);
+                    AnimationHelper.ReducedMotionOverride = previousReducedMotion;
+                }
+            });
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            if (Directory.Exists(freshSetupDirectory))
+                Directory.Delete(freshSetupDirectory, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Materializes <see cref="AuditView"/> across all three tabs (Activity Log, By Employee, Critical Operations),
+    /// active filter chips, search clear button, and detail drawer in both Light and Dark themes,
+    /// and verifies WCAG AA contrast ratios for the refined warm-stone Light palette.
+    /// </summary>
+    [Fact]
+    public void AuditViewAndRefinedLightPalette_MaterializeLayoutAndPassWcagAa_InBothThemes()
+    {
+        using var provider = BuildPopulatedProvider();
+
+        var catalog = provider.GetRequiredService<ICatalogService>();
+        var inventory = provider.GetRequiredService<IInventoryService>();
+        var userService = provider.GetRequiredService<IUserService>();
+        var storeCredits = provider.GetRequiredService<IStoreCreditService>();
+
+        var firstProduct = catalog.GetAllProducts().First();
+        inventory.AdjustStockQuick(firstProduct.Id, -1, "Ajuste manual para prueba crítica de auditoría");
+        userService.CreateUser("audemp1", "Carlos Auditor", "ClaveSegura1!");
+
+        var account = storeCredits.GetAccounts().First();
+        var payment = storeCredits.GetPayments(account.Id).First();
+        storeCredits.ReversePayment(new ReverseStoreCreditPaymentRequest(account.Id, payment.Id, "Reversión de prueba visual"));
+
+        WpfTestResources.RunOnAppSta(() =>
+        {
+            var previousReducedMotion = AnimationHelper.ReducedMotionOverride;
+            AnimationHelper.ReducedMotionOverride = true;
+            try
+            {
+                var appResources = System.Windows.Application.Current!.Resources;
+                var auditVm = provider.GetRequiredService<AuditViewModel>();
+                auditVm.LoadData();
+
+                Assert.NotEmpty(auditVm.AuditEvents);
+                Assert.NotEmpty(auditVm.EmployeeSummaries);
+                Assert.NotEmpty(auditVm.CriticalEvents);
+
+                var auditView = new AuditView { DataContext = auditVm };
+
+                foreach (var isDark in new[] { false, true })
+                {
+                    ThemeService.ApplyPalette(appResources, isDark);
+
+                    // Activity Log + search query + date preset filter chips + detail drawer
+                    auditVm.SelectActivityLogTabCommand.Execute(null);
+                    auditVm.SearchQuery = "Venta";
+                    auditVm.ApplyDatePresetCommand.Execute("Today");
+                    auditVm.SelectedAuditEvent = auditVm.AuditEvents.FirstOrDefault();
+                    Assert.True(auditVm.HasSearchQuery);
+                    Assert.True(auditVm.HasActiveFilters);
+                    MeasureAndLayout(auditView, width: 1280, height: 800);
+                    MeasureAndLayout(auditView, width: 960, height: 700);
+
+                    auditVm.ClearFiltersCommand.Execute(null);
+                    auditVm.SelectedAuditEvent = auditVm.AuditEvents.FirstOrDefault();
+                    Assert.True(auditVm.IsDetailDrawerOpen);
+                    MeasureAndLayout(auditView, width: 1280, height: 800);
+
+                    // By Employee tab
+                    auditVm.SelectByEmployeeTabCommand.Execute(null);
+                    MeasureAndLayout(auditView, width: 1280, height: 800);
+                    MeasureAndLayout(auditView, width: 960, height: 700);
+
+                    // Critical Operations tab with detail drawer
+                    auditVm.SelectCriticalOperationsTabCommand.Execute(null);
+                    auditVm.SelectedAuditEvent = auditVm.CriticalEvents.FirstOrDefault();
+                    MeasureAndLayout(auditView, width: 1280, height: 800);
+                    MeasureAndLayout(auditView, width: 960, height: 700);
+
+                    auditVm.CloseDetailDrawerCommand.Execute(null);
+                }
+
+                // Verify refined Light theme surface hierarchy (no pure-white surface glare) and WCAG AA >= 4.5:1.
+                ThemeService.ApplyPalette(appResources, isDark: false);
+
+                static Color BrushColor(ResourceDictionary r, string key) =>
+                    Assert.IsType<SolidColorBrush>(r[key]).Color;
+
+                var surface = BrushColor(appResources, "SurfaceWhiteBrush");
+                var pearl50 = BrushColor(appResources, "Pearl50Brush");
+                var pearl100 = BrushColor(appResources, "Pearl100Brush");
+                var appBg = Assert.IsType<LinearGradientBrush>(appResources["AppBackgroundBrush"]).GradientStops[0].Color;
+                var sidebarBg = Assert.IsType<LinearGradientBrush>(appResources["SidebarBackgroundBrush"]).GradientStops[0].Color;
+
+                Assert.NotEqual(Color.FromRgb(0xFF, 0xFF, 0xFF), surface);
+                Assert.NotEqual(surface, appBg);
+                Assert.NotEqual(appBg, sidebarBg);
+                Assert.NotEqual(surface, pearl50);
+
+                var aaPairs = new (string Name, Color Fg, Color Bg)[]
+                {
+                    ("TextPrimary / SurfaceWhite", BrushColor(appResources, "TextPrimaryBrush"), surface),
+                    ("TextPrimary / Sidebar", BrushColor(appResources, "TextPrimaryBrush"), sidebarBg),
+                    ("TextSecondary / SurfaceWhite", BrushColor(appResources, "TextSecondaryBrush"), surface),
+                    ("Stone600 / SurfaceWhite", BrushColor(appResources, "Stone600Brush"), surface),
+                    ("Stone600 / Pearl100", BrushColor(appResources, "Stone600Brush"), pearl100),
+                    ("Stone600 / Sidebar", BrushColor(appResources, "Stone600Brush"), sidebarBg),
+                    ("TextMuted / SurfaceWhite", BrushColor(appResources, "TextMutedBrush"), surface),
+                    ("TextSubtle / SurfaceWhite", BrushColor(appResources, "TextSubtleBrush"), surface),
+                    ("Warm700 / Warm100", BrushColor(appResources, "Warm700Brush"), BrushColor(appResources, "Warm100Brush")),
+                    ("OnAccent / PrimaryAction", BrushColor(appResources, "OnAccentBrush"), BrushColor(appResources, "PrimaryActionBrush")),
+                    ("SuccessText / SuccessBg", BrushColor(appResources, "SuccessTextBrush"), BrushColor(appResources, "SuccessBgBrush")),
+                    ("WarningText / WarningBg", BrushColor(appResources, "WarningTextBrush"), BrushColor(appResources, "WarningBgBrush")),
+                    ("DangerText / DangerBg", BrushColor(appResources, "DangerTextBrush"), BrushColor(appResources, "DangerBgBrush")),
+                    ("AuditReversalText / AuditReversalRowBg", BrushColor(appResources, "AuditReversalTextBrush"), BrushColor(appResources, "AuditReversalRowBgBrush")),
+                    ("AuditCancelText / AuditCancelRowBg", BrushColor(appResources, "AuditCancelTextBrush"), BrushColor(appResources, "AuditCancelRowBgBrush"))
+                };
+
+                foreach (var (name, fg, bg) in aaPairs)
+                {
+                    var ratio = ComputeWcagContrastRatio(fg, bg);
+                    Assert.True(ratio >= 4.5, $"{name} contrast ratio {ratio:F2}:1 failed WCAG AA (4.5:1 minimum).");
+                }
+            }
+            finally
+            {
+                ThemeService.ApplyPalette(System.Windows.Application.Current!.Resources, isDark: false);
+                AnimationHelper.ReducedMotionOverride = previousReducedMotion;
+            }
+        });
+    }
+
+    private static double ComputeWcagContrastRatio(Color c1, Color c2)
+    {
+        static double Channel(byte b)
+        {
+            var s = b / 255.0;
+            return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+        }
+
+        static double Luminance(Color c) =>
+            0.2126 * Channel(c.R) + 0.7152 * Channel(c.G) + 0.0722 * Channel(c.B);
+
+        var l1 = Luminance(c1);
+        var l2 = Luminance(c2);
+        return (Math.Max(l1, l2) + 0.05) / (Math.Min(l1, l2) + 0.05);
+    }
+
     private static void MeasureAndLayout(FrameworkElement element, double width, double height)
     {
         var target = element is Window window && window.Content is FrameworkElement content

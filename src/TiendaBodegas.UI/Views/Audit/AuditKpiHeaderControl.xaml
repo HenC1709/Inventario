@@ -177,7 +177,7 @@
                                 <TextBlock Text="Exportar vista filtrada"
                                            FontSize="11"
                                            FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Foreground="{DynamicResource Stone600Brush}"
                                            Margin="10,4,10,4" />
 
                                 <Button Command="{Binding ExportCsvCommand}"
@@ -185,19 +185,14 @@
                                         AutomationProperties.Name="Exportar eventos filtrados a CSV">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="32" />
+                                            <ColumnDefinition Width="26" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <Border Width="26" Height="26" CornerRadius="6"
-                                                Background="{DynamicResource AuditSaleBgBrush}"
-                                                BorderBrush="{DynamicResource AuditSaleBorderBrush}"
-                                                BorderThickness="1"
-                                                HorizontalAlignment="Left" VerticalAlignment="Center">
-                                            <Path Data="M 3,1.5 H 8.5 L 11,4 V 11.5 H 3 Z M 8,1.5 V 4.5 H 11 M 5,7 H 9 M 5,9.2 H 8"
-                                                  Stroke="{DynamicResource AuditSaleTextBrush}"
-                                                  StrokeThickness="1.25"
-                                                  Width="13" Height="13" Stretch="Uniform" />
-                                        </Border>
+                                        <Path Data="M 3,1.5 H 8.5 L 11,4 V 11.5 H 3 Z M 8,1.5 V 4.5 H 11 M 5,7 H 9 M 5,9.2 H 8"
+                                              Stroke="{DynamicResource Stone600Brush}"
+                                              StrokeThickness="1.35"
+                                              Width="14" Height="14" Stretch="Uniform"
+                                              HorizontalAlignment="Left" VerticalAlignment="Center" />
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                             <TextBlock Text="Exportar CSV (.csv)"
                                                        FontSize="12.5" FontWeight="SemiBold"
@@ -215,19 +210,14 @@
                                         AutomationProperties.Name="Exportar auditoría a libro de Excel">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="32" />
+                                            <ColumnDefinition Width="26" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <Border Width="26" Height="26" CornerRadius="6"
-                                                Background="{DynamicResource AuditInventoryBgBrush}"
-                                                BorderBrush="{DynamicResource AuditInventoryBorderBrush}"
-                                                BorderThickness="1"
-                                                HorizontalAlignment="Left" VerticalAlignment="Center">
-                                            <Path Data="M 2,2 H 11 V 11 H 2 Z M 2,5.5 H 11 M 5.5,2 V 11"
-                                                  Stroke="{DynamicResource AuditInventoryTextBrush}"
-                                                  StrokeThickness="1.25"
-                                                  Width="13" Height="13" Stretch="Uniform" />
-                                        </Border>
+                                        <Path Data="M 2,2 H 11 V 11 H 2 Z M 2,5.5 H 11 M 5.5,2 V 11"
+                                              Stroke="{DynamicResource Stone600Brush}"
+                                              StrokeThickness="1.35"
+                                              Width="14" Height="14" Stretch="Uniform"
+                                              HorizontalAlignment="Left" VerticalAlignment="Center" />
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                             <TextBlock Text="Exportar Excel (.xlsx)"
                                                        FontSize="12.5" FontWeight="SemiBold"
@@ -245,19 +235,14 @@
                                         AutomationProperties.Name="Exportar auditoría a documento PDF">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="32" />
+                                            <ColumnDefinition Width="26" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <Border Width="26" Height="26" CornerRadius="6"
-                                                Background="{DynamicResource AuditCancelBgBrush}"
-                                                BorderBrush="{DynamicResource AuditCancelBorderBrush}"
-                                                BorderThickness="1"
-                                                HorizontalAlignment="Left" VerticalAlignment="Center">
-                                            <Path Data="M 3,1.5 H 8.5 L 11,4 V 11.5 H 3 Z M 8,1.5 V 4.5 H 11 M 4.8,8 H 9.2"
-                                                  Stroke="{DynamicResource AuditCancelTextBrush}"
-                                                  StrokeThickness="1.25"
-                                                  Width="13" Height="13" Stretch="Uniform" />
-                                        </Border>
+                                        <Path Data="M 3,1.5 H 8.5 L 11,4 V 11.5 H 3 Z M 8,1.5 V 4.5 H 11 M 4.8,8 H 9.2"
+                                              Stroke="{DynamicResource Stone600Brush}"
+                                              StrokeThickness="1.35"
+                                              Width="14" Height="14" Stretch="Uniform"
+                                              HorizontalAlignment="Left" VerticalAlignment="Center" />
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                             <TextBlock Text="Exportar PDF (.pdf)"
                                                        FontSize="12.5" FontWeight="SemiBold"
@@ -275,7 +260,7 @@
                                 <TextBlock Text="Exportación integral portable"
                                            FontSize="11"
                                            FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Foreground="{DynamicResource Stone600Brush}"
                                            Margin="10,2,10,4" />
 
                                 <Button Command="{Binding ExportAuditPackageJsonCommand}"
@@ -283,21 +268,16 @@
                                         AutomationProperties.Name="Exportar paquete integral JSON de auditoría">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="32" />
+                                            <ColumnDefinition Width="26" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <Border Width="26" Height="26" CornerRadius="6"
-                                                Background="{DynamicResource AuditBgBrush}"
-                                                BorderBrush="{DynamicResource AuditBorderBrush}"
-                                                BorderThickness="1"
-                                                HorizontalAlignment="Left" VerticalAlignment="Center">
-                                            <Path Data="M 4.5,2 C 3,2 3,3.5 3,5 C 3,6 2,6.5 2,6.5 C 2,6.5 3,7 3,8 C 3,9.5 3,11 4.5,11 M 8.5,2 C 10,2 10,3.5 10,5 C 10,6 11,6.5 11,6.5 C 11,6.5 10,7 10,8 C 10,9.5 10,11 8.5,11"
-                                                  Stroke="{DynamicResource AuditTextBrush}"
-                                                  StrokeThickness="1.35"
-                                                  StrokeStartLineCap="Round"
-                                                  StrokeEndLineCap="Round"
-                                                  Width="13" Height="13" Stretch="Uniform" />
-                                        </Border>
+                                        <Path Data="M 4.5,2 C 3,2 3,3.5 3,5 C 3,6 2,6.5 2,6.5 C 2,6.5 3,7 3,8 C 3,9.5 3,11 4.5,11 M 8.5,2 C 10,2 10,3.5 10,5 C 10,6 11,6.5 11,6.5 C 11,6.5 10,7 10,8 C 10,9.5 10,11 8.5,11"
+                                              Stroke="{DynamicResource Stone600Brush}"
+                                              StrokeThickness="1.35"
+                                              StrokeStartLineCap="Round"
+                                              StrokeEndLineCap="Round"
+                                              Width="14" Height="14" Stretch="Uniform"
+                                              HorizontalAlignment="Left" VerticalAlignment="Center" />
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                             <TextBlock Text="Exportar paquete JSON (.json)"
                                                        FontSize="12.5" FontWeight="SemiBold"
@@ -321,184 +301,100 @@
                     BorderBrush="{DynamicResource Pearl300Brush}"
                     BorderThickness="1"
                     CornerRadius="12"
-                    Padding="14,10"
+                    Padding="14,11"
                     Margin="0,0,10,0">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <Grid Grid.Row="0">
-                        <TextBlock Text="Cuentas con GUID"
-                                   FontSize="12"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource Stone600Brush}"
-                                   VerticalAlignment="Center" />
-                        <Border Width="26" Height="26" CornerRadius="7"
-                                Background="{DynamicResource AuditNeutralBgBrush}"
-                                BorderBrush="{DynamicResource AuditNeutralBorderBrush}"
-                                BorderThickness="1"
-                                HorizontalAlignment="Right">
-                            <Path Data="M 6.5,5.5 A 2.2,2.2 0 1 1 6.5,1.1 A 2.2,2.2 0 1 1 6.5,5.5 M 2,11.5 C 2,9.2 4,7.8 6.5,7.8 C 9,7.8 11,9.2 11,11.5"
-                                  Stroke="{DynamicResource AuditNeutralTextBrush}"
-                                  StrokeThickness="1.4"
-                                  StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round"
-                                  Width="12" Height="12" Stretch="Uniform" />
-                        </Border>
-                    </Grid>
-                    <TextBlock Grid.Row="1"
-                               Text="{Binding AuditedUsersCount}"
+                <StackPanel>
+                    <TextBlock Text="Cuentas con GUID"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource Stone600Brush}" />
+                    <TextBlock Text="{Binding AuditedUsersCount}"
                                FontFamily="{DynamicResource DisplayFontFamily}"
                                FontSize="22"
                                FontWeight="Bold"
+                               Typography.NumeralAlignment="Tabular"
                                Foreground="{DynamicResource TextPrimaryBrush}"
-                               Margin="0,3,0,1" />
-                    <TextBlock Grid.Row="2"
-                               Text="Usuarios con trazabilidad activa"
-                               FontSize="11"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               Margin="0,4,0,2" />
+                    <TextBlock Text="Usuarios con trazabilidad activa"
+                               FontSize="11.5"
+                               Foreground="{DynamicResource Stone600Brush}"
                                TextTrimming="CharacterEllipsis" />
-                </Grid>
+                </StackPanel>
             </Border>
 
             <Border Background="{DynamicResource SurfaceWhiteBrush}"
                     BorderBrush="{DynamicResource Pearl300Brush}"
                     BorderThickness="1"
                     CornerRadius="12"
-                    Padding="14,10"
+                    Padding="14,11"
                     Margin="0,0,10,0">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <Grid Grid.Row="0">
-                        <TextBlock Text="Ventas del período"
-                                   FontSize="12"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource Stone600Brush}"
-                                   VerticalAlignment="Center" />
-                        <Border Width="26" Height="26" CornerRadius="7"
-                                Background="{DynamicResource AuditSaleBgBrush}"
-                                BorderBrush="{DynamicResource AuditSaleBorderBrush}"
-                                BorderThickness="1"
-                                HorizontalAlignment="Right">
-                            <Path Data="M 1.5,9.5 L 5,6 L 7.5,8.2 L 11.5,3 M 8.5,3 H 11.5 V 6"
-                                  Stroke="{DynamicResource AuditSaleTextBrush}"
-                                  StrokeThickness="1.5"
-                                  StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round"
-                                  StrokeLineJoin="Round"
-                                  Width="12" Height="12" Stretch="Uniform" />
-                        </Border>
-                    </Grid>
-                    <Viewbox Grid.Row="1" StretchDirection="DownOnly" HorizontalAlignment="Left" Height="27" Margin="0,3,0,1">
+                <StackPanel>
+                    <TextBlock Text="Ventas del período"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource Stone600Brush}" />
+                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Height="27" Margin="0,4,0,2">
                         <TextBlock Text="{Binding FormattedTotalSalesAmount}"
                                    FontFamily="{DynamicResource DisplayFontFamily}"
                                    FontSize="22"
                                    FontWeight="Bold"
+                                   Typography.NumeralAlignment="Tabular"
                                    Foreground="{DynamicResource TextPrimaryBrush}" />
                     </Viewbox>
-                    <TextBlock Grid.Row="2"
-                               Text="{Binding TotalSalesCount, StringFormat='{}{0} venta(s) contabilizadas'}"
-                               FontSize="11"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                    <TextBlock Text="{Binding TotalSalesCount, StringFormat='{}{0} venta(s) contabilizadas'}"
+                               FontSize="11.5"
+                               Foreground="{DynamicResource Stone600Brush}"
                                TextTrimming="CharacterEllipsis" />
-                </Grid>
+                </StackPanel>
             </Border>
 
             <Border Background="{DynamicResource SurfaceWhiteBrush}"
                     BorderBrush="{DynamicResource Pearl300Brush}"
                     BorderThickness="1"
                     CornerRadius="12"
-                    Padding="14,10"
+                    Padding="14,11"
                     Margin="0,0,10,0">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <Grid Grid.Row="0">
-                        <TextBlock Text="Ajustes de inventario"
-                                   FontSize="12"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource Stone600Brush}"
-                                   VerticalAlignment="Center" />
-                        <Border Width="26" Height="26" CornerRadius="7"
-                                Background="{DynamicResource AuditInventoryBgBrush}"
-                                BorderBrush="{DynamicResource AuditInventoryBorderBrush}"
-                                BorderThickness="1"
-                                HorizontalAlignment="Right">
-                            <Path Data="M 2,4.5 L 6.5,1.8 L 11,4.5 V 9.2 L 6.5,11.8 L 2,9.2 Z M 2,4.5 L 6.5,7.2 L 11,4.5 M 6.5,7.2 V 11.8"
-                                  Stroke="{DynamicResource AuditInventoryTextBrush}"
-                                  StrokeThickness="1.35"
-                                  StrokeLineJoin="Round"
-                                  Width="12" Height="12" Stretch="Uniform" />
-                        </Border>
-                    </Grid>
-                    <TextBlock Grid.Row="1"
-                               Text="{Binding TotalAdjustmentsCount}"
+                <StackPanel>
+                    <TextBlock Text="Ajustes de inventario"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource Stone600Brush}" />
+                    <TextBlock Text="{Binding TotalAdjustmentsCount}"
                                FontFamily="{DynamicResource DisplayFontFamily}"
                                FontSize="22"
                                FontWeight="Bold"
+                               Typography.NumeralAlignment="Tabular"
                                Foreground="{DynamicResource TextPrimaryBrush}"
-                               Margin="0,3,0,1" />
-                    <TextBlock Grid.Row="2"
-                               Text="Modificaciones y conteos de stock"
-                               FontSize="11"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               Margin="0,4,0,2" />
+                    <TextBlock Text="Modificaciones y conteos de stock"
+                               FontSize="11.5"
+                               Foreground="{DynamicResource Stone600Brush}"
                                TextTrimming="CharacterEllipsis" />
-                </Grid>
+                </StackPanel>
             </Border>
 
             <Border Background="{DynamicResource SurfaceWhiteBrush}"
-                    BorderBrush="{DynamicResource AuditBorderBrush}"
+                    BorderBrush="{DynamicResource Pearl300Brush}"
                     BorderThickness="1"
                     CornerRadius="12"
-                    Padding="14,10">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <Grid Grid.Row="0">
-                        <TextBlock Text="Eventos auditados"
-                                   FontSize="12"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource Stone600Brush}"
-                                   VerticalAlignment="Center" />
-                        <Border Width="26" Height="26" CornerRadius="7"
-                                Background="{DynamicResource AuditBgBrush}"
-                                BorderBrush="{DynamicResource AuditBorderBrush}"
-                                BorderThickness="1"
-                                HorizontalAlignment="Right">
-                            <Path Data="M 6.5,1.2 L 11.2,3.1 V 6.8 C 11.2,9.5 9.2,11.3 6.5,12.2 C 3.8,11.3 1.8,9.5 1.8,6.8 V 3.1 Z M 4.7,6.8 L 6,8.1 L 8.6,5.3"
-                                  Stroke="{DynamicResource AuditTextBrush}"
-                                  StrokeThickness="1.4"
-                                  StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round"
-                                  StrokeLineJoin="Round"
-                                  Width="12" Height="12" Stretch="Uniform" />
-                        </Border>
-                    </Grid>
-                    <TextBlock Grid.Row="1"
-                               Text="{Binding TotalEventsCount}"
+                    Padding="14,11">
+                <StackPanel>
+                    <TextBlock Text="Eventos auditados"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource Stone600Brush}" />
+                    <TextBlock Text="{Binding TotalEventsCount}"
                                FontFamily="{DynamicResource DisplayFontFamily}"
                                FontSize="22"
                                FontWeight="Bold"
-                               Foreground="{DynamicResource AuditTextBrush}"
-                               Margin="0,3,0,1" />
-                    <TextBlock Grid.Row="2"
-                               Text="{Binding CriticalEventsCount, StringFormat='{}{0} operación(es) crítica(s) en vista'}"
-                               FontSize="11"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               Typography.NumeralAlignment="Tabular"
+                               Foreground="{DynamicResource Warm700Brush}"
+                               Margin="0,4,0,2" />
+                    <TextBlock Text="{Binding CriticalEventsCount, StringFormat='{}{0} operación(es) crítica(s) en vista'}"
+                               FontSize="11.5"
+                               Foreground="{DynamicResource Stone600Brush}"
                                TextTrimming="CharacterEllipsis" />
-                </Grid>
+                </StackPanel>
             </Border>
         </UniformGrid>
     </StackPanel>

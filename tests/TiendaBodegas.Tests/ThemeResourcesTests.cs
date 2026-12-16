@@ -40,13 +40,13 @@ public class ThemeResourcesTests
                 };
 
                 var pearlBrush = Assert.IsType<SolidColorBrush>(colors["Pearl100Brush"]);
-                Assert.Equal(Color.FromRgb(0xF9, 0xF7, 0xF4), pearlBrush.Color);
+                Assert.Equal(Color.FromRgb(0xEC, 0xEA, 0xE4), pearlBrush.Color);
 
                 var warmBrush = Assert.IsType<SolidColorBrush>(colors["Warm500Brush"]);
-                Assert.Equal(Color.FromRgb(0xC8, 0x6D, 0x44), warmBrush.Color);
+                Assert.Equal(Color.FromRgb(0xA3, 0x5D, 0x43), warmBrush.Color);
 
                 var coolBrush = Assert.IsType<SolidColorBrush>(colors["Cool600Brush"]);
-                Assert.Equal(Color.FromRgb(0x1E, 0x4E, 0x79), coolBrush.Color);
+                Assert.Equal(Color.FromRgb(0x23, 0x52, 0x7A), coolBrush.Color);
 
                 Assert.IsType<LinearGradientBrush>(colors["AppBackgroundBrush"]);
                 Assert.IsType<LinearGradientBrush>(colors["SidebarBackgroundBrush"]);

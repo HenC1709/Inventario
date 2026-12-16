@@ -47,8 +47,8 @@ public class AuditViewRefactorTests : IDisposable
                 };
 
                 // Light defaults loaded from Colors.xaml
-                Assert.Equal(Color.FromRgb(0x9A, 0x34, 0x12), Assert.IsType<SolidColorBrush>(colors["AuditTextBrush"]).Color);
-                Assert.Equal(Color.FromRgb(0x0E, 0x66, 0x48), Assert.IsType<SolidColorBrush>(colors["AuditSaleTextBrush"]).Color);
+                Assert.Equal(Color.FromRgb(0x72, 0x3A, 0x25), Assert.IsType<SolidColorBrush>(colors["AuditTextBrush"]).Color);
+                Assert.Equal(Color.FromRgb(0x1D, 0x5E, 0x43), Assert.IsType<SolidColorBrush>(colors["AuditSaleTextBrush"]).Color);
 
                 // Dark theme palette switch via ThemeService
                 ThemeService.ApplyPalette(colors, isDark: true);
@@ -65,8 +65,8 @@ public class AuditViewRefactorTests : IDisposable
 
                 // Switch back to Light mode cleanly
                 ThemeService.ApplyPalette(colors, isDark: false);
-                Assert.Equal(Color.FromRgb(0xB4, 0x4B, 0x12), Assert.IsType<SolidColorBrush>(colors["AuditAccentBrush"]).Color);
-                Assert.Equal(Color.FromRgb(0xD5, 0xF5, 0xE7), Assert.IsType<SolidColorBrush>(colors["AuditSaleRowBgBrush"]).Color);
+                Assert.Equal(Color.FromRgb(0xA3, 0x5D, 0x43), Assert.IsType<SolidColorBrush>(colors["AuditAccentBrush"]).Color);
+                Assert.Equal(Color.FromRgb(0xEA, 0xF3, 0xEE), Assert.IsType<SolidColorBrush>(colors["AuditSaleRowBgBrush"]).Color);
             }
             catch (Exception ex)
             {

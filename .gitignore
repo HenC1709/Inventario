@@ -13,3 +13,4 @@ graphify-out/
 .local/test-db/
 *.db-wal
 *.db-shm
+RESUMEN_SESION_E7.md

@@ -45,9 +45,9 @@
                                     <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Cool500Brush}" />
                                 </Trigger>
                                 <Trigger Property="Tag" Value="Selected">
-                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AuditBgBrush}" />
-                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AuditBorderBrush}" />
-                                    <Setter Property="Foreground" Value="{DynamicResource AuditTextBrush}" />
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Warm100Brush}" />
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Warm200Brush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Warm700Brush}" />
                                     <Setter Property="FontWeight" Value="SemiBold" />
                                 </Trigger>
                                 <Trigger Property="IsKeyboardFocused" Value="True">
@@ -87,7 +87,7 @@
                           IsHitTestVisible="False" />
                     <Button Command="{Binding ClearSearchCommand}"
                             Visibility="{Binding HasSearchQuery, Converter={StaticResource BoolToVisibility}}"
-                            Style="{StaticResource AuditIconDismissButtonStyle}"
+                            Style="{StaticResource TableIconButtonStyle}"
                             Width="22" Height="22"
                             HorizontalAlignment="Right" VerticalAlignment="Center"
                             Margin="0,0,5,0"
@@ -165,7 +165,7 @@
                     <TextBlock Text="Período rápido:"
                                FontSize="11.5"
                                FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               Foreground="{DynamicResource Stone600Brush}"
                                VerticalAlignment="Center"
                                Margin="2,0,8,0" />
 
@@ -274,8 +274,8 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Background="{DynamicResource Cool50Brush}"
-                                    BorderBrush="{DynamicResource Cool200Brush}"
+                            <Border Background="{DynamicResource Pearl100Brush}"
+                                    BorderBrush="{DynamicResource Pearl300Brush}"
                                     BorderThickness="1"
                                     CornerRadius="7"
                                     Padding="8,3"
@@ -284,7 +284,7 @@
                                     <TextBlock Text="{Binding Label, StringFormat='{}{0}: '}"
                                                FontSize="11.5"
                                                FontWeight="SemiBold"
-                                               Foreground="{DynamicResource Cool700Brush}" />
+                                               Foreground="{DynamicResource Stone600Brush}" />
                                     <TextBlock Text="{Binding Value}"
                                                FontSize="11.5"
                                                Foreground="{DynamicResource TextPrimaryBrush}"
@@ -293,13 +293,13 @@
                                                ToolTip="{Binding Value}" />
                                     <Button Command="{Binding DataContext.RemoveFilterChipCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                             CommandParameter="{Binding}"
-                                            Style="{StaticResource AuditIconDismissButtonStyle}"
+                                            Style="{StaticResource TableIconButtonStyle}"
                                             Width="18" Height="18"
                                             Margin="5,0,0,0"
                                             ToolTip="Quitar este filtro"
                                             AutomationProperties.Name="Quitar filtro activo">
                                         <Path Data="M 1,1 L 6,6 M 6,1 L 1,6"
-                                              Stroke="{DynamicResource Cool700Brush}"
+                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                               StrokeThickness="1.5"
                                               StrokeStartLineCap="Round"
                                               StrokeEndLineCap="Round"

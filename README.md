@@ -7,7 +7,8 @@ Aplicación de escritorio para Windows (`.NET 10` / `WPF`) orientada a la gesti�
 ## Características principales
 
 - **Arquitectura Clean Architecture + MVVM:** separación estricta entre `Domain`, `Application`, `Infrastructure` y `UI` (`CommunityToolkit.Mvvm` + `Microsoft.Extensions.DependencyInjection`), con control de acceso por roles (`Administrator` / `Seller`) aplicado en la capa de servicios (*fail-closed*).
-- **Autenticación local y recuperación segura:** pantalla Split-Screen de acceso, instalación inicial del administrador único con moneda base, hash `PBKDF2`, gestión de empleados en `Ajustes`, clave maestra de recuperación con hash, bloqueo progresivo y rotación de un solo uso (`AUD-001`), tema Claro/Oscuro y Licencia MIT (`LICENSE`).
+- **Dashboard analítico e identidad visual sobria (E7):** gráficos nativos WPF de tendencia de ventas (`7D`, `30D`, `90D`), distribución por medio de pago y top 5 productos con alcance por rol, barra lateral unificada con acento terracota único, tema Claro en piedra cálida sin blanco puro (contraste WCAG AA `>= 4.5:1` y filas alternas en tablas) y tema Oscuro preservado.
+- **Autenticación local y recuperación segura:** pantalla Split-Screen de acceso depurada, instalación inicial del administrador único con moneda base, hash `PBKDF2`, gestión de empleados en `Ajustes`, clave maestra de recuperación con hash, bloqueo progresivo y rotación de un solo uso (`AUD-001`), tema Claro/Oscuro y Licencia MIT (`LICENSE`).
 - **Inventario unificado y combos de mercado:** 4 tarjetas KPI interactivas, barra de herramientas compacta con buscador siempre visible, panel desplegable de filtros (categoría, estado de stock y proveedor) con contador activo y limpieza rápida, menús agrupados de **Exportar** (`CSV` RFC-4180 y `Excel .xlsx`) y **Códigos** (`QR` y `códigos de barras`), armado independiente de **Combo de mercado** con vista previa en vivo de descuento por componente, bloqueo por stock insuficiente y descuento atómico al crear el producto combo, ordenamiento multipágina y paginación adaptativa al alto de ventana.
 - **Códigos QR y códigos de barras:** generación e impresión de etiquetas `Code 128` y `EAN-13` (hojas PDF y etiquetas térmicas) y códigos QR autenticados con `HMAC-SHA256` (`QRCoder`), además de lectura por lector USB, entrada manual o imagen `PNG`/`JPG` (`ZXing.Net`).
 - **Directorio de proveedores:** códigos `PRV-XX`, estados (`Activo` / `En revisión`), formularios validados con `INotifyDataErrorInfo` y bloqueo de eliminación cuando existen productos vinculados.
@@ -50,7 +51,7 @@ Aplicación de escritorio para Windows (`.NET 10` / `WPF`) orientada a la gesti�
 - `src/TiendaBodegas.Application`: servicios de negocio (`AuthManager`, `CatalogManager`, `DispatchManager`, `EmployeeAuditManager`, `InventoryManager`, `QrScannerManager`, `SettingsManager`, `StoreCreditManager`, `UserManager`), validadores y utilidades (`MonetaryInputParser`, `PaymentMethodCatalog`, `ProofFileValidator`, `QrPayloadBuilder`, `RolePermissions`, `InventoryCsvExporter`), DTOs e interfaces.
 - `src/TiendaBodegas.Infrastructure`: resolución de rutas de usuario (`AppDataPaths`), SQLite (`SqliteDataContext`, `SqliteSchemaMigrator` v20, `SqliteUnitOfWork`, repositorios SQLite, `SqliteBackupService`, `JsonToSqliteMigrator`), almacenamiento aislado de comprobantes (`LocalProofStorageService`), códigos QR/barras (`QrCoderService`, `ZxingQrImageReader`, `ZxingBarcodeService`), exportación PDF (`QuestPdfExportService`), exportación Excel (`ClosedXmlExcelExportService`), tasa de cambio (`DailyExchangeRateService`) y logging (`SerilogAppLogger`).
 - `src/TiendaBodegas.UI`: proyecto WPF (`StockFlow.exe`, `net10.0-windows`, v`1.1.0`) con temas Claro/Oscuro (`Themes/`, `IThemeService`/`ThemeService`), comportamientos (`Behaviors/`), convertidores (`Converters/`), impresión térmica (`WpfPrinterService`), visor interno de comprobantes (`ImagePreviewWindow`), manejo global de errores (`App.xaml.cs`), ViewModels y vistas XAML.
-- `tests/TiendaBodegas.Tests`: suite automatizada `xUnit` (`261/261` pruebas en `39` clases, `0` advertencias y `0` errores).
+- `tests/TiendaBodegas.Tests`: suite automatizada `xUnit` (`337/337` pruebas en `54` archivos, incluyendo pruebas de regresión visual WPF en STA en temas Claro y Oscuro y verificación programática de contraste WCAG AA, `0` advertencias y `0` errores).
 - `installer/StockFlow.iss` y `scripts/publish-release.ps1`: automatización de publicación Release, paquete portable `.zip` e instalador Windows con Inno Setup 6.
 - `AUDIT_REPORT.md`: informe completo de la auditoría técnica (35 hallazgos confirmados, 3 potenciales y 11 controles conformes).
 
@@ -77,7 +78,7 @@ dotnet build TiendaBodegas.slnx
 # Ejecutar la aplicación WPF (StockFlow)
 dotnet run --project src/TiendaBodegas.UI
 
-# Ejecutar todas las pruebas automatizadas (261/261)
+# Ejecutar todas las pruebas automatizadas (337/337)
 dotnet test TiendaBodegas.slnx
 ```
 
@@ -119,8 +120,8 @@ Salidas generadas en `artifacts/release/`:
 - [x] **E4.** Autenticación local, usuarios y roles reales (`Administrator` / `Seller`), tema Claro/Oscuro y **Licencia MIT** (`LICENSE`).
 - [x] **E5 (Códigos QR y de barras).** Generación y lectura de códigos QR autenticados con `HMAC-SHA256` (`QRCoder` + `ZXing.Net`) y estudio/escáner de códigos de barras `Code 128` / `EAN-13`.
 - [x] **UX Inventario y Crédito Propio.** Refactorización visual de la barra de acciones y filtros agrupados de **Inventario** (menús **Exportar**, **Códigos** y **Filtros**), corrección de bordes redondeados en botones, selector `CC`/`PPT` obligatorio, cuotas diferidas (`Mensual` 1–12 / `Quincenal` 1–24), monto mínimo `$300.000 COP` y separador de miles automático con punto.
+- [x] **E7 (Analítica avanzada y depuración visual).** Gráficos nativos WPF en el Dashboard (`7D`, `30D`, `90D`, mix de medios de pago y top 5 productos), depuración visual transversal en 5 lotes, refinamiento centralizado del tema Claro en piedra cálida (WCAG AA `>= 4.5:1`) y pruebas visuales WPF en STA (`337/337` en verde).
 - [ ] **E2.** Soporte multi-bodega / sucursales o motor SQL cliente-servidor.
-- [ ] **E5 (Analítica avanzada).** Gráficos estadísticos avanzados en el Dashboard.
 - [ ] **E6.** Versión web.
 
 ---

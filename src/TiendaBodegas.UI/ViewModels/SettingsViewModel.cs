@@ -167,12 +167,12 @@ public partial class SettingsViewModel : ValidatableViewModel, IDisposable
     /// <summary>
     /// Gets the page title displayed in the settings header.
     /// </summary>
-    public string Title => "Ajustes del Sistema";
+    public string Title => "Ajustes";
 
     /// <summary>
     /// Gets the subtitle describing the settings section.
     /// </summary>
-    public string Subtitle => "Preferencias de la aplicación de escritorio";
+    public string Subtitle => "Configuración del negocio, pagos, respaldos y equipo";
 
     /// <summary>
     /// Gets a value indicating whether an exchange-rate preview notice is currently visible.
@@ -187,7 +187,7 @@ public partial class SettingsViewModel : ValidatableViewModel, IDisposable
     /// <summary>
     /// Gets the primary save button caption reflecting busy state.
     /// </summary>
-    public string SaveButtonText => IsBusy ? "Convirtiendo y guardando..." : "Guardar Cambios";
+    public string SaveButtonText => IsBusy ? "Convirtiendo y guardando..." : "Guardar cambios";
 
     /// <summary>
     /// Gets the active per-user directory hosting the database, backups, and diagnostic logs.
@@ -207,7 +207,7 @@ public partial class SettingsViewModel : ValidatableViewModel, IDisposable
     /// <summary>
     /// Gets the application version and persistence summary caption.
     /// </summary>
-    public string AppVersionText => "StockFlow v1.1.0 · Persistencia SQLite local · Todos los derechos reservados";
+    public string AppVersionText => "StockFlow v1.1.0 · Almacenamiento local";
 
     /// <summary>
     /// Initializes a new instance of <see cref="SettingsViewModel"/> and loads current settings.
