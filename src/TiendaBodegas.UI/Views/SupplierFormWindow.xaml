@@ -10,10 +10,18 @@
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
+        FontFamily="{StaticResource AppFontFamily}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
         FocusManager.FocusedElement="{Binding ElementName=NameTextBox}">
     <Grid Margin="16">
-        <Border Style="{StaticResource ModalSurfaceBorderStyle}"
-                Effect="{StaticResource ModalShadowEffect}">
+        <Border Background="{DynamicResource SurfaceWhiteBrush}"
+                CornerRadius="16"
+                Effect="{StaticResource ModalShadowEffect}"
+                IsHitTestVisible="False" />
+        <Border Style="{StaticResource ModalSurfaceBorderStyle}">
             <StackPanel>
                 <Border Style="{StaticResource ModalHeaderBorderStyle}">
                     <Grid>
@@ -28,7 +36,8 @@
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Center"
                                 Style="{StaticResource ModalCloseButtonStyle}"
-                                ToolTip="Cerrar">
+                                ToolTip="Cerrar"
+                                AutomationProperties.Name="Cerrar ventana">
                             <Path Data="M 1,1 L 11,11 M 11,1 L 1,11"
                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                   StrokeThickness="1.8"
@@ -53,6 +62,7 @@
                             <TextBlock Text="CÓDIGO (OPCIONAL)" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,5" />
                             <TextBox Text="{Binding Code, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
                                      Tag="Auto: PRV-XX"
+                                     AutomationProperties.Name="Código de proveedor"
                                      Style="{StaticResource ModernTextBoxStyle}" />
                             <TextBlock Text="{Binding CodeError}" Style="{StaticResource FieldErrorTextStyle}" />
                         </StackPanel>
@@ -63,6 +73,7 @@
                                       SelectedValue="{Binding SelectedStatus, Mode=TwoWay}"
                                       SelectedValuePath="Status"
                                       DisplayMemberPath="Label"
+                                      AutomationProperties.Name="Estado del proveedor"
                                       Style="{StaticResource ModernComboBoxStyle}" />
                         </StackPanel>
                     </Grid>
@@ -70,19 +81,22 @@
                     <TextBlock Text="RAZÓN SOCIAL" Style="{StaticResource FieldLabelTextStyle}" Margin="0,14,0,5" />
                     <TextBox x:Name="NameTextBox"
                              Text="{Binding Name, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                             Tag="Ej. Distribuidora del Norte S.A."
+                             Tag="Nombre o razón social"
+                             AutomationProperties.Name="Razón social del proveedor"
                              Style="{StaticResource ModernTextBoxStyle}" />
                     <TextBlock Text="{Binding NameError}" Style="{StaticResource FieldErrorTextStyle}" />
 
                     <TextBlock Text="CONTACTO" Style="{StaticResource FieldLabelTextStyle}" Margin="0,14,0,5" />
                     <TextBox Text="{Binding Contact, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                             Tag="Ej. contacto@distnorte.com"
+                             Tag="Correo o teléfono"
+                             AutomationProperties.Name="Contacto del proveedor"
                              Style="{StaticResource ModernTextBoxStyle}" />
                     <TextBlock Text="{Binding ContactError}" Style="{StaticResource FieldErrorTextStyle}" />
 
                     <TextBlock Text="CATEGORÍA PRINCIPAL" Style="{StaticResource FieldLabelTextStyle}" Margin="0,14,0,5" />
                     <TextBox Text="{Binding MainCategory, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                             Tag="Ej. Alimentos"
+                             Tag="Categoría principal"
+                             AutomationProperties.Name="Categoría principal del proveedor"
                              Style="{StaticResource ModernTextBoxStyle}" />
                     <TextBlock Text="{Binding MainCategoryError}" Style="{StaticResource FieldErrorTextStyle}" />
 
