@@ -228,117 +228,6 @@
             </Setter>
         </Style>
 
-        <Style x:Key="SidebarColorNavButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource AuditNeutralBgBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource AuditNeutralBorderBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource AuditNeutralTextBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="FontFamily" Value="{StaticResource DisplayFontFamily}" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Padding" Value="10,8" />
-            <Setter Property="Margin" Value="0,2.5" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Grid SnapsToDevicePixels="True" UseLayoutRounding="True">
-                            <Border x:Name="NavBorder"
-                                    Background="Transparent"
-                                    BorderBrush="Transparent"
-                                    BorderThickness="1"
-                                    CornerRadius="10"
-                                    SnapsToDevicePixels="True">
-                                <Grid>
-                                    <Border x:Name="ActiveIndicator"
-                                            Width="3.5"
-                                            Margin="0,7,0,7"
-                                            CornerRadius="2"
-                                            Background="Transparent"
-                                            HorizontalAlignment="Left"
-                                            VerticalAlignment="Stretch"
-                                            RenderTransformOrigin="0.5,0.5">
-                                        <Border.RenderTransform>
-                                            <ScaleTransform ScaleY="0.25" />
-                                        </Border.RenderTransform>
-                                    </Border>
-                                    <ContentPresenter x:Name="NavContent"
-                                                      Margin="{TemplateBinding Padding}"
-                                                      HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                                      VerticalAlignment="Center">
-                                        <ContentPresenter.RenderTransform>
-                                            <TranslateTransform X="0" />
-                                        </ContentPresenter.RenderTransform>
-                                    </ContentPresenter>
-                                </Grid>
-                            </Border>
-                            <Border x:Name="FocusRing"
-                                    CornerRadius="10"
-                                    BorderThickness="2"
-                                    BorderBrush="{TemplateBinding Foreground}"
-                                    Visibility="Collapsed"
-                                    IsHitTestVisible="False" />
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="NavBorder" Property="Background" Value="{DynamicResource Pearl200Brush}" />
-                                <Trigger.EnterActions>
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="NavContent"
-                                                             Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)"
-                                                             To="3" Duration="0:0:0.08">
-                                                <DoubleAnimation.EasingFunction>
-                                                    <CubicEase EasingMode="EaseOut" />
-                                                </DoubleAnimation.EasingFunction>
-                                            </DoubleAnimation>
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </Trigger.EnterActions>
-                                <Trigger.ExitActions>
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="NavContent"
-                                                             Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)"
-                                                             To="0" Duration="0:0:0.08">
-                                                <DoubleAnimation.EasingFunction>
-                                                    <CubicEase EasingMode="EaseOut" />
-                                                </DoubleAnimation.EasingFunction>
-                                            </DoubleAnimation>
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </Trigger.ExitActions>
-                            </Trigger>
-                            <Trigger Property="Tag" Value="Active">
-                                <Setter TargetName="NavBorder" Property="Background" Value="{Binding Background, RelativeSource={RelativeSource TemplatedParent}}" />
-                                <Setter TargetName="NavBorder" Property="BorderBrush" Value="{Binding BorderBrush, RelativeSource={RelativeSource TemplatedParent}}" />
-                                <Setter TargetName="ActiveIndicator" Property="Background" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}" />
-                                <Setter Property="FontWeight" Value="Bold" />
-                                <Trigger.EnterActions>
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="ActiveIndicator"
-                                                             Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleY)"
-                                                             From="0.35" To="1.0" Duration="0:0:0.11">
-                                                <DoubleAnimation.EasingFunction>
-                                                    <CubicEase EasingMode="EaseOut" />
-                                                </DoubleAnimation.EasingFunction>
-                                            </DoubleAnimation>
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </Trigger.EnterActions>
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <Style x:Key="ToastCloseButtonStyle" TargetType="Button">
             <Setter Property="Width" Value="22" />
             <Setter Property="Height" Value="22" />
@@ -423,15 +312,12 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Navegación Principal con Iconos Semánticos por Módulo -->
+                <!-- Navegación Principal: neutra en reposo, un único acento terracota para la selección activa -->
                 <StackPanel DockPanel.Dock="Top" Margin="10,12,10,0">
-                    <!-- DASHBOARD -->
                     <Button Command="{Binding ShowDashboardCommand}"
-                            Background="{DynamicResource Cool50Brush}"
-                            BorderBrush="{DynamicResource Cool200Brush}"
-                            Foreground="{DynamicResource Cool700Brush}">
+                            AutomationProperties.Name="Dashboard">
                         <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource SidebarColorNavButtonStyle}">
+                            <Style TargetType="Button" BasedOn="{StaticResource SidebarNavButtonStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsDashboardActive}" Value="True">
                                         <Setter Property="Tag" Value="Active" />
@@ -440,26 +326,20 @@
                             </Style>
                         </Button.Style>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Width="28" Height="28" CornerRadius="7" BorderThickness="1" Margin="0,0,10,0"
-                                    Background="{Binding Background, RelativeSource={RelativeSource AncestorType=Button}}"
-                                    BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Button}}">
-                                <Path Data="M 1,1 H 6.5 V 6.5 H 1 Z M 9.5,1 H 15 V 6.5 H 9.5 Z M 1,9.5 H 6.5 V 15 H 1 Z M 9.5,9.5 H 15 V 15 H 9.5 Z"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1.5"
-                                      StrokeLineJoin="Round"
-                                      Width="13" Height="13" Stretch="Uniform" />
-                            </Border>
-                            <TextBlock Text="DASHBOARD" VerticalAlignment="Center" />
+                            <Path Data="M 1,1 H 6.5 V 6.5 H 1 Z M 9.5,1 H 15 V 6.5 H 9.5 Z M 1,9.5 H 6.5 V 15 H 1 Z M 9.5,9.5 H 15 V 15 H 9.5 Z"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.5"
+                                  StrokeLineJoin="Round"
+                                  Width="15" Height="15" Stretch="Uniform"
+                                  Margin="0,0,11,0" />
+                            <TextBlock Text="Dashboard" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
-                    <!-- INVENTARIO (Azul suave) -->
                     <Button Command="{Binding ShowInventoryCommand}"
-                            Background="{DynamicResource AuditInventoryBgBrush}"
-                            BorderBrush="{DynamicResource AuditInventoryBorderBrush}"
-                            Foreground="{DynamicResource AuditInventoryTextBrush}">
+                            AutomationProperties.Name="Inventario">
                         <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource SidebarColorNavButtonStyle}">
+                            <Style TargetType="Button" BasedOn="{StaticResource SidebarNavButtonStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsInventoryActive}" Value="True">
                                         <Setter Property="Tag" Value="Active" />
@@ -467,42 +347,22 @@
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
-                        <Grid>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Border Width="28" Height="28" CornerRadius="7" BorderThickness="1" Margin="0,0,10,0"
-                                        Background="{Binding Background, RelativeSource={RelativeSource AncestorType=Button}}"
-                                        BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Button}}">
-                                    <Path Data="M 2,5 L 8,1.5 L 14,5 V 11.5 L 8,15 L 2,11.5 Z M 2,5 L 8,8.5 L 14,5 M 8,8.5 V 15"
-                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                          StrokeThickness="1.45"
-                                          StrokeLineJoin="Round"
-                                          Width="14" Height="14" Stretch="Uniform" />
-                                </Border>
-                                <TextBlock Text="INVENTARIO" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <Border HorizontalAlignment="Right"
-                                    VerticalAlignment="Center"
-                                    CornerRadius="8"
-                                    Padding="8,2"
-                                    Background="{DynamicResource AuditInventoryBgBrush}"
-                                    BorderBrush="{DynamicResource AuditInventoryBorderBrush}"
-                                    BorderThickness="1">
-                                <TextBlock Text="{Binding InventoryCount}"
-                                           FontSize="11"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource AuditInventoryTextBrush}" />
-                            </Border>
-                        </Grid>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="M 2,5 L 8,1.5 L 14,5 V 11.5 L 8,15 L 2,11.5 Z M 2,5 L 8,8.5 L 14,5 M 8,8.5 V 15"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.45"
+                                  StrokeLineJoin="Round"
+                                  Width="15" Height="15" Stretch="Uniform"
+                                  Margin="0,0,11,0" />
+                            <TextBlock Text="Inventario" VerticalAlignment="Center" />
+                        </StackPanel>
                     </Button>
 
-                    <!-- PROVEEDORES (Ámbar) -->
                     <Button Command="{Binding ShowSuppliersCommand}"
                             Visibility="{Binding CanAccessSuppliers, Converter={StaticResource BoolToVisibility}}"
-                            Background="{DynamicResource AuditReversalBgBrush}"
-                            BorderBrush="{DynamicResource AuditReversalBorderBrush}"
-                            Foreground="{DynamicResource AuditReversalTextBrush}">
+                            AutomationProperties.Name="Proveedores">
                         <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource SidebarColorNavButtonStyle}">
+                            <Style TargetType="Button" BasedOn="{StaticResource SidebarNavButtonStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsSuppliersActive}" Value="True">
                                         <Setter Property="Tag" Value="Active" />
@@ -511,26 +371,20 @@
                             </Style>
                         </Button.Style>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Width="28" Height="28" CornerRadius="7" BorderThickness="1" Margin="0,0,10,0"
-                                    Background="{Binding Background, RelativeSource={RelativeSource AncestorType=Button}}"
-                                    BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Button}}">
-                                <Path Data="M 2,13.5 V 4.5 L 8,1.8 L 14,4.5 V 13.5 Z M 5.5,13.5 V 9 H 10.5 V 13.5 M 5.5,6.2 H 6.5 M 9.5,6.2 H 10.5"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1.45"
-                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                      Width="14" Height="14" Stretch="Uniform" />
-                            </Border>
-                            <TextBlock Text="PROVEEDORES" VerticalAlignment="Center" />
+                            <Path Data="M 2,13.5 V 4.5 L 8,1.8 L 14,4.5 V 13.5 Z M 5.5,13.5 V 9 H 10.5 V 13.5 M 5.5,6.2 H 6.5 M 9.5,6.2 H 10.5"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.45"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                  Width="15" Height="15" Stretch="Uniform"
+                                  Margin="0,0,11,0" />
+                            <TextBlock Text="Proveedores" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
-                    <!-- VENTAS (Verde suave) -->
                     <Button Command="{Binding ShowSalesCommand}"
-                            Background="{DynamicResource AuditSaleBgBrush}"
-                            BorderBrush="{DynamicResource AuditSaleBorderBrush}"
-                            Foreground="{DynamicResource AuditSaleTextBrush}">
+                            AutomationProperties.Name="Ventas">
                         <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource SidebarColorNavButtonStyle}">
+                            <Style TargetType="Button" BasedOn="{StaticResource SidebarNavButtonStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsSalesActive}" Value="True">
                                         <Setter Property="Tag" Value="Active" />
@@ -539,26 +393,20 @@
                             </Style>
                         </Button.Style>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Width="28" Height="28" CornerRadius="7" BorderThickness="1" Margin="0,0,10,0"
-                                    Background="{Binding Background, RelativeSource={RelativeSource AncestorType=Button}}"
-                                    BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Button}}">
-                                <Path Data="M 1.5,2.5 H 3.5 L 5,9.5 H 12.2 L 13.8,4.8 H 4.2 M 6,12.2 A 1,1 0 1 1 6,14.2 A 1,1 0 1 1 6,12.2 M 11.2,12.2 A 1,1 0 1 1 11.2,14.2 A 1,1 0 1 1 11.2,12.2"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1.45"
-                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                      Width="14" Height="14" Stretch="Uniform" />
-                            </Border>
-                            <TextBlock Text="VENTAS" VerticalAlignment="Center" />
+                            <Path Data="M 1.5,2.5 H 3.5 L 5,9.5 H 12.2 L 13.8,4.8 H 4.2 M 6,12.2 A 1,1 0 1 1 6,14.2 A 1,1 0 1 1 6,12.2 M 11.2,12.2 A 1,1 0 1 1 11.2,14.2 A 1,1 0 1 1 11.2,12.2"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.45"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                  Width="15" Height="15" Stretch="Uniform"
+                                  Margin="0,0,11,0" />
+                            <TextBlock Text="Ventas" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
-                    <!-- ENVÍOS (Turquesa) -->
                     <Button Command="{Binding ShowDispatchesCommand}"
-                            Background="{DynamicResource AuditDispatchBgBrush}"
-                            BorderBrush="{DynamicResource AuditDispatchBorderBrush}"
-                            Foreground="{DynamicResource AuditDispatchTextBrush}">
+                            AutomationProperties.Name="Envíos">
                         <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource SidebarColorNavButtonStyle}">
+                            <Style TargetType="Button" BasedOn="{StaticResource SidebarNavButtonStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsDispatchesActive}" Value="True">
                                         <Setter Property="Tag" Value="Active" />
@@ -568,40 +416,35 @@
                         </Button.Style>
                         <Grid>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Border Width="28" Height="28" CornerRadius="7" BorderThickness="1" Margin="0,0,10,0"
-                                        Background="{Binding Background, RelativeSource={RelativeSource AncestorType=Button}}"
-                                        BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Button}}">
-                                    <Path Data="M 1,4 H 10 V 11.5 H 1 Z M 10,6.2 H 13.3 L 15,8.2 V 11.5 H 10 M 4,13 A 1.4,1.4 0 1 1 4,10.2 A 1.4,1.4 0 1 1 4,13 M 12.4,13 A 1.4,1.4 0 1 1 12.4,10.2 A 1.4,1.4 0 1 1 12.4,13"
-                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                          StrokeThickness="1.45"
-                                          StrokeLineJoin="Round"
-                                          Width="14" Height="14" Stretch="Uniform" />
-                                </Border>
-                                <TextBlock Text="ENVÍOS" VerticalAlignment="Center" />
+                                <Path Data="M 1,4 H 10 V 11.5 H 1 Z M 10,6.2 H 13.3 L 15,8.2 V 11.5 H 10 M 4,13 A 1.4,1.4 0 1 1 4,10.2 A 1.4,1.4 0 1 1 4,13 M 12.4,13 A 1.4,1.4 0 1 1 12.4,10.2 A 1.4,1.4 0 1 1 12.4,13"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.45"
+                                      StrokeLineJoin="Round"
+                                      Width="15" Height="15" Stretch="Uniform"
+                                      Margin="0,0,11,0" />
+                                <TextBlock Text="Envíos" VerticalAlignment="Center" />
                             </StackPanel>
                             <Border HorizontalAlignment="Right"
                                     VerticalAlignment="Center"
-                                    CornerRadius="8"
-                                    Padding="8,2"
-                                    Background="{DynamicResource AuditDispatchBgBrush}"
-                                    BorderBrush="{DynamicResource AuditDispatchBorderBrush}"
+                                    CornerRadius="6"
+                                    Padding="7,1.5"
+                                    Background="{DynamicResource WarningBgBrush}"
+                                    BorderBrush="{DynamicResource WarningBorderBrush}"
                                     BorderThickness="1"
+                                    ToolTip="Envíos pendientes de revisión"
                                     Visibility="{Binding HasPendingDispatches, Converter={StaticResource BoolToVisibility}}">
                                 <TextBlock Text="{Binding PendingDispatchesCount}"
                                            FontSize="11"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource AuditDispatchTextBrush}" />
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource WarningTextBrush}" />
                             </Border>
                         </Grid>
                     </Button>
 
-                    <!-- CARTERA (Violeta suave) -->
                     <Button Command="{Binding ShowStoreCreditsCommand}"
-                            Background="{DynamicResource AuditCreditBgBrush}"
-                            BorderBrush="{DynamicResource AuditCreditBorderBrush}"
-                            Foreground="{DynamicResource AuditCreditTextBrush}">
+                            AutomationProperties.Name="Cartera">
                         <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource SidebarColorNavButtonStyle}">
+                            <Style TargetType="Button" BasedOn="{StaticResource SidebarNavButtonStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsStoreCreditsActive}" Value="True">
                                         <Setter Property="Tag" Value="Active" />
@@ -611,41 +454,41 @@
                         </Button.Style>
                         <Grid>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Border Width="28" Height="28" CornerRadius="7" BorderThickness="1" Margin="0,0,10,0"
-                                        Background="{Binding Background, RelativeSource={RelativeSource AncestorType=Button}}"
-                                        BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Button}}">
-                                    <Path Data="M 1.5,3.2 H 14.5 V 12.8 H 1.5 Z M 10.5,6.6 H 14.5 V 9.4 H 10.5 Z"
-                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                          StrokeThickness="1.45"
-                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                          Width="14" Height="14" Stretch="Uniform" />
-                                </Border>
-                                <TextBlock Text="CARTERA" VerticalAlignment="Center" />
+                                <Path Data="M 1.5,3.2 H 14.5 V 12.8 H 1.5 Z M 10.5,6.6 H 14.5 V 9.4 H 10.5 Z"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.45"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Width="15" Height="15" Stretch="Uniform"
+                                      Margin="0,0,11,0" />
+                                <TextBlock Text="Cartera" VerticalAlignment="Center" />
                             </StackPanel>
                             <Border HorizontalAlignment="Right"
                                     VerticalAlignment="Center"
-                                    CornerRadius="8"
-                                    Padding="8,2"
-                                    Background="{DynamicResource AuditCreditBgBrush}"
-                                    BorderBrush="{DynamicResource AuditCreditBorderBrush}"
+                                    CornerRadius="6"
+                                    Padding="7,1.5"
+                                    Background="{DynamicResource Pearl200Brush}"
+                                    BorderBrush="{DynamicResource Pearl300Brush}"
                                     BorderThickness="1"
+                                    ToolTip="Créditos propios activos"
                                     Visibility="{Binding HasOpenStoreCredits, Converter={StaticResource BoolToVisibility}}">
                                 <TextBlock Text="{Binding OpenStoreCreditsCount}"
                                            FontSize="11"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource AuditCreditTextBrush}" />
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
                             </Border>
                         </Grid>
                     </Button>
 
-                    <!-- AUDITORÍA (Naranja característico) -->
+                    <Border Height="1"
+                            Background="{DynamicResource Pearl200Brush}"
+                            Margin="6,8"
+                            Visibility="{Binding CanAccessAudit, Converter={StaticResource BoolToVisibility}}" />
+
                     <Button Command="{Binding ShowAuditCommand}"
                             Visibility="{Binding CanAccessAudit, Converter={StaticResource BoolToVisibility}}"
-                            Background="{DynamicResource AuditBgBrush}"
-                            BorderBrush="{DynamicResource AuditBorderBrush}"
-                            Foreground="{DynamicResource AuditTextBrush}">
+                            AutomationProperties.Name="Auditoría">
                         <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource SidebarColorNavButtonStyle}">
+                            <Style TargetType="Button" BasedOn="{StaticResource SidebarNavButtonStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsAuditActive}" Value="True">
                                         <Setter Property="Tag" Value="Active" />
@@ -654,27 +497,21 @@
                             </Style>
                         </Button.Style>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Width="28" Height="28" CornerRadius="7" BorderThickness="1" Margin="0,0,10,0"
-                                    Background="{Binding Background, RelativeSource={RelativeSource AncestorType=Button}}"
-                                    BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Button}}">
-                                <Path Data="M 8,1.5 L 13.5,3.8 V 8.2 C 13.5,11.4 11.1,13.6 8,14.8 C 4.9,13.6 2.5,11.4 2.5,8.2 V 3.8 Z M 5.8,8.2 L 7.4,9.8 L 10.6,6.4"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1.5"
-                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                      Width="14" Height="14" Stretch="Uniform" />
-                            </Border>
-                            <TextBlock Text="AUDITORÍA" VerticalAlignment="Center" />
+                            <Path Data="M 8,1.5 L 13.5,3.8 V 8.2 C 13.5,11.4 11.1,13.6 8,14.8 C 4.9,13.6 2.5,11.4 2.5,8.2 V 3.8 Z M 5.8,8.2 L 7.4,9.8 L 10.6,6.4"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.5"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                  Width="15" Height="15" Stretch="Uniform"
+                                  Margin="0,0,11,0" />
+                            <TextBlock Text="Auditoría" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
-                    <!-- REPORTES (Azul informe) -->
                     <Button Command="{Binding ShowReportsCommand}"
                             Visibility="{Binding CanAccessReports, Converter={StaticResource BoolToVisibility}}"
-                            Background="{DynamicResource FeedBlueBgBrush}"
-                            BorderBrush="{DynamicResource FeedBlueBorderBrush}"
-                            Foreground="{DynamicResource FeedBlueTextBrush}">
+                            AutomationProperties.Name="Reportes">
                         <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource SidebarColorNavButtonStyle}">
+                            <Style TargetType="Button" BasedOn="{StaticResource SidebarNavButtonStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsReportsActive}" Value="True">
                                         <Setter Property="Tag" Value="Active" />
@@ -683,27 +520,21 @@
                             </Style>
                         </Button.Style>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Width="28" Height="28" CornerRadius="7" BorderThickness="1" Margin="0,0,10,0"
-                                    Background="{Binding Background, RelativeSource={RelativeSource AncestorType=Button}}"
-                                    BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Button}}">
-                                <Path Data="M 2,14 V 9 M 6.5,14 V 5 M 11,14 V 7.5 M 15,14 V 2.5"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1.7"
-                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                      Width="13" Height="13" Stretch="Uniform" />
-                            </Border>
-                            <TextBlock Text="REPORTES" VerticalAlignment="Center" />
+                            <Path Data="M 2,14 V 9 M 6.5,14 V 5 M 11,14 V 7.5 M 15,14 V 2.5"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.7"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Width="15" Height="15" Stretch="Uniform"
+                                  Margin="0,0,11,0" />
+                            <TextBlock Text="Reportes" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
-                    <!-- AJUSTES (Gris azulado) -->
                     <Button Command="{Binding ShowSettingsCommand}"
                             Visibility="{Binding CanAccessSettings, Converter={StaticResource BoolToVisibility}}"
-                            Background="{DynamicResource AuditNeutralBgBrush}"
-                            BorderBrush="{DynamicResource AuditNeutralBorderBrush}"
-                            Foreground="{DynamicResource AuditNeutralTextBrush}">
+                            AutomationProperties.Name="Ajustes">
                         <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource SidebarColorNavButtonStyle}">
+                            <Style TargetType="Button" BasedOn="{StaticResource SidebarNavButtonStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsSettingsActive}" Value="True">
                                         <Setter Property="Tag" Value="Active" />
@@ -712,16 +543,13 @@
                             </Style>
                         </Button.Style>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Width="28" Height="28" CornerRadius="7" BorderThickness="1" Margin="0,0,10,0"
-                                    Background="{Binding Background, RelativeSource={RelativeSource AncestorType=Button}}"
-                                    BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Button}}">
-                                <Path Data="M 2,4 H 14 M 2,8 H 14 M 2,12 H 14 M 5,2.5 V 5.5 M 11,6.5 V 9.5 M 7,10.5 V 13.5"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1.5"
-                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                      Width="13" Height="13" Stretch="Uniform" />
-                            </Border>
-                            <TextBlock Text="AJUSTES" VerticalAlignment="Center" />
+                            <Path Data="M 2,4 H 14 M 2,8 H 14 M 2,12 H 14 M 5,2.5 V 5.5 M 11,6.5 V 9.5 M 7,10.5 V 13.5"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.5"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Width="15" Height="15" Stretch="Uniform"
+                                  Margin="0,0,11,0" />
+                            <TextBlock Text="Ajustes" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
