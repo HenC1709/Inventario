@@ -63,11 +63,8 @@ public partial class LoginViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(ShowSetupForm))]
     [NotifyPropertyChangedFor(nameof(ShowRecoveryForm))]
     [NotifyPropertyChangedFor(nameof(WindowTitle))]
-    [NotifyPropertyChangedFor(nameof(BadgeText))]
     [NotifyPropertyChangedFor(nameof(Title))]
     [NotifyPropertyChangedFor(nameof(Subtitle))]
-    [NotifyPropertyChangedFor(nameof(WelcomeTitle))]
-    [NotifyPropertyChangedFor(nameof(WelcomeMessage))]
     private bool _isRecoveryMode;
 
     [ObservableProperty]
@@ -75,11 +72,8 @@ public partial class LoginViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(ShowSetupForm))]
     [NotifyPropertyChangedFor(nameof(ShowRecoveryForm))]
     [NotifyPropertyChangedFor(nameof(WindowTitle))]
-    [NotifyPropertyChangedFor(nameof(BadgeText))]
     [NotifyPropertyChangedFor(nameof(Title))]
     [NotifyPropertyChangedFor(nameof(Subtitle))]
-    [NotifyPropertyChangedFor(nameof(WelcomeTitle))]
-    [NotifyPropertyChangedFor(nameof(WelcomeMessage))]
     [NotifyPropertyChangedFor(nameof(RecoveryKeyContinueText))]
     private bool _isRecoveryKeyRevealMode;
 
@@ -160,17 +154,6 @@ public partial class LoginViewModel : ObservableObject, IDisposable
                 : "StockFlow · Control de acceso";
 
     /// <summary>
-    /// Gets the context pill badge shown at the top of the form.
-    /// </summary>
-    public string BadgeText => IsRecoveryKeyRevealMode
-        ? "Respaldo único · Custodia del Empleador"
-        : IsSetupMode
-            ? "Instalación · Cuenta Titular del Empleador"
-            : IsRecoveryMode
-                ? "Seguridad · Recuperación del Empleador"
-                : "Acceso · Empleador y Empleados";
-
-    /// <summary>
     /// Gets the heading shown above the active form.
     /// </summary>
     public string Title => IsRecoveryKeyRevealMode
@@ -190,29 +173,7 @@ public partial class LoginViewModel : ObservableObject, IDisposable
             ? "Registre la cuenta titular del empleador y defina la moneda principal de operación (podrá agregar empleados desde Ajustes)."
             : IsRecoveryMode
                 ? "Ingrese el usuario del empleador y la clave maestra de recuperación que guardó fuera de este equipo."
-                : "Ingrese sus credenciales para acceder al entorno operativo de StockFlow.";
-
-    /// <summary>
-    /// Gets the executive greeting title displayed on the left branding card.
-    /// </summary>
-    public string WelcomeTitle => IsRecoveryKeyRevealMode
-        ? "Clave maestra de custodia"
-        : IsSetupMode
-            ? "Inicialización del sistema"
-            : IsRecoveryMode
-                ? "Verificación de titularidad"
-                : "Bienvenido a StockFlow";
-
-    /// <summary>
-    /// Gets the professional greeting copy displayed on the left branding card.
-    /// </summary>
-    public string WelcomeMessage => IsRecoveryKeyRevealMode
-        ? "StockFlow guarda únicamente el hash criptográfico de esta clave. Solo quien la conserve podrá restablecer el acceso del empleador."
-        : IsSetupMode
-            ? "Configure la cuenta maestra del empleador y seleccione la moneda base del negocio para centralizar inventario, ventas y reportes desde el primer día."
-            : IsRecoveryMode
-                ? "La recuperación requiere la clave maestra del empleador. Por seguridad, tras cada restablecimiento se genera una nueva clave de un solo uso."
-                : "Acceda con las credenciales asignadas para gestionar inventario, registrar ventas y mantener la trazabilidad operativa en tiempo real.";
+                : "Accede a tu cuenta.";
 
     /// <summary>
     /// Gets the caption for the button that finishes the one-time recovery key reveal step.

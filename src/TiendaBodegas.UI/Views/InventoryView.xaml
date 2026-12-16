@@ -682,40 +682,12 @@
         </Grid.RowDefinitions>
 
         <!-- Cabecera de Sección -->
-        <Grid Grid.Row="0" Margin="0,0,0,18">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="Inventario de Productos" Style="{StaticResource PageTitleTextStyle}" />
-                <TextBlock Text="Control de existencias, costos y precios en tiempo real"
-                           Style="{StaticResource PageSubtitleTextStyle}"
-                           Margin="0,3,0,0" />
-            </StackPanel>
-
-            <Border Grid.Column="1"
-                    Background="{DynamicResource SurfaceWhiteBrush}"
-                    BorderBrush="{DynamicResource Pearl300Brush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Padding="12,7"
-                    VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Ellipse Width="8"
-                             Height="8"
-                             Fill="{DynamicResource SuccessDotBrush}"
-                             Margin="0,0,7,0"
-                             VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding InventoryScopeBadgeText}"
-                               FontSize="12"
-                               FontWeight="Medium"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               VerticalAlignment="Center" />
-                </StackPanel>
-            </Border>
-        </Grid>
+        <StackPanel Grid.Row="0" Margin="0,0,0,18">
+            <TextBlock Text="Inventario" Style="{StaticResource PageTitleTextStyle}" />
+            <TextBlock Text="Gestiona los productos y existencias del negocio."
+                       Style="{StaticResource PageSubtitleTextStyle}"
+                       Margin="0,3,0,0" />
+        </StackPanel>
 
         <!-- Tarjetas KPI Superiores -->
         <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,18">

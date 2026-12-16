@@ -121,14 +121,6 @@
                 </Setter>
             </Style>
 
-            <Style x:Key="MutedLinkButtonStyle" TargetType="Button" BasedOn="{StaticResource LinkButtonStyle}">
-                <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
-                <Style.Triggers>
-                    <Trigger Property="IsMouseOver" Value="True">
-                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                    </Trigger>
-                </Style.Triggers>
-            </Style>
         </ResourceDictionary>
     </Window.Resources>
 
@@ -206,6 +198,7 @@
                                       Stretch="Uniform" />
                             </Button>
                             <Button Command="{Binding CancelCommand}"
+                                    IsCancel="True"
                                     Style="{StaticResource CloseChromeButtonStyle}"
                                     ToolTip="Salir de StockFlow"
                                     AutomationProperties.Name="Salir de StockFlow">
@@ -233,87 +226,22 @@
                     <Border Grid.Column="1"
                             Background="{DynamicResource Pearl100Brush}"
                             CornerRadius="0,0,16,0"
-                            Padding="34,26,34,22">
-                        <DockPanel>
-                            <Border DockPanel.Dock="Bottom"
-                                    BorderBrush="{DynamicResource Pearl300Brush}"
-                                    BorderThickness="0,1,0,0"
-                                    Padding="0,10,0,0"
-                                    Margin="0,16,0,0">
-                                <Button Command="{Binding CancelCommand}"
-                                        IsCancel="True"
-                                        HorizontalAlignment="Right"
-                                        Style="{StaticResource MutedLinkButtonStyle}"
-                                        AutomationProperties.Name="Salir de la aplicación"
-                                        Content="Salir de la aplicación" />
-                            </Border>
+                            Padding="36,28,36,28">
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel x:Name="FormHeaderHost">
+                                <TextBlock Text="{Binding Title}"
+                                           FontFamily="{StaticResource DisplayFontFamily}"
+                                           FontSize="23"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="{Binding Subtitle}"
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource Stone600Brush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,4,0,18" />
+                            </StackPanel>
 
-                            <StackPanel VerticalAlignment="Center">
-                                <StackPanel x:Name="FormHeaderHost">
-                                    <Border HorizontalAlignment="Left"
-                                            CornerRadius="8"
-                                            BorderThickness="1"
-                                            Padding="10,5"
-                                            Margin="0,0,0,12">
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Setter Property="Background" Value="{DynamicResource Cool50Brush}" />
-                                                <Setter Property="BorderBrush" Value="{DynamicResource Cool200Brush}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsSetupMode}" Value="True">
-                                                        <Setter Property="Background" Value="{DynamicResource Warm100Brush}" />
-                                                        <Setter Property="BorderBrush" Value="{DynamicResource Warm200Brush}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Ellipse Width="6" Height="6" VerticalAlignment="Center" Margin="0,0,7,0">
-                                                <Ellipse.Style>
-                                                    <Style TargetType="Ellipse">
-                                                        <Setter Property="Fill" Value="{DynamicResource Cool600Brush}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsSetupMode}" Value="True">
-                                                                <Setter Property="Fill" Value="{DynamicResource Warm500Brush}" />
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding IsDarkTheme}" Value="True">
-                                                                <Setter Property="Fill" Value="{StaticResource DarkCoolLinkBrush}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Ellipse.Style>
-                                            </Ellipse>
-                                            <TextBlock Text="{Binding BadgeText}" FontSize="11.5" FontWeight="SemiBold">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Foreground" Value="{DynamicResource Cool700Brush}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsDarkTheme}" Value="True">
-                                                                <Setter Property="Foreground" Value="{StaticResource DarkCoolLinkBrush}" />
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding IsSetupMode}" Value="True">
-                                                                <Setter Property="Foreground" Value="{DynamicResource Warm700Brush}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </StackPanel>
-                                    </Border>
-
-                                    <TextBlock Text="{Binding Title}"
-                                               FontFamily="{StaticResource DisplayFontFamily}"
-                                               FontSize="23"
-                                               FontWeight="Bold"
-                                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <TextBlock Text="{Binding Subtitle}"
-                                               FontSize="12.5"
-                                               Foreground="{DynamicResource Stone600Brush}"
-                                               TextWrapping="Wrap"
-                                               Margin="0,4,0,14" />
-                                </StackPanel>
-
-                                <StackPanel x:Name="FormContentHost">
+                            <StackPanel x:Name="FormContentHost">
                                     <Border x:Name="ErrorBanner"
                                             Background="{DynamicResource DangerBgBrush}"
                                             BorderBrush="{DynamicResource DangerBorderBrush}"
@@ -379,13 +307,12 @@
                                         </Grid>
                                     </Border>
 
-                                    <auth:InitialSetupFormControl x:Name="SetupForm" />
-                                    <auth:SignInFormControl x:Name="SignInForm" />
-                                    <auth:PasswordRecoveryFormControl x:Name="RecoveryForm" />
-                                    <auth:RecoveryKeyRevealControl x:Name="RecoveryKeyReveal" />
-                                </StackPanel>
+                                <auth:InitialSetupFormControl x:Name="SetupForm" />
+                                <auth:SignInFormControl x:Name="SignInForm" />
+                                <auth:PasswordRecoveryFormControl x:Name="RecoveryForm" />
+                                <auth:RecoveryKeyRevealControl x:Name="RecoveryKeyReveal" />
                             </StackPanel>
-                        </DockPanel>
+                        </StackPanel>
                     </Border>
                 </Grid>
             </StackPanel>

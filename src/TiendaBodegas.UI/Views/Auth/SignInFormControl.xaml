@@ -29,7 +29,6 @@
         <Grid>
             <PasswordBox x:Name="LoginPasswordBox"
                          b:PasswordBoxHelper.BoundPassword="{Binding Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                         Tag="Ej. 123456"
                          Padding="10,8,38,8"
                          IsEnabled="{Binding IsNotBusy}"
                          AutomationProperties.Name="Contraseña">
@@ -45,7 +44,6 @@
             </PasswordBox>
             <TextBox x:Name="LoginPasswordTextBox"
                      Text="{Binding Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                     Tag="Ej. 123456"
                      Padding="10,8,38,8"
                      IsEnabled="{Binding IsNotBusy}"
                      AutomationProperties.Name="Contraseña visible">
@@ -96,34 +94,18 @@
                     VerticalAlignment="Center" />
         </Grid>
 
-        <Border Background="{DynamicResource Cool50Brush}"
-                BorderBrush="{DynamicResource Cool200Brush}"
-                BorderThickness="1"
-                CornerRadius="10"
-                Padding="12,10"
-                Margin="0,0,0,16">
-            <TextBlock Text="El acceso es gestionado por el empleador (administrador). Si aún no tienes cuenta como empleado o olvidaste tu clave, solicítalo directamente al administrador del sistema."
-                       FontSize="11.5"
-                       TextWrapping="Wrap"
-                       LineHeight="16">
-                <TextBlock.Style>
-                    <Style TargetType="TextBlock">
-                        <Setter Property="Foreground" Value="{DynamicResource Cool700Brush}" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsDarkTheme}" Value="True">
-                                <Setter Property="Foreground" Value="{StaticResource DarkCoolLinkBrush}" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </TextBlock.Style>
-            </TextBlock>
-        </Border>
-
         <Button Content="{Binding SubmitText}"
                 Command="{Binding SubmitCommand}"
                 IsDefault="{Binding IsLoginMode}"
                 IsEnabled="{Binding IsNotBusy}"
                 Style="{StaticResource LoginPrimaryButtonStyle}"
                 Padding="18,12" />
+
+        <TextBlock Text="Si eres empleado y necesitas acceso, contacta al administrador."
+                   FontSize="12"
+                   Foreground="{DynamicResource Stone600Brush}"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap"
+                   Margin="0,16,0,0" />
     </StackPanel>
 </UserControl>

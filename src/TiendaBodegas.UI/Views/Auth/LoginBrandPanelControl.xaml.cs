@@ -3,8 +3,14 @@ using TiendaBodegas.UI.Behaviors;
 
 namespace TiendaBodegas.UI.Views.Auth;
 
+/// <summary>
+/// Left branding panel for the access window displaying the centered product mark and caption.
+/// </summary>
 public partial class LoginBrandPanelControl : UserControl
 {
+    /// <summary>
+    /// Initializes a new instance of <see cref="LoginBrandPanelControl"/>.
+    /// </summary>
     public LoginBrandPanelControl()
     {
         InitializeComponent();
@@ -12,18 +18,6 @@ public partial class LoginBrandPanelControl : UserControl
 
     internal void PlayEntranceAnimations()
     {
-        AnimationHelper.PlayScanResultReveal(BrandLogoMark, durationMs: 320);
-        AnimationHelper.PlayStaggeredEntrance(BrandPanelContent, delayMs: 30, offsetX: -18, offsetY: 0, durationMs: 300);
-        AnimationHelper.PlayStaggeredEntrance(WelcomeCardBorder, delayMs: 115, offsetX: 0, offsetY: 14, durationMs: 300);
-    }
-
-    internal void PlayModeTransition()
-    {
-        AnimationHelper.PlayDirectionalTransition(WelcomeCardBorder, offsetX: 0, offsetY: 10, fromOpacity: 0.45, durationMs: 260);
-    }
-
-    internal void PlayThemePulse()
-    {
-        AnimationHelper.PlayPulse(BrandLogoMark, fromScale: 0.9, durationMs: 260);
+        AnimationHelper.PlayStaggeredEntrance(BrandPanelContent, delayMs: 25, offsetX: -12, offsetY: 0, durationMs: 240);
     }
 }
