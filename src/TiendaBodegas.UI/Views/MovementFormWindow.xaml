@@ -94,7 +94,7 @@
 
                     <TextBlock Text="CANTIDAD" Style="{StaticResource FieldLabelTextStyle}" Margin="0,14,0,5" />
                     <TextBox Text="{Binding QuantityText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                             Tag="Ej. 10"
+                             Tag="Cantidad"
                              AutomationProperties.Name="Cantidad de unidades"
                              Style="{StaticResource ModernTextBoxStyle}" />
                     <TextBlock Text="{Binding QuantityError}" Style="{StaticResource FieldErrorTextStyle}" />
@@ -113,7 +113,7 @@
                         <StackPanel Visibility="{Binding ShowPaymentReference, Converter={StaticResource BoolToVisibility}}" Margin="0,12,0,0">
                             <TextBlock Text="{Binding PaymentReferenceLabel}" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,5" />
                             <TextBox Text="{Binding PaymentReference, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                                     Tag="Ej. ADDI-94821 o SISTE-44201"
+                                     Tag="Código de aprobación o referencia"
                                      AutomationProperties.Name="Código de aprobación o referencia de pago"
                                      Style="{StaticResource ModernTextBoxStyle}" />
                             <TextBlock Text="{Binding PaymentReferenceError}" Style="{StaticResource FieldErrorTextStyle}" />
@@ -190,7 +190,7 @@
                                     <StackPanel Grid.Column="2">
                                         <TextBlock Text="TELÉFONO (OPCIONAL)" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,4" />
                                         <TextBox Text="{Binding CustomerPhone, UpdateSourceTrigger=PropertyChanged}"
-                                                 Tag="Ej. 300 000 0000"
+                                                 Tag="Número de contacto"
                                                  AutomationProperties.Name="Teléfono del cliente"
                                                  Style="{StaticResource ModernTextBoxStyle}" />
                                     </StackPanel>
@@ -240,7 +240,8 @@
 
                     <TextBlock Text="OBSERVACIONES" Style="{StaticResource FieldLabelTextStyle}" Margin="0,14,0,5" />
                     <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
-                             Tag="Ej. Orden de reposición o nota de venta"
+                             Tag="Observación opcional"
+                             AutomationProperties.Name="Observaciones del movimiento"
                              Style="{StaticResource ModernTextBoxStyle}" />
 
                     <Border Style="{StaticResource FormErrorBannerStyle}">

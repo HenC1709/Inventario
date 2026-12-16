@@ -358,7 +358,7 @@
                                        Margin="0,0,0,4" />
                                 <TextBox x:Name="QuantityTextBox"
                                          Text="{Binding QuantityText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                                         Tag="Ej. 2"
+                                         Tag="Cantidad"
                                          AutomationProperties.Name="Cantidad a enviar"
                                          Style="{StaticResource ModernTextBoxStyle}" />
                                 <TextBlock Text="{Binding QuantityError}" Style="{StaticResource FieldErrorTextStyle}" />
@@ -371,7 +371,7 @@
                                        Margin="0,0,0,4" />
                                 <TextBox x:Name="RecipientTextBox"
                                          Text="{Binding RecipientName, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                                         Tag="Ej. Cliente o sucursal"
+                                         Tag="Nombre del destinatario"
                                          AutomationProperties.Name="Nombre del destinatario"
                                          Style="{StaticResource ModernTextBoxStyle}" />
                                 <TextBlock Text="{Binding RecipientError}" Style="{StaticResource FieldErrorTextStyle}" />
@@ -396,7 +396,7 @@
                                Margin="0,8,0,4" />
                         <TextBox x:Name="DestinationTextBox"
                                  Text="{Binding DestinationAddress, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                                 Tag="Ej. Calle 45 #12-30, Zona Norte"
+                                 Tag="Dirección de entrega"
                                  AutomationProperties.Name="Dirección o destino de envío"
                                  Style="{StaticResource ModernTextBoxStyle}" />
                         <TextBlock Text="{Binding DestinationError}" Style="{StaticResource FieldErrorTextStyle}" />
@@ -418,7 +418,7 @@
                                        Margin="0,0,0,4" />
                                 <TextBox x:Name="DistanceTextBox"
                                          Text="{Binding DistanceKmText, UpdateSourceTrigger=PropertyChanged}"
-                                         Tag="Ej. 5.5"
+                                         Tag="Kilómetros"
                                          AutomationProperties.Name="Distancia en kilómetros"
                                          Style="{StaticResource ModernTextBoxStyle}" />
                             </StackPanel>
@@ -430,7 +430,7 @@
                                        Margin="0,0,0,4" />
                                 <TextBox x:Name="MinutesTextBox"
                                          Text="{Binding EstimatedMinutesText, UpdateSourceTrigger=PropertyChanged}"
-                                         Tag="Ej. 25"
+                                         Tag="Minutos"
                                          AutomationProperties.Name="Tiempo estimado en minutos"
                                          Style="{StaticResource ModernTextBoxStyle}" />
                             </StackPanel>
@@ -492,7 +492,7 @@
                                                    Margin="0,0,0,4" />
                                             <TextBox x:Name="CourierTextBox"
                                                      Text="{Binding CourierName, UpdateSourceTrigger=PropertyChanged}"
-                                                     Tag="Ej. Domiciliario Juan"
+                                                     Tag="Nombre del domiciliario"
                                                      AutomationProperties.Name="Repartidor o transportadora"
                                                      Style="{StaticResource ModernTextBoxStyle}" />
                                         </StackPanel>
@@ -592,7 +592,7 @@
                                                    Margin="0,0,0,4" />
                                             <TextBox x:Name="ReferenceTextBox"
                                                      Text="{Binding ReferenceCode, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                                                     Tag="Ej. TRF-0042891, ADDI-94821 o SISTE-44201"
+                                                     Tag="Código o referencia de pago"
                                                      AutomationProperties.Name="Número de referencia o código de aprobación"
                                                      Style="{StaticResource ModernTextBoxStyle}" />
                                             <TextBlock Text="{Binding ReferenceError}" Style="{StaticResource FieldErrorTextStyle}" />
@@ -669,7 +669,7 @@
                                                        Margin="0,0,0,4" />
                                                 <TextBox x:Name="CreditPhoneTextBox"
                                                          Text="{Binding CustomerPhone, UpdateSourceTrigger=PropertyChanged}"
-                                                         Tag="Ej. 300 000 0000"
+                                                         Tag="Número de contacto"
                                                          AutomationProperties.Name="Teléfono del cliente para crédito propio"
                                                          Style="{StaticResource ModernTextBoxStyle}" />
                                             </StackPanel>
@@ -811,7 +811,7 @@
                                Margin="0,10,0,4" />
                         <TextBox x:Name="NotesTextBox"
                                  Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
-                                 Tag="Ej. Entregar antes de las 5 pm, portería sur"
+                                 Tag="Indicaciones de entrega (opcional)"
                                  AutomationProperties.Name="Observaciones del envío"
                                  Style="{StaticResource ModernTextBoxStyle}" />
 
