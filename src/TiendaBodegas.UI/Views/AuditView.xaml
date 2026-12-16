@@ -49,9 +49,9 @@
                                 <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                             </Trigger>
                             <Trigger Property="Tag" Value="Active">
-                                <Setter TargetName="TabBg" Property="Background" Value="{DynamicResource AuditBgBrush}" />
-                                <Setter TargetName="ActiveBar" Property="Background" Value="{DynamicResource AuditAccentBrush}" />
-                                <Setter Property="Foreground" Value="{DynamicResource AuditTextBrush}" />
+                                <Setter TargetName="TabBg" Property="Background" Value="{DynamicResource Warm50Brush}" />
+                                <Setter TargetName="ActiveBar" Property="Background" Value="{DynamicResource Warm500Brush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource Warm700Brush}" />
                                 <Setter Property="FontWeight" Value="Bold" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
@@ -128,7 +128,7 @@
 
                 <Button Grid.Column="2"
                         Command="{Binding DismissStatusMessageCommand}"
-                        Style="{DynamicResource AuditIconDismissButtonStyle}"
+                        Style="{StaticResource TableIconButtonStyle}"
                         Width="24" Height="24"
                         ToolTip="Cerrar mensaje"
                         AutomationProperties.Name="Cerrar banner de estado">
@@ -169,12 +169,12 @@
                                   StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                   Width="13" Height="13" Stretch="Uniform" Margin="0,0,7,0" />
                             <TextBlock Text="Registro de actividad" VerticalAlignment="Center" />
-                            <Border CornerRadius="6" Padding="6,1" Margin="8,0,0,0"
-                                    Background="{DynamicResource Pearl200Brush}">
-                                <TextBlock Text="{Binding TotalEventsCount}"
-                                           FontSize="11" FontWeight="Bold"
-                                           Foreground="{DynamicResource TextPrimaryBrush}" />
-                            </Border>
+                            <TextBlock Text="{Binding TotalEventsCount, StringFormat=' ({0})'}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Foreground="{DynamicResource Stone600Brush}"
+                                       VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
@@ -196,12 +196,12 @@
                                   StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                   Width="14" Height="13" Stretch="Uniform" Margin="0,0,7,0" />
                             <TextBlock Text="Por empleado" VerticalAlignment="Center" />
-                            <Border CornerRadius="6" Padding="6,1" Margin="8,0,0,0"
-                                    Background="{DynamicResource Pearl200Brush}">
-                                <TextBlock Text="{Binding EmployeeSummaries.Count}"
-                                           FontSize="11" FontWeight="Bold"
-                                           Foreground="{DynamicResource TextPrimaryBrush}" />
-                            </Border>
+                            <TextBlock Text="{Binding EmployeeSummaries.Count, StringFormat=' ({0})'}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Foreground="{DynamicResource Stone600Brush}"
+                                       VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 

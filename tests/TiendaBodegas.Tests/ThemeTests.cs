@@ -130,16 +130,16 @@ public class ThemeTests : IDisposable
                 Assert.Equal(Color.FromRgb(0x16, 0x20, 0x36), (Color)resources["SurfaceWhiteColor"]);
 
                 ThemeService.ApplyPalette(resources, isDark: false);
-                Assert.Equal(Color.FromRgb(0xFF, 0xFF, 0xFF), Brush(resources, "SurfaceWhiteBrush"));
-                Assert.Equal(Color.FromRgb(0xF9, 0xF7, 0xF4), Brush(resources, "Pearl100Brush"));
+                Assert.Equal(Color.FromRgb(0xFA, 0xF9, 0xF6), Brush(resources, "SurfaceWhiteBrush"));
+                Assert.Equal(Color.FromRgb(0xEC, 0xEA, 0xE4), Brush(resources, "Pearl100Brush"));
                 var lightGradient = Assert.IsType<LinearGradientBrush>(resources["AppBackgroundBrush"]);
-                Assert.Equal(Color.FromRgb(0xFD, 0xFC, 0xFB), lightGradient.GradientStops[0].Color);
+                Assert.Equal(Color.FromRgb(0xF1, 0xEF, 0xEA), lightGradient.GradientStops[0].Color);
 
                 // Live elements must follow the palette change through DynamicResource.
                 var live = new Border();
                 live.SetResourceReference(Border.BackgroundProperty, "SurfaceWhiteBrush");
                 live.Resources.MergedDictionaries.Add(resources);
-                Assert.Equal(Color.FromRgb(0xFF, 0xFF, 0xFF), ((SolidColorBrush)live.Background).Color);
+                Assert.Equal(Color.FromRgb(0xFA, 0xF9, 0xF6), ((SolidColorBrush)live.Background).Color);
                 ThemeService.ApplyPalette(resources, isDark: true);
                 Assert.Equal(Color.FromRgb(0x16, 0x20, 0x36), ((SolidColorBrush)live.Background).Color);
             }

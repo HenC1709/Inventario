@@ -51,7 +51,7 @@
                     </StackPanel>
 
                     <Button Command="{Binding CloseDetailDrawerCommand}"
-                            Style="{StaticResource AuditIconDismissButtonStyle}"
+                            Style="{StaticResource TableIconButtonStyle}"
                             Width="28" Height="28"
                             HorizontalAlignment="Right"
                             VerticalAlignment="Top"
@@ -252,7 +252,7 @@
                                Margin="8,0,0,0" />
                     <Button Grid.Column="2"
                             Command="{Binding CopySelectedEventGuidCommand}"
-                            Style="{StaticResource AuditIconDismissButtonStyle}"
+                            Style="{StaticResource TableIconButtonStyle}"
                             Width="22" Height="22"
                             Margin="4,0,0,0"
                             Visibility="{Binding SelectedEventHasCopyableGuid, Converter={StaticResource BoolToVisibility}}"
@@ -330,6 +330,7 @@
                     <TextBlock Grid.Column="1" Text="{Binding SelectedEventAmountFormatted}"
                                Style="{StaticResource DrawerFieldValueStyle}"
                                FontWeight="Bold"
+                               Typography.NumeralAlignment="Tabular"
                                TextAlignment="Right"
                                Margin="10,0,0,0" />
                 </Grid>
@@ -374,7 +375,7 @@
                                Margin="8,0,0,0" />
                     <Button Grid.Column="2"
                             Command="{Binding CopySelectedEventReferenceCommand}"
-                            Style="{StaticResource AuditIconDismissButtonStyle}"
+                            Style="{StaticResource TableIconButtonStyle}"
                             Width="22" Height="22"
                             Margin="4,0,0,0"
                             Visibility="{Binding SelectedEventHasCopyableReference, Converter={StaticResource BoolToVisibility}}"
@@ -403,7 +404,7 @@
                                Margin="8,0,0,0" />
                     <Button Grid.Column="2"
                             Command="{Binding CopySelectedEventReceiptCommand}"
-                            Style="{StaticResource AuditIconDismissButtonStyle}"
+                            Style="{StaticResource TableIconButtonStyle}"
                             Width="22" Height="22"
                             Margin="4,0,0,0"
                             Visibility="{Binding SelectedEventHasCopyableReceipt, Converter={StaticResource BoolToVisibility}}"
@@ -449,6 +450,7 @@
                                            FontFamily="{DynamicResource DisplayFontFamily}"
                                            FontSize="16"
                                            FontWeight="Bold"
+                                           Typography.NumeralAlignment="Tabular"
                                            Foreground="{DynamicResource AuditCancelTextBrush}"
                                            TextWrapping="Wrap"
                                            Margin="0,5,0,6" />
@@ -473,6 +475,7 @@
                                            FontFamily="{DynamicResource DisplayFontFamily}"
                                            FontSize="16"
                                            FontWeight="Bold"
+                                           Typography.NumeralAlignment="Tabular"
                                            Foreground="{DynamicResource AuditSaleTextBrush}"
                                            TextWrapping="Wrap"
                                            Margin="0,5,0,6" />
@@ -550,8 +553,8 @@
                     </Border>
                 </StackPanel>
 
-                <Border Background="{DynamicResource Cool50Brush}"
-                        BorderBrush="{DynamicResource Cool200Brush}"
+                <Border Background="{DynamicResource Pearl100Brush}"
+                        BorderBrush="{DynamicResource Pearl300Brush}"
                         BorderThickness="1"
                         CornerRadius="9"
                         Padding="12,10">

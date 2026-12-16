@@ -168,85 +168,6 @@
             </Setter>
         </Style>
 
-        <Style x:Key="CompactTableIconButtonStyle" TargetType="Button" BasedOn="{StaticResource TableIconButtonStyle}">
-            <Setter Property="Width" Value="28" />
-            <Setter Property="Height" Value="28" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Grid SnapsToDevicePixels="True" UseLayoutRounding="True">
-                            <Border x:Name="IconBorder"
-                                    Background="{TemplateBinding Background}"
-                                    CornerRadius="7"
-                                    SnapsToDevicePixels="True">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <Border x:Name="FocusRing"
-                                    Margin="0"
-                                    CornerRadius="7"
-                                    BorderThickness="1.5"
-                                    BorderBrush="{DynamicResource Cool600Brush}"
-                                    SnapsToDevicePixels="True"
-                                    Visibility="Collapsed"
-                                    IsHitTestVisible="False" />
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="IconBorder" Property="Background" Value="{DynamicResource Cool200Brush}" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.45" />
-                                <Setter Property="Cursor" Value="No" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="CompactTableDeleteButtonStyle" TargetType="Button" BasedOn="{StaticResource TableDeleteIconButtonStyle}">
-            <Setter Property="Width" Value="28" />
-            <Setter Property="Height" Value="28" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Grid SnapsToDevicePixels="True" UseLayoutRounding="True">
-                            <Border x:Name="IconBorder"
-                                    Background="{TemplateBinding Background}"
-                                    CornerRadius="7"
-                                    SnapsToDevicePixels="True">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <Border x:Name="FocusRing"
-                                    Margin="0"
-                                    CornerRadius="7"
-                                    BorderThickness="1.5"
-                                    BorderBrush="{DynamicResource Cool600Brush}"
-                                    SnapsToDevicePixels="True"
-                                    Visibility="Collapsed"
-                                    IsHitTestVisible="False" />
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="IconBorder" Property="Background" Value="{DynamicResource DangerBgBrush}" />
-                                <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.45" />
-                                <Setter Property="Cursor" Value="No" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <!-- Estilos de barra de herramientas agrupada (jerarquía secundaria y menús desplegables) -->
         <Style x:Key="InventoryToolbarMenuButtonStyle" TargetType="Button">
             <Setter Property="Height" Value="38" />
@@ -556,10 +477,10 @@
                         VerticalAlignment="Center">
                 <Button ToolTip="Ajustar cantidad (+/-) sin editar"
                         AutomationProperties.Name="Ajuste rápido de cantidad"
-                        Style="{StaticResource CompactTableIconButtonStyle}"
+                        Style="{StaticResource TableIconButtonStyle}"
                         Command="{Binding DataContext.OpenStockAdjustmentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                         CommandParameter="{Binding}"
-                        Margin="0,0,4,0">
+                        Margin="0,0,2,0">
                     <Path Data="M 4,2 V 8 M 1,5 H 7 M 9,11 H 15 M 12.5,2.5 L 3.5,13.5"
                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                           StrokeThickness="1.5"
@@ -570,61 +491,13 @@
                           Stretch="Uniform" />
                 </Button>
 
-                <Button ToolTip="Ticket de envío (80 mm)"
-                        AutomationProperties.Name="Registrar envío e imprimir ticket"
-                        Style="{StaticResource CompactTableIconButtonStyle}"
-                        Command="{Binding DataContext.OpenDispatchTicketCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                        CommandParameter="{Binding}"
-                        Margin="0,0,4,0">
-                    <Path Data="M 1,4 H 10 V 11.5 H 1 Z M 10,6.5 H 13.5 L 15,8.5 V 11.5 H 10 M 4,13.2 A 1.4,1.4 0 1 1 4,10.4 A 1.4,1.4 0 1 1 4,13.2 M 12.5,13.2 A 1.4,1.4 0 1 1 12.5,10.4 A 1.4,1.4 0 1 1 12.5,13.2"
-                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                          StrokeThickness="1.45"
-                          StrokeLineJoin="Round"
-                          Width="14"
-                          Height="14"
-                          Stretch="Uniform" />
-                </Button>
-
-                <Button ToolTip="Código QR del producto"
-                        AutomationProperties.Name="Generar código QR del producto"
-                        Style="{StaticResource CompactTableIconButtonStyle}"
-                        Command="{Binding DataContext.OpenProductQrCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                        CommandParameter="{Binding}"
-                        Visibility="{Binding DataContext.HasQrService, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}"
-                        Margin="0,0,4,0">
-                    <Path Data="M 1.5,1.5 H 6 V 6 H 1.5 Z M 10,1.5 H 14.5 V 6 H 10 Z M 1.5,10 H 6 V 14.5 H 1.5 Z M 10,10 H 12 V 12 H 10 Z M 13,12.5 H 14.5 V 14.5 H 13 Z M 10,13 H 11.5 V 14.5 H 10 Z"
-                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                          StrokeThickness="1.35"
-                          StrokeLineJoin="Round"
-                          Width="13"
-                          Height="13"
-                          Stretch="Uniform" />
-                </Button>
-
-                <Button ToolTip="Código de barras (Code 128 / EAN-13)"
-                        AutomationProperties.Name="Generar código de barras del producto"
-                        Style="{StaticResource CompactTableIconButtonStyle}"
-                        Command="{Binding DataContext.OpenProductBarcodeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                        CommandParameter="{Binding}"
-                        Visibility="{Binding DataContext.HasBarcodeService, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}"
-                        Margin="0,0,4,0">
-                    <Path Data="M 1.5,2.5 V 13.5 M 4,2.5 V 13.5 M 6.5,2.5 V 11.5 M 8.5,2.5 V 13.5 M 11,2.5 V 11.5 M 13.5,2.5 V 13.5"
-                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                          StrokeThickness="1.45"
-                          StrokeStartLineCap="Flat"
-                          StrokeEndLineCap="Flat"
-                          Width="13"
-                          Height="13"
-                          Stretch="Uniform" />
-                </Button>
-
                 <Button ToolTip="Ver componentes del combo"
                         AutomationProperties.Name="Ver componentes del combo"
-                        Style="{StaticResource CompactTableIconButtonStyle}"
+                        Style="{StaticResource TableIconButtonStyle}"
                         Command="{Binding DataContext.ViewComboDetailsByItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                         CommandParameter="{Binding}"
                         Visibility="{Binding IsMarketCombo, Converter={StaticResource BoolToVisibility}}"
-                        Margin="0,0,4,0">
+                        Margin="0,0,2,0">
                     <Path Data="M 1.5,8 C 3.5,4.2 6,3 8,3 C 10,3 12.5,4.2 14.5,8 C 12.5,11.8 10,13 8,13 C 6,13 3.5,11.8 1.5,8 Z M 8,6 A 2,2 0 1 1 8,10 A 2,2 0 1 1 8,6 Z"
                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                           StrokeThickness="1.4"
@@ -636,11 +509,11 @@
 
                 <Button ToolTip="Editar producto o combo"
                         AutomationProperties.Name="Editar producto o combo"
-                        Style="{StaticResource CompactTableIconButtonStyle}"
+                        Style="{StaticResource TableIconButtonStyle}"
                         Command="{Binding DataContext.EditProductByItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                         CommandParameter="{Binding}"
                         Visibility="{Binding DataContext.CanManageCatalog, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}"
-                        Margin="0,0,4,0">
+                        Margin="0,0,2,0">
                     <Path Data="M 11.5,1.5 L 14.5,4.5 L 5,14 L 1.5,14.5 L 2,11 Z M 9.5,3.5 L 12.5,6.5"
                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                           StrokeThickness="1.5"
@@ -654,10 +527,11 @@
 
                 <Button ToolTip="Eliminar producto"
                         AutomationProperties.Name="Eliminar producto"
-                        Style="{StaticResource CompactTableDeleteButtonStyle}"
+                        Style="{StaticResource TableDeleteIconButtonStyle}"
                         Command="{Binding DataContext.DeleteProductByItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                         CommandParameter="{Binding}"
-                        Visibility="{Binding DataContext.CanManageCatalog, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}">
+                        Visibility="{Binding DataContext.CanManageCatalog, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}"
+                        Margin="0,0,2,0">
                     <Path Data="M 2,4 L 14,4 M 5.5,4 L 5.5,2 L 10.5,2 L 10.5,4 M 4,4 L 4.7,13.5 L 11.3,13.5 L 12,4 M 6.7,6.5 L 6.7,11 M 9.3,6.5 L 9.3,11"
                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                           StrokeThickness="1.5"
@@ -666,6 +540,72 @@
                           StrokeLineJoin="Round"
                           Width="13"
                           Height="13"
+                          Stretch="Uniform" />
+                </Button>
+
+                <Button ToolTip="Más acciones (envío, QR y código de barras)"
+                        AutomationProperties.Name="Más acciones del producto"
+                        Style="{StaticResource TableIconButtonStyle}"
+                        Click="OnDropdownMenuButtonClick"
+                        PreviewKeyDown="OnDropdownMenuButtonPreviewKeyDown">
+                    <Button.ContextMenu>
+                        <ContextMenu Style="{StaticResource InventoryDropdownMenuStyle}"
+                                     Opened="OnDropdownMenuOpened"
+                                     Closed="OnDropdownMenuClosed">
+                            <MenuItem Header="Registrar envío (ticket 80 mm)"
+                                      Command="{Binding OpenDispatchTicketCommand}"
+                                      CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                      Style="{StaticResource InventoryDropdownMenuItemStyle}">
+                                <MenuItem.Icon>
+                                    <Path Data="M 1,4 H 10 V 11.5 H 1 Z M 10,6.5 H 13.5 L 15,8.5 V 11.5 H 10 M 4,13.2 A 1.4,1.4 0 1 1 4,10.4 A 1.4,1.4 0 1 1 4,13.2 M 12.5,13.2 A 1.4,1.4 0 1 1 12.5,10.4 A 1.4,1.4 0 1 1 12.5,13.2"
+                                          Stroke="{DynamicResource Stone600Brush}"
+                                          StrokeThickness="1.4"
+                                          StrokeLineJoin="Round"
+                                          Width="14"
+                                          Height="14"
+                                          Stretch="Uniform" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="Código QR del producto"
+                                      Command="{Binding OpenProductQrCommand}"
+                                      CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                      Visibility="{Binding HasQrService, Converter={StaticResource BoolToVisibility}}"
+                                      Style="{StaticResource InventoryDropdownMenuItemStyle}">
+                                <MenuItem.Icon>
+                                    <Path Data="M 1.5,1.5 H 6 V 6 H 1.5 Z M 10,1.5 H 14.5 V 6 H 10 Z M 1.5,10 H 6 V 14.5 H 1.5 Z M 10,10 H 12 V 12 H 10 Z M 13,12.5 H 14.5 V 14.5 H 13 Z M 10,13 H 11.5 V 14.5 H 10 Z"
+                                          Stroke="{DynamicResource Stone600Brush}"
+                                          StrokeThickness="1.35"
+                                          StrokeLineJoin="Round"
+                                          Width="13"
+                                          Height="13"
+                                          Stretch="Uniform" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="Código de barras (Code 128 / EAN-13)"
+                                      Command="{Binding OpenProductBarcodeCommand}"
+                                      CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                      Visibility="{Binding HasBarcodeService, Converter={StaticResource BoolToVisibility}}"
+                                      Style="{StaticResource InventoryDropdownMenuItemStyle}">
+                                <MenuItem.Icon>
+                                    <Path Data="M 1.5,2.5 V 13.5 M 4,2.5 V 13.5 M 6.5,2.5 V 11.5 M 8.5,2.5 V 13.5 M 11,2.5 V 11.5 M 13.5,2.5 V 13.5"
+                                          Stroke="{DynamicResource Stone600Brush}"
+                                          StrokeThickness="1.45"
+                                          StrokeStartLineCap="Flat"
+                                          StrokeEndLineCap="Flat"
+                                          Width="13"
+                                          Height="13"
+                                          Stretch="Uniform" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                    <Path Data="M 2.5,8 A 1.2,1.2 0 1 1 2.5,8.01 M 8,8 A 1.2,1.2 0 1 1 8,8.01 M 13.5,8 A 1.2,1.2 0 1 1 13.5,8.01"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="2.2"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round"
+                          Width="14"
+                          Height="14"
                           Stretch="Uniform" />
                 </Button>
             </StackPanel>
@@ -682,40 +622,12 @@
         </Grid.RowDefinitions>
 
         <!-- Cabecera de Sección -->
-        <Grid Grid.Row="0" Margin="0,0,0,18">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="Inventario de Productos" Style="{StaticResource PageTitleTextStyle}" />
-                <TextBlock Text="Control de existencias, costos y precios en tiempo real"
-                           Style="{StaticResource PageSubtitleTextStyle}"
-                           Margin="0,3,0,0" />
-            </StackPanel>
-
-            <Border Grid.Column="1"
-                    Background="{DynamicResource SurfaceWhiteBrush}"
-                    BorderBrush="{DynamicResource Pearl300Brush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Padding="12,7"
-                    VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Ellipse Width="8"
-                             Height="8"
-                             Fill="{DynamicResource SuccessDotBrush}"
-                             Margin="0,0,7,0"
-                             VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding InventoryScopeBadgeText}"
-                               FontSize="12"
-                               FontWeight="Medium"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               VerticalAlignment="Center" />
-                </StackPanel>
-            </Border>
-        </Grid>
+        <StackPanel Grid.Row="0" Margin="0,0,0,18">
+            <TextBlock Text="Inventario" Style="{StaticResource PageTitleTextStyle}" />
+            <TextBlock Text="Gestiona los productos y existencias del negocio."
+                       Style="{StaticResource PageSubtitleTextStyle}"
+                       Margin="0,3,0,0" />
+        </StackPanel>
 
         <!-- Tarjetas KPI Superiores -->
         <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,18">
@@ -739,24 +651,11 @@
                                    FontSize="13"
                                    FontWeight="Medium"
                                    Foreground="{DynamicResource Stone600Brush}" />
-                        <Grid Margin="0,10,0,0">
-                            <TextBlock Text="{Binding TotalProductsCount}"
-                                       FontSize="28"
-                                       FontWeight="Bold"
-                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                       VerticalAlignment="Bottom" />
-                            <Border HorizontalAlignment="Right"
-                                    VerticalAlignment="Bottom"
-                                    Background="{DynamicResource Cool50Brush}"
-                                    CornerRadius="6"
-                                    Padding="8,3"
-                                    Margin="0,0,0,3">
-                                <TextBlock Text="Ver todos"
-                                           FontSize="11"
-                                           FontWeight="SemiBold"
-                                           Foreground="{DynamicResource Cool700Brush}" />
-                            </Border>
-                        </Grid>
+                        <TextBlock Text="{Binding TotalProductsCount}"
+                                   FontSize="28"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   Margin="0,10,0,0" />
                     </StackPanel>
                 </Border>
             </Button>
@@ -828,19 +727,11 @@
                                FontSize="13"
                                FontWeight="Medium"
                                Foreground="{DynamicResource Stone600Brush}" />
-                    <Grid Margin="0,10,0,0">
-                        <TextBlock Text="{Binding ActiveCategoriesCount}"
-                                   FontSize="28"
-                                   FontWeight="Bold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                   VerticalAlignment="Bottom" />
-                        <TextBlock Text="Registradas"
-                                   HorizontalAlignment="Right"
-                                   VerticalAlignment="Bottom"
-                                   FontSize="12"
-                                   Foreground="{DynamicResource TextSubtleBrush}"
-                                   Margin="0,0,0,4" />
-                    </Grid>
+                    <TextBlock Text="{Binding ActiveCategoriesCount}"
+                               FontSize="28"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               Margin="0,10,0,0" />
                 </StackPanel>
             </Border>
 
@@ -895,7 +786,7 @@
                              AutomationProperties.Name="Buscar productos por nombre, SKU o categoría"
                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
                     <Path Data="M 11,6 A 5,5 0 1 1 1,6 A 5,5 0 1 1 11,6 Z M 9.8,9.8 L 14,14"
-                          Stroke="{DynamicResource TextSubtleBrush}"
+                          Stroke="{DynamicResource Stone600Brush}"
                           StrokeThickness="1.7"
                           StrokeStartLineCap="Round"
                           StrokeEndLineCap="Round"
@@ -1398,7 +1289,7 @@
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="SKU" />
                                         <TextBlock Text="{Binding DataContext.SkuSortIndicator, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                   Foreground="{DynamicResource TextSubtleBrush}"
+                                                   Foreground="{DynamicResource Stone600Brush}"
                                                    Margin="5,0,0,0" />
                                     </StackPanel>
                                 </Button>
@@ -1424,7 +1315,7 @@
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="PRODUCTO" />
                                         <TextBlock Text="{Binding DataContext.NameSortIndicator, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                   Foreground="{DynamicResource TextSubtleBrush}"
+                                                   Foreground="{DynamicResource Stone600Brush}"
                                                    Margin="5,0,0,0" />
                                     </StackPanel>
                                 </Button>
@@ -1449,7 +1340,7 @@
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="CATEGORÍA" />
                                         <TextBlock Text="{Binding DataContext.CategorySortIndicator, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                   Foreground="{DynamicResource TextSubtleBrush}"
+                                                   Foreground="{DynamicResource Stone600Brush}"
                                                    Margin="5,0,0,0" />
                                     </StackPanel>
                                 </Button>
@@ -1476,7 +1367,7 @@
                                         <TextBlock Text="{Binding DataContext.PurchasePriceHeader, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                    TextTrimming="CharacterEllipsis" />
                                         <TextBlock Text="{Binding DataContext.PurchasePriceSortIndicator, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                   Foreground="{DynamicResource TextSubtleBrush}"
+                                                   Foreground="{DynamicResource Stone600Brush}"
                                                    Margin="8,0,0,0" />
                                     </StackPanel>
                                 </Button>
@@ -1513,7 +1404,7 @@
                                         <TextBlock Text="{Binding DataContext.SalePriceHeader, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                    TextTrimming="CharacterEllipsis" />
                                         <TextBlock Text="{Binding DataContext.SalePriceSortIndicator, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                   Foreground="{DynamicResource TextSubtleBrush}"
+                                                   Foreground="{DynamicResource Stone600Brush}"
                                                    Margin="8,0,0,0" />
                                     </StackPanel>
                                 </Button>
@@ -1551,7 +1442,7 @@
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                         <TextBlock Text="STOCK" />
                                         <TextBlock Text="{Binding DataContext.StockSortIndicator, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                   Foreground="{DynamicResource TextSubtleBrush}"
+                                                   Foreground="{DynamicResource Stone600Brush}"
                                                    Margin="4,0,0,0" />
                                     </StackPanel>
                                 </Button>
@@ -1571,8 +1462,8 @@
                         <!-- ACCIONES -->
                         <DataGridTemplateColumn CellStyle="{StaticResource InventoryCenteredCellStyle}"
                                                 CellTemplate="{StaticResource RowActionsTemplate}"
-                                                Width="236"
-                                                MinWidth="228">
+                                                Width="156"
+                                                MinWidth="148">
                             <DataGridTemplateColumn.Header>
                                 <TextBlock Text="ACCIONES" HorizontalAlignment="Center" />
                             </DataGridTemplateColumn.Header>
@@ -1587,7 +1478,7 @@
                             Margin="24,48,24,16"
                             Visibility="{Binding HasNoResults, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="{Binding EmptyResultsMessage}"
-                               Foreground="{DynamicResource TextSubtleBrush}"
+                               Foreground="{DynamicResource Stone600Brush}"
                                FontSize="13"
                                TextAlignment="Center"
                                TextWrapping="Wrap"

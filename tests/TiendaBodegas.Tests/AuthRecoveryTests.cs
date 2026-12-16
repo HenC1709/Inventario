@@ -214,7 +214,8 @@ public class AuthRecoveryTests : IDisposable
 
         var setupVm = provider.GetRequiredService<LoginViewModel>();
         Assert.DoesNotContain("—", setupVm.WindowTitle);
-        Assert.Equal("Inicialización del sistema", setupVm.WelcomeTitle);
+        Assert.Equal("Configuración inicial", setupVm.Title);
+        Assert.DoesNotContain("—", setupVm.Subtitle);
         Assert.Equal("Mínimo 8 caracteres (letras y números)", setupVm.PasswordStrengthLabel);
         Assert.Equal("Mostrar contraseña", setupVm.PasswordVisibilityTooltip);
         Assert.Equal("Mostrar confirmación", setupVm.ConfirmPasswordVisibilityTooltip);
@@ -246,7 +247,6 @@ public class AuthRecoveryTests : IDisposable
         Assert.True(setupVm.IsRecoveryKeyRevealMode);
         Assert.DoesNotContain("—", setupVm.WindowTitle);
         Assert.DoesNotContain("—", setupVm.Subtitle);
-        Assert.DoesNotContain("—", setupVm.WelcomeMessage);
         setupVm.RecoveryKeyAcknowledged = true;
         setupVm.CompleteRecoveryKeyRevealCommand.Execute(null);
 
@@ -255,11 +255,12 @@ public class AuthRecoveryTests : IDisposable
 
         var loginVm = provider.GetRequiredService<LoginViewModel>();
         Assert.DoesNotContain("—", loginVm.WindowTitle);
-        Assert.Equal("Bienvenido a StockFlow", loginVm.WelcomeTitle);
+        Assert.Equal("Iniciar sesión", loginVm.Title);
+        Assert.Equal("Accede a tu cuenta.", loginVm.Subtitle);
 
         loginVm.OpenRecoveryCommand.Execute(null);
         Assert.DoesNotContain("—", loginVm.WindowTitle);
-        Assert.Equal("Verificación de titularidad", loginVm.WelcomeTitle);
+        Assert.Equal("Recuperar acceso del empleador", loginVm.Title);
 
         // Verify administrator rotation and hide flow inside UserManagementViewModel.
         auth.Login("admin", "Abcdefg1");

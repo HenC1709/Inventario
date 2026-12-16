@@ -93,7 +93,6 @@ public partial class MainWindow : Window
                 return;
 
             AnimationHelper.PlayTransition(SectionContentHost, fromOpacity: 0.84, offsetY: 4, durationMs: 85);
-            AnimationHelper.PlayPulse(SectionBreadcrumbBadge, fromScale: 0.96, durationMs: 95);
         });
     }
 

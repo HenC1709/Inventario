@@ -81,7 +81,7 @@
                                    FontSize="11"
                                    FontWeight="Bold"
                                    Foreground="{DynamicResource Warm600Brush}" />
-                        <TextBlock Text="Valoración de Inventario"
+                        <TextBlock Text="Valoración de inventario"
                                    FontSize="17"
                                    FontWeight="Bold"
                                    Foreground="{DynamicResource TextPrimaryBrush}"
@@ -123,7 +123,7 @@
                                    FontSize="11"
                                    FontWeight="Bold"
                                    Foreground="{DynamicResource Warm600Brush}" />
-                        <TextBlock Text="Inventario General"
+                        <TextBlock Text="Inventario general"
                                    FontSize="17"
                                    FontWeight="Bold"
                                    Foreground="{DynamicResource TextPrimaryBrush}"
@@ -161,19 +161,19 @@
                                    FontSize="11"
                                    FontWeight="Bold"
                                    Foreground="{DynamicResource Warm600Brush}" />
-                        <TextBlock Text="Productos con Rotación Baja"
+                        <TextBlock Text="Productos con rotación baja"
                                    FontSize="17"
                                    FontWeight="Bold"
                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                    Margin="0,4,0,4" />
-                        <TextBlock Text="Listado de SKU sin movimientos registrados en los últimos 30 días."
+                        <TextBlock Text="Productos sin movimientos registrados en los últimos 30 días."
                                    FontSize="12.5"
                                    Foreground="{DynamicResource Stone600Brush}"
                                    TextWrapping="Wrap" />
                     </StackPanel>
 
                     <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,14,0,0">
-                        <Button Content="Generar Reporte"
+                        <Button Content="Generar reporte"
                                 Command="{Binding GenerateLowRotationReportCommand}"
                                 Style="{StaticResource SecondaryCoolButtonStyle}"
                                 Margin="0,0,8,4" />
@@ -195,7 +195,7 @@
                                    FontSize="11"
                                    FontWeight="Bold"
                                    Foreground="{DynamicResource Warm600Brush}" />
-                        <TextBlock Text="Reporte de Modificaciones"
+                        <TextBlock Text="Reporte de modificaciones"
                                    FontSize="17"
                                    FontWeight="Bold"
                                    Foreground="{DynamicResource TextPrimaryBrush}"
@@ -207,7 +207,7 @@
                     </StackPanel>
 
                     <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,14,0,0">
-                        <Button Content="Ver Modificaciones"
+                        <Button Content="Ver modificaciones"
                                 Command="{Binding GenerateModificationsReportCommand}"
                                 Style="{StaticResource PrimaryButtonStyle}"
                                 Margin="0,0,8,4" />
@@ -228,10 +228,9 @@
             </Border>
         </UniformGrid>
 
-        <!-- Franja destacada de auditoría separada por empleado (GUID) -->
+        <!-- Franja de auditoría separada por empleado -->
         <Border Grid.Row="2"
                 Style="{StaticResource CardBorderStyle}"
-                BorderBrush="{DynamicResource Warm200Brush}"
                 Padding="20,16"
                 Margin="0,0,0,12"
                 Visibility="{Binding HasEmployeeAuditService, Converter={StaticResource BoolToVisibility}}">
@@ -242,29 +241,29 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                    <TextBlock Text="CONTROL DE EQUIPO Y GUID"
+                    <TextBlock Text="CONTROL DE EQUIPO"
                                FontSize="11"
                                FontWeight="Bold"
                                Foreground="{DynamicResource Warm600Brush}" />
-                    <TextBlock Text="Auditoría Separada por Empleado"
+                    <TextBlock Text="Auditoría por empleado"
                                FontSize="17"
                                FontWeight="Bold"
                                Foreground="{DynamicResource TextPrimaryBrush}"
                                Margin="0,3,0,3" />
-                    <TextBlock Text="Consulta ventas, entradas, ajustes de inventario y envíos aislados por GUID de cada empleado sobre el inventario compartido, o exporta un paquete JSON para un PC o servidor de auditoría."
+                    <TextBlock Text="Consulta ventas, entradas, ajustes y envíos por empleado, o exporta un paquete portable de auditoría."
                                FontSize="12.5"
                                Foreground="{DynamicResource Stone600Brush}"
                                TextWrapping="Wrap" />
                 </StackPanel>
 
                 <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="Ver Auditoría por Empleado"
+                    <Button Content="Ver auditoría"
                             Command="{Binding GenerateEmployeeAuditReportCommand}"
                             Style="{StaticResource PrimaryButtonStyle}"
                             Margin="0,0,8,4" />
                     <Button Content="Paquete JSON"
                             Command="{Binding ExportAuditPackageJsonCommand}"
-                            ToolTip="Exportar paquete JSON portable con GUIDs para servidor o equipo de auditoría"
+                            ToolTip="Exportar paquete JSON portable con identificadores de auditoría"
                             Style="{StaticResource SecondaryCoolButtonStyle}"
                             Margin="0,0,8,4" />
                     <Button Content="Excel"
@@ -302,8 +301,13 @@
                         CornerRadius="15,15,0,0"
                         Padding="20,14">
                     <Grid>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Auditoría: Productos con Rotación Baja (30 días)"
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Text="Productos con rotación baja (30 días)"
                                        Style="{StaticResource SectionHeadingTextStyle}" />
                             <TextBlock Text="{Binding AuditSummaryText}"
                                        FontSize="12"
@@ -311,21 +315,22 @@
                                        Margin="0,2,0,0" />
                         </StackPanel>
 
-                        <StackPanel Orientation="Horizontal"
-                                    HorizontalAlignment="Right"
-                                    VerticalAlignment="Center">
-                            <Button Content="Exportar Auditoría CSV"
+                        <WrapPanel Grid.Column="1"
+                                   Orientation="Horizontal"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center">
+                            <Button Content="CSV"
                                     Command="{Binding ExportLowRotationCsvCommand}"
                                     Style="{StaticResource SecondaryCoolButtonStyle}"
-                                    Margin="0,0,8,0" />
-                            <Button Content="Exportar Excel"
+                                    Margin="0,0,6,0" />
+                            <Button Content="Excel"
                                     Command="{Binding ExportLowRotationExcelCommand}"
                                     Style="{StaticResource SecondaryCoolButtonStyle}"
-                                    Margin="0,0,8,0" />
-                            <Button Content="Exportar PDF"
+                                    Margin="0,0,6,0" />
+                            <Button Content="PDF"
                                     Command="{Binding ExportLowRotationPdfCommand}"
                                     Style="{StaticResource PrimaryButtonStyle}" />
-                        </StackPanel>
+                        </WrapPanel>
                     </Grid>
                 </Border>
 
@@ -350,15 +355,36 @@
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Header="PRODUCTO" Binding="{Binding ProductName}" Width="*" />
-                        <DataGridTextColumn Header="CATEGORÍA" Binding="{Binding Category}" Width="125" />
-                        <DataGridTextColumn Header="STOCK ACTUAL" Binding="{Binding CurrentStock}" Width="110" />
-                        <DataGridTextColumn Header="ÚLTIMO MOVIMIENTO"
+                        <DataGridTextColumn Header="Producto" Binding="{Binding ProductName}" Width="*" />
+                        <DataGridTextColumn Header="Categoría" Binding="{Binding Category}" Width="125" />
+                        <DataGridTextColumn Header="Stock actual" Binding="{Binding CurrentStock}" Width="110">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="Último movimiento"
                                             Binding="{Binding LastMovementDate, StringFormat='dd/MM/yyyy HH:mm', TargetNullValue='Sin movimientos'}"
-                                            Width="155" />
-                        <DataGridTextColumn Header="DÍAS SIN ROTACIÓN"
+                                            Width="155">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="Días sin rotación"
                                             Binding="{Binding DaysWithoutMovement, TargetNullValue='-'}"
-                                            Width="135" />
+                                            Width="135">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
                     </DataGrid.Columns>
                 </DataGrid>
 
@@ -392,8 +418,13 @@
                         CornerRadius="15,15,0,0"
                         Padding="20,14">
                     <Grid>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Historial de Modificaciones de Productos"
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Text="Historial de modificaciones de productos"
                                        Style="{StaticResource SectionHeadingTextStyle}" />
                             <TextBlock Text="{Binding ModificationsSummaryText}"
                                        FontSize="12"
@@ -401,7 +432,8 @@
                                        Margin="0,2,0,0" />
                         </StackPanel>
 
-                        <WrapPanel Orientation="Horizontal"
+                        <WrapPanel Grid.Column="1"
+                                   Orientation="Horizontal"
                                    HorizontalAlignment="Right"
                                    VerticalAlignment="Center">
                             <ComboBox Width="180"
@@ -446,9 +478,16 @@
                           BorderThickness="0"
                           Style="{StaticResource ModernDataGridStyle}">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="FECHA"
+                        <DataGridTextColumn Header="Fecha y hora"
                                             Binding="{Binding Date, StringFormat='dd/MM/yyyy HH:mm'}"
-                                            Width="122" />
+                                            Width="126">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
                         <DataGridTextColumn Header="SKU" Binding="{Binding ProductSku}" Width="92">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
@@ -459,13 +498,20 @@
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Header="PRODUCTO" Binding="{Binding ProductName}" Width="155" />
-                        <DataGridTextColumn Header="ACCIÓN" Binding="{Binding ActionType}" Width="120" />
-                        <DataGridTemplateColumn Header="VARIACIÓN"
+                        <DataGridTextColumn Header="Producto" Binding="{Binding ProductName}" Width="155" />
+                        <DataGridTextColumn Header="Acción" Binding="{Binding ActionType}" Width="120" />
+                        <DataGridTemplateColumn Header="Variación"
                                                 CellTemplate="{StaticResource ModificationDeltaPillTemplate}"
                                                 Width="84" />
-                        <DataGridTextColumn Header="STOCK" Binding="{Binding StockTransitionText}" Width="86" />
-                        <DataGridTextColumn Header="USUARIO" Binding="{Binding PerformedBy}" Width="105" />
+                        <DataGridTextColumn Header="Stock" Binding="{Binding StockTransitionText}" Width="86">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="Usuario" Binding="{Binding PerformedBy}" Width="105" />
                         <DataGridTextColumn Header="GUID" Binding="{Binding ShortActorGuid}" Width="82">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
@@ -476,7 +522,7 @@
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Header="DETALLE" Binding="{Binding Notes}" Width="*" />
+                        <DataGridTextColumn Header="Detalle" Binding="{Binding Notes}" Width="*" />
                     </DataGrid.Columns>
                 </DataGrid>
 
@@ -517,7 +563,7 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                            <TextBlock Text="Auditoría Separada por Empleado (GUID)"
+                            <TextBlock Text="Auditoría por empleado (GUID)"
                                        Style="{StaticResource SectionHeadingTextStyle}" />
                             <TextBlock Text="{Binding EmployeeAuditSummaryText}"
                                        FontSize="12"
@@ -595,7 +641,7 @@
                               BorderBrush="{DynamicResource Pearl200Brush}"
                               Style="{StaticResource ModernDataGridStyle}">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="EMPLEADO" Binding="{Binding DisplayName}" Width="*" />
+                            <DataGridTextColumn Header="Empleado" Binding="{Binding DisplayName}" Width="*" />
                             <DataGridTextColumn Header="GUID" Binding="{Binding ShortGuid}" Width="90">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock">
@@ -607,13 +653,21 @@
                                     </Style>
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="ROL" Binding="{Binding RoleLabel}" Width="105" />
-                            <DataGridTextColumn Header="VENTAS" Binding="{Binding SalesCount}" Width="72" />
-                            <DataGridTemplateColumn Header="MONTO VENTAS" Width="125">
+                            <DataGridTextColumn Header="Rol" Binding="{Binding RoleLabel}" Width="105" />
+                            <DataGridTextColumn Header="Ventas" Binding="{Binding SalesCount}" Width="72">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTemplateColumn Header="Monto ventas" Width="125">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock HorizontalAlignment="Right"
                                                    FontWeight="SemiBold"
+                                                   Typography.NumeralAlignment="Tabular"
                                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                                    VerticalAlignment="Center">
                                             <TextBlock.Text>
@@ -626,12 +680,40 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="ENTRADAS" Binding="{Binding EntriesCount}" Width="82" />
-                            <DataGridTextColumn Header="AJUSTES" Binding="{Binding AdjustmentsCount}" Width="76" />
-                            <DataGridTextColumn Header="ENVÍOS" Binding="{Binding DispatchesCount}" Width="70" />
-                            <DataGridTextColumn Header="ÚLTIMA ACTIVIDAD"
+                            <DataGridTextColumn Header="Entradas" Binding="{Binding EntriesCount}" Width="82">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="Ajustes" Binding="{Binding AdjustmentsCount}" Width="76">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="Envíos" Binding="{Binding DispatchesCount}" Width="70">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="Última actividad"
                                                 Binding="{Binding LastActivityAt, StringFormat='dd/MM/yyyy HH:mm', TargetNullValue='Sin actividad'}"
-                                                Width="132" />
+                                                Width="132">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
                         </DataGrid.Columns>
                     </DataGrid>
                 </StackPanel>
@@ -656,10 +738,17 @@
                               BorderBrush="{DynamicResource Pearl200Brush}"
                               Style="{StaticResource ModernDataGridStyle}">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="FECHA"
+                            <DataGridTextColumn Header="Fecha y hora"
                                                 Binding="{Binding Date, StringFormat='dd/MM/yyyy HH:mm'}"
-                                                Width="122" />
-                            <DataGridTextColumn Header="EMPLEADO" Binding="{Binding ActorName}" Width="118" />
+                                                Width="126">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="Empleado" Binding="{Binding ActorName}" Width="118" />
                             <DataGridTextColumn Header="GUID" Binding="{Binding ShortActorGuid}" Width="82">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock">
@@ -671,8 +760,8 @@
                                     </Style>
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="CATEGORÍA" Binding="{Binding Category}" Width="88" />
-                            <DataGridTextColumn Header="ACCIÓN" Binding="{Binding ActionLabel}" Width="125" />
+                            <DataGridTextColumn Header="Categoría" Binding="{Binding Category}" Width="88" />
+                            <DataGridTextColumn Header="Acción" Binding="{Binding ActionLabel}" Width="125" />
                             <DataGridTextColumn Header="SKU" Binding="{Binding ProductSku}" Width="90">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock">
@@ -683,11 +772,11 @@
                                     </Style>
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="PRODUCTO" Binding="{Binding ProductName}" Width="150" />
-                            <DataGridTemplateColumn Header="VARIACIÓN"
+                            <DataGridTextColumn Header="Producto" Binding="{Binding ProductName}" Width="150" />
+                            <DataGridTemplateColumn Header="Variación"
                                                     CellTemplate="{StaticResource ModificationDeltaPillTemplate}"
                                                     Width="82" />
-                            <DataGridTextColumn Header="DETALLE" Binding="{Binding Notes}" Width="*" />
+                            <DataGridTextColumn Header="Detalle" Binding="{Binding Notes}" Width="*" />
                         </DataGrid.Columns>
                     </DataGrid>
 

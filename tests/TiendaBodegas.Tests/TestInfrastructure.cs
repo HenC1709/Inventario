@@ -1,8 +1,11 @@
 using System.IO.Packaging;
+using System.Windows;
+using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
 using TiendaBodegas.UI;
+using TiendaBodegas.UI.Services;
 using Xunit;
 
 namespace TiendaBodegas.Tests;
@@ -23,6 +26,8 @@ public sealed class WpfStaticStateCollection
 internal static class WpfTestResources
 {
     private static readonly object Sync = new();
+    private static readonly object AppStaSync = new();
+    private static Dispatcher? _appStaDispatcher;
 
     public static void EnsurePackAndResourceAssembly()
     {
@@ -32,6 +37,92 @@ internal static class WpfTestResources
                 _ = PackUriHelper.UriSchemePack;
 
             System.Windows.Application.ResourceAssembly ??= typeof(App).Assembly;
+        }
+    }
+
+    /// <summary>
+    /// Executes <paramref name="action"/> synchronously on a dedicated pumping STA thread hosting
+    /// a single WPF <see cref="System.Windows.Application"/> with global <c>Colors.xaml</c> and <c>Controls.xaml</c>.
+    /// </summary>
+    public static void RunOnAppSta(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+
+        var dispatcher = EnsureAppStaDispatcher();
+        Exception? captured = null;
+
+        dispatcher.Invoke(() =>
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                captured = ex;
+            }
+        });
+
+        if (captured != null)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(captured).Throw();
+    }
+
+    private static Dispatcher EnsureAppStaDispatcher()
+    {
+        lock (AppStaSync)
+        {
+            if (_appStaDispatcher != null && !_appStaDispatcher.HasShutdownStarted)
+                return _appStaDispatcher;
+
+            EnsurePackAndResourceAssembly();
+
+            using var ready = new ManualResetEventSlim(false);
+            Exception? startupException = null;
+
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    var app = System.Windows.Application.Current;
+                    if (app == null)
+                    {
+                        app = new System.Windows.Application
+                        {
+                            ShutdownMode = ShutdownMode.OnExplicitShutdown
+                        };
+                        app.Resources.MergedDictionaries.Add(new ResourceDictionary
+                        {
+                            Source = new Uri("pack://application:,,,/StockFlow;component/Themes/Colors.xaml", UriKind.Absolute)
+                        });
+                        app.Resources.MergedDictionaries.Add(new ResourceDictionary
+                        {
+                            Source = new Uri("pack://application:,,,/StockFlow;component/Themes/Controls.xaml", UriKind.Absolute)
+                        });
+                    }
+
+                    _appStaDispatcher = Dispatcher.CurrentDispatcher;
+                    ready.Set();
+                    Dispatcher.Run();
+                }
+                catch (Exception ex)
+                {
+                    startupException = ex;
+                    ready.Set();
+                }
+            })
+            {
+                IsBackground = true,
+                Name = "StockFlow-WpfTest-STA"
+            };
+
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            ready.Wait();
+
+            if (startupException != null)
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(startupException).Throw();
+
+            return _appStaDispatcher!;
         }
     }
 }

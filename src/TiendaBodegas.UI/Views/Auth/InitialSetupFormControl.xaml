@@ -125,7 +125,7 @@
                 <TextBox x:Name="SetupUsernameTextBox"
                          Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}"
                          IsEnabled="{Binding IsNotBusy}"
-                         Tag="Ej. admin"
+                         Tag="Usuario administrador"
                          AutomationProperties.Name="Usuario empleador"
                          Style="{StaticResource LoginTextBoxStyle}" />
             </StackPanel>
@@ -137,7 +137,7 @@
                 <TextBox x:Name="SetupDisplayNameTextBox"
                          Text="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}"
                          IsEnabled="{Binding IsNotBusy}"
-                         Tag="Ej. Henry"
+                         Tag="Tu nombre"
                          AutomationProperties.Name="Nombre a mostrar"
                          Style="{StaticResource LoginTextBoxStyle}" />
             </StackPanel>
@@ -156,27 +156,11 @@
                                FontWeight="Bold"
                                Foreground="{DynamicResource TextPrimaryBrush}"
                                VerticalAlignment="Center" />
-                    <Border HorizontalAlignment="Right"
-                            Background="{DynamicResource Cool50Brush}"
-                            BorderBrush="{DynamicResource Cool200Brush}"
-                            BorderThickness="1"
-                            CornerRadius="6"
-                            Padding="8,3">
-                        <TextBlock Text="Sincronizable en Ajustes"
-                                   FontSize="10.5"
-                                   FontWeight="SemiBold">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Foreground" Value="{DynamicResource Cool700Brush}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsDarkTheme}" Value="True">
-                                            <Setter Property="Foreground" Value="{StaticResource DarkCoolLinkBrush}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                    </Border>
+                    <TextBlock Text="Cambiable en Ajustes"
+                               HorizontalAlignment="Right"
+                               VerticalAlignment="Center"
+                               FontSize="11"
+                               Foreground="{DynamicResource Stone600Brush}" />
                 </Grid>
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -269,7 +253,7 @@
                 <Grid>
                     <PasswordBox x:Name="SetupPasswordBox"
                                  b:PasswordBoxHelper.BoundPassword="{Binding Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                 Tag="Ej. 123456"
+                                 Tag="Mínimo 8 caracteres"
                                  Padding="10,8,38,8"
                                  IsEnabled="{Binding IsNotBusy}"
                                  AutomationProperties.Name="Contraseña del empleador">
@@ -284,7 +268,7 @@
                         </PasswordBox.Style>
                     </PasswordBox>
                     <TextBox Text="{Binding Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                             Tag="Ej. 123456"
+                             Tag="Mínimo 8 caracteres"
                              Padding="10,8,38,8"
                              IsEnabled="{Binding IsNotBusy}"
                              AutomationProperties.Name="Contraseña del empleador visible">
@@ -341,7 +325,7 @@
                 <Grid>
                     <PasswordBox x:Name="SetupConfirmPasswordBox"
                                  b:PasswordBoxHelper.BoundPassword="{Binding ConfirmPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                 Tag="Ej. 123456"
+                                 Tag="Repite la contraseña"
                                  Padding="10,8,38,8"
                                  IsEnabled="{Binding IsNotBusy}"
                                  AutomationProperties.Name="Confirmar contraseña del empleador">
@@ -356,7 +340,7 @@
                         </PasswordBox.Style>
                     </PasswordBox>
                     <TextBox Text="{Binding ConfirmPassword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                             Tag="Ej. 123456"
+                             Tag="Repite la contraseña"
                              Padding="10,8,38,8"
                              IsEnabled="{Binding IsNotBusy}"
                              AutomationProperties.Name="Confirmar contraseña visible">

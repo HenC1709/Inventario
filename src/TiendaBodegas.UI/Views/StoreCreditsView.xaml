@@ -48,8 +48,8 @@
                                 <Setter TargetName="PillBorder" Property="BorderBrush" Value="{DynamicResource Cool500Brush}" />
                             </Trigger>
                             <Trigger Property="Tag" Value="Selected">
-                                <Setter TargetName="PillBorder" Property="Background" Value="{DynamicResource Cool600Brush}" />
-                                <Setter TargetName="PillBorder" Property="BorderBrush" Value="{DynamicResource Cool600Brush}" />
+                                <Setter TargetName="PillBorder" Property="Background" Value="{DynamicResource PrimaryActionBrush}" />
+                                <Setter TargetName="PillBorder" Property="BorderBrush" Value="{DynamicResource PrimaryActionBrush}" />
                                 <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
@@ -479,6 +479,10 @@
                                                     <Setter TargetName="RowBorder" Property="Background" Value="{DynamicResource Cool50Brush}" />
                                                     <Setter TargetName="SelectionAccent" Property="Visibility" Value="Visible" />
                                                 </Trigger>
+                                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                                    <Setter TargetName="RowBorder" Property="BorderBrush" Value="{DynamicResource Cool600Brush}" />
+                                                    <Setter TargetName="RowBorder" Property="BorderThickness" Value="0,1,0,1" />
+                                                </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
                                     </Setter.Value>
@@ -496,18 +500,13 @@
 
                                         <StackPanel Grid.Column="0" Margin="0,0,12,0">
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Border Background="{DynamicResource Cool50Brush}"
-                                                        BorderBrush="{DynamicResource Cool200Brush}"
-                                                        BorderThickness="1"
-                                                        CornerRadius="6"
-                                                        Padding="6,1.5"
-                                                        Margin="0,0,8,0">
-                                                    <TextBlock Text="{Binding FolioCode}"
-                                                               FontFamily="{StaticResource MonoFontFamily}"
-                                                               FontSize="11.5"
-                                                               FontWeight="Bold"
-                                                               Foreground="{DynamicResource Cool800Brush}" />
-                                                </Border>
+                                                <TextBlock Text="{Binding FolioCode}"
+                                                           FontFamily="{StaticResource MonoFontFamily}"
+                                                           FontSize="12"
+                                                           FontWeight="Bold"
+                                                           Foreground="{DynamicResource Cool700Brush}"
+                                                           Margin="0,0,8,0"
+                                                           VerticalAlignment="Center" />
                                                 <TextBlock Text="{Binding CustomerName}"
                                                            FontSize="14"
                                                            FontWeight="Bold"
@@ -1129,7 +1128,7 @@
                                             <TextBlock Text="Monto del abono *" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
                                             <TextBox Text="{Binding PaymentAmountText, UpdateSourceTrigger=PropertyChanged}"
                                                      behaviors:NumericGroupingBehavior.EnableDotGrouping="True"
-                                                     Tag="Ej. 100.000"
+                                                     Tag="Monto del abono"
                                                      AutomationProperties.Name="Monto del abono"
                                                      Style="{StaticResource ModernTextBoxStyle}" />
                                         </StackPanel>
@@ -1156,7 +1155,7 @@
                                     <StackPanel Margin="0,8,0,0">
                                         <TextBlock Text="Nota (opcional)" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
                                         <TextBox Text="{Binding PaymentNotesText, UpdateSourceTrigger=PropertyChanged}"
-                                                 Tag="Ej. Abono cuota 2 de 6"
+                                                 Tag="Observación opcional"
                                                  AutomationProperties.Name="Nota del abono"
                                                  Style="{StaticResource ModernTextBoxStyle}" />
                                     </StackPanel>
@@ -1220,7 +1219,7 @@
                                                                TextWrapping="Wrap" />
                                                     <TextBlock Text="{Binding Notes}"
                                                                FontSize="11"
-                                                               Foreground="{DynamicResource TextSubtleBrush}"
+                                                               Foreground="{DynamicResource Stone600Brush}"
                                                                TextWrapping="Wrap"
                                                                Margin="0,2,0,0"
                                                                Visibility="{Binding HasNotes, Converter={StaticResource BoolToVisibility}}" />
@@ -1268,7 +1267,7 @@
 
                             <TextBlock Text="Aún no hay abonos registrados en esta cuenta."
                                        FontSize="12"
-                                       Foreground="{DynamicResource TextSubtleBrush}"
+                                       Foreground="{DynamicResource Stone600Brush}"
                                        Margin="0,4,0,0"
                                        Visibility="{Binding HasNoSelectedPayments, Converter={StaticResource BoolToVisibility}}" />
 
@@ -1296,9 +1295,23 @@
                                                     </TextBlock>
                                                     <TextBlock FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0">
                                                         <Run Text="Saldo: " />
-                                                        <Run Text="{Binding PreviousBalance, Mode=OneWay, StringFormat={}{0:0.##}}" />
+                                                        <Run>
+                                                            <Run.Text>
+                                                                <MultiBinding Mode="OneWay" Converter="{StaticResource CurrencyAmountConverter}">
+                                                                    <Binding Path="PreviousBalance" />
+                                                                    <Binding Path="DataContext.CurrencyCode" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                                                </MultiBinding>
+                                                            </Run.Text>
+                                                        </Run>
                                                         <Run Text=" -> " />
-                                                        <Run Text="{Binding NewBalance, Mode=OneWay, StringFormat={}{0:0.##}}" />
+                                                        <Run>
+                                                            <Run.Text>
+                                                                <MultiBinding Mode="OneWay" Converter="{StaticResource CurrencyAmountConverter}">
+                                                                    <Binding Path="NewBalance" />
+                                                                    <Binding Path="DataContext.CurrencyCode" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                                                </MultiBinding>
+                                                            </Run.Text>
+                                                        </Run>
                                                         <Run Text="{Binding ReceiptReference, Mode=OneWay, StringFormat=' · Comp.: {0}'}" />
                                                     </TextBlock>
                                                 </StackPanel>

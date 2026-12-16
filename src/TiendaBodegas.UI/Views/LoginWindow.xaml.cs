@@ -91,7 +91,6 @@ public partial class LoginWindow : Window
                 var offsetX = _viewModel.IsRecoveryMode ? 24.0 : -24.0;
                 AnimationHelper.PlayDirectionalTransition(FormContentHost, offsetX: offsetX, offsetY: 0, fromOpacity: 0.0, durationMs: 270);
                 AnimationHelper.PlayDirectionalTransition(FormHeaderHost, offsetX: offsetX * 0.55, offsetY: 0, fromOpacity: 0.25, durationMs: 250);
-                BrandPanel.PlayModeTransition();
                 FocusActiveModeField();
                 break;
 
@@ -107,7 +106,6 @@ public partial class LoginWindow : Window
 
             case nameof(LoginViewModel.IsDarkTheme):
                 AnimationHelper.PlayMicroSwap(ThemeToggleIcon, fromAngle: -160, durationMs: 320);
-                BrandPanel.PlayThemePulse();
                 break;
 
             case nameof(LoginViewModel.IsPasswordVisible):

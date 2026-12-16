@@ -38,7 +38,8 @@
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Center"
                                 Style="{StaticResource ModalCloseButtonStyle}"
-                                ToolTip="Cerrar">
+                                ToolTip="Cerrar"
+                                AutomationProperties.Name="Cerrar ventana">
                             <Path Data="M 1,1 L 11,11 M 11,1 L 1,11"
                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                   StrokeThickness="1.8"
@@ -64,7 +65,8 @@
                             <TextBlock Text="SKU" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,5" />
                             <TextBox x:Name="SkuTextBox"
                                      Text="{Binding Sku, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                                     Tag="Ej. SKU-10482"
+                                     Tag="Código SKU"
+                                     AutomationProperties.Name="SKU del producto"
                                      Style="{StaticResource ModernTextBoxStyle}" />
                             <TextBlock Text="{Binding SkuError}" Style="{StaticResource FieldErrorTextStyle}" />
                         </StackPanel>
@@ -72,7 +74,8 @@
                         <StackPanel Grid.Column="2">
                             <TextBlock Text="CATEGORÍA" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,5" />
                             <TextBox Text="{Binding Category, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                                     Tag="Ej. Alimentos"
+                                     Tag="Categoría"
+                                     AutomationProperties.Name="Categoría del producto"
                                      Style="{StaticResource ModernTextBoxStyle}" />
                             <TextBlock Text="{Binding CategoryError}" Style="{StaticResource FieldErrorTextStyle}" />
                         </StackPanel>
@@ -80,7 +83,8 @@
 
                     <TextBlock Text="NOMBRE DEL PRODUCTO" Style="{StaticResource FieldLabelTextStyle}" Margin="0,14,0,5" />
                     <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                             Tag="Ej. Café Espresso Molido 1kg"
+                             Tag="Nombre del producto"
+                             AutomationProperties.Name="Nombre del producto"
                              Style="{StaticResource ModernTextBoxStyle}" />
                     <TextBlock Text="{Binding NameError}" Style="{StaticResource FieldErrorTextStyle}" />
 
@@ -88,6 +92,7 @@
                     <ComboBox ItemsSource="{Binding Suppliers}"
                               SelectedItem="{Binding SelectedSupplier, Mode=TwoWay}"
                               DisplayMemberPath="Name"
+                              AutomationProperties.Name="Proveedor del producto"
                               Style="{StaticResource ModernComboBoxStyle}" />
 
                     <Grid Margin="0,14,0,0">

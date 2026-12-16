@@ -117,7 +117,7 @@
                                                Margin="0,0,0,4" />
                                     <TextBox x:Name="CustomerNameTextBox"
                                              Text="{Binding CustomerName, UpdateSourceTrigger=PropertyChanged}"
-                                             Tag="Ej. María Fernanda Torres"
+                                             Tag="Nombre completo del cliente"
                                              AutomationProperties.Name="Nombre del cliente para crédito manual"
                                              Style="{StaticResource ModernTextBoxStyle}" />
                                     <TextBlock Text="{Binding CustomerNameError}"
@@ -166,7 +166,7 @@
                                                    Style="{StaticResource FieldLabelTextStyle}"
                                                    Margin="0,0,0,4" />
                                         <TextBox Text="{Binding CustomerPhone, UpdateSourceTrigger=PropertyChanged}"
-                                                 Tag="Ej. 312 458 9021"
+                                                 Tag="Número de contacto"
                                                  AutomationProperties.Name="Teléfono del cliente"
                                                  Style="{StaticResource ModernTextBoxStyle}" />
                                     </StackPanel>
@@ -370,7 +370,7 @@
                                                Style="{StaticResource FieldLabelTextStyle}"
                                                Margin="0,0,0,4" />
                                     <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
-                                             Tag="Ej. Acuerdo 3 cuotas quincenales sin intereses"
+                                             Tag="Acuerdo o nota adicional (opcional)"
                                              AutomationProperties.Name="Notas adicionales del crédito"
                                              Style="{StaticResource ModernTextBoxStyle}" />
                                 </StackPanel>

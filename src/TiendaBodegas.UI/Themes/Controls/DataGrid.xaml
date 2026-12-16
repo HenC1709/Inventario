@@ -20,6 +20,9 @@
         <Setter Property="FontSize" Value="13" />
         <Setter Property="BorderThickness" Value="0" />
         <Style.Triggers>
+            <Trigger Property="AlternationIndex" Value="1">
+                <Setter Property="Background" Value="{DynamicResource Pearl50Brush}" />
+            </Trigger>
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter Property="Background" Value="{DynamicResource Pearl100Brush}" />
             </Trigger>
@@ -60,6 +63,7 @@
         <Setter Property="GridLinesVisibility" Value="Horizontal" />
         <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource Pearl200Brush}" />
         <Setter Property="HeadersVisibility" Value="Column" />
+        <Setter Property="AlternationCount" Value="2" />
         <Setter Property="RowHeight" Value="44" />
         <Setter Property="SelectionMode" Value="Single" />
         <Setter Property="CanUserAddRows" Value="False" />

@@ -10,11 +10,6 @@
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <conv:CurrencyAmountConverter x:Key="CurrencyAmountConverter" />
 
-        <DropShadowEffect x:Key="AmberActiveGlowEffect" Color="#F97316" BlurRadius="16" ShadowDepth="0" Opacity="0.36" />
-        <DropShadowEffect x:Key="BlueActiveGlowEffect" Color="#3B82F6" BlurRadius="16" ShadowDepth="0" Opacity="0.38" />
-        <DropShadowEffect x:Key="GreenActiveGlowEffect" Color="#22C55E" BlurRadius="16" ShadowDepth="0" Opacity="0.36" />
-        <DropShadowEffect x:Key="RedActiveGlowEffect" Color="#EF4444" BlurRadius="16" ShadowDepth="0" Opacity="0.36" />
-
         <Style x:Key="DispatchKpiFocusVisualStyle">
             <Setter Property="Control.Template">
                 <Setter.Value>
@@ -182,55 +177,38 @@
         </DataTemplate>
 
         <DataTemplate x:Key="DispatchQuantityPillTemplate">
-            <Border HorizontalAlignment="Center"
-                    VerticalAlignment="Center"
-                    MinWidth="26"
-                    Padding="7,3"
-                    CornerRadius="7"
-                    Background="{DynamicResource Pearl100Brush}"
-                    BorderBrush="{DynamicResource Pearl300Brush}"
-                    BorderThickness="1">
-                <TextBlock Text="{Binding Quantity}"
-                           FontSize="12"
-                           FontWeight="Bold"
-                           HorizontalAlignment="Center"
-                           Foreground="{DynamicResource TextPrimaryBrush}" />
-            </Border>
+            <TextBlock Text="{Binding Quantity}"
+                       FontSize="13"
+                       FontWeight="Bold"
+                       Typography.NumeralAlignment="Tabular"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
         </DataTemplate>
 
         <DataTemplate x:Key="DispatchPaymentPillTemplate">
-            <Border HorizontalAlignment="Left"
-                    VerticalAlignment="Center"
-                    Padding="8,4"
-                    CornerRadius="8"
-                    BorderThickness="1"
-                    Background="{DynamicResource Pearl100Brush}"
-                    BorderBrush="{DynamicResource Pearl300Brush}">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <!-- Icono pago previo (tarjeta azul vivo) -->
-                    <Path Data="M 1,2.5 L 11,2.5 C 11.6,2.5 12,2.9 12,3.5 L 12,8.5 C 12,9.1 11.6,9.5 11,9.5 L 1,9.5 C 0.4,9.5 0,9.1 0,8.5 L 0,3.5 C 0,2.9 0.4,2.5 1,2.5 Z M 0,5 L 12,5"
-                          Stroke="{DynamicResource FeedBlueAccentBrush}"
-                          StrokeThickness="1.4"
-                          Width="12"
-                          Height="9.5"
-                          Stretch="Uniform"
-                          Margin="0,0,6,0"
-                          Visibility="{Binding IsPrepaid, Converter={StaticResource BoolToVisibility}}" />
-                    <!-- Icono contra entrega (efectivo ámbar vivo) -->
-                    <Path Data="M 1,3 L 11,3 L 11,9 L 1,9 Z M 6,4.7 A 1.3,1.3 0 1 1 5.99,4.7"
-                          Stroke="{DynamicResource FeedAmberAccentBrush}"
-                          StrokeThickness="1.4"
-                          Width="12"
-                          Height="9.5"
-                          Stretch="Uniform"
-                          Margin="0,0,6,0"
-                          Visibility="{Binding IsCashOnDelivery, Converter={StaticResource BoolToVisibility}}" />
-                    <TextBlock Text="{Binding PaymentMethodLabel}"
-                               FontSize="11.5"
-                               FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                </StackPanel>
-            </Border>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Path Data="M 1,2.5 L 11,2.5 C 11.6,2.5 12,2.9 12,3.5 L 12,8.5 C 12,9.1 11.6,9.5 11,9.5 L 1,9.5 C 0.4,9.5 0,9.1 0,8.5 L 0,3.5 C 0,2.9 0.4,2.5 1,2.5 Z M 0,5 L 12,5"
+                      Stroke="{DynamicResource Cool600Brush}"
+                      StrokeThickness="1.4"
+                      Width="12"
+                      Height="9.5"
+                      Stretch="Uniform"
+                      Margin="0,0,6,0"
+                      Visibility="{Binding IsPrepaid, Converter={StaticResource BoolToVisibility}}" />
+                <Path Data="M 1,3 L 11,3 L 11,9 L 1,9 Z M 6,4.7 A 1.3,1.3 0 1 1 5.99,4.7"
+                      Stroke="{DynamicResource Stone600Brush}"
+                      StrokeThickness="1.4"
+                      Width="12"
+                      Height="9.5"
+                      Stretch="Uniform"
+                      Margin="0,0,6,0"
+                      Visibility="{Binding IsCashOnDelivery, Converter={StaticResource BoolToVisibility}}" />
+                <TextBlock Text="{Binding PaymentMethodLabel}"
+                           FontSize="12"
+                           FontWeight="Medium"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
         </DataTemplate>
 
         <DataTemplate x:Key="DispatchStatusPillTemplate">
@@ -326,9 +304,8 @@
             </StackPanel>
         </Grid>
 
-        <!-- Tarjetas-pestaña de filtro con feedback cromático vivo y reflujo responsivo 4 -> 2 columnas -->
+        <!-- Tarjetas-pestaña de filtro de estados operativos -->
         <UniformGrid x:Name="KpiTabsGrid" Grid.Row="1" Columns="4" Margin="0,0,0,12">
-            <!-- 1. Pendientes de revisión (Ámbar vivo) -->
             <Button Command="{Binding FilterPendingCommand}"
                     Style="{StaticResource DispatchKpiTabButtonStyle}"
                     ToolTip="Filtrar envíos pendientes de revisión (clic de nuevo para ver todos)"
@@ -344,72 +321,35 @@
                                     <Setter Property="BorderBrush" Value="{DynamicResource FeedAmberBorderBrush}" />
                                 </Trigger>
                                 <DataTrigger Binding="{Binding IsPendingFilterActive}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource FeedAmberBgBrush}" />
                                     <Setter Property="BorderBrush" Value="{DynamicResource FeedAmberBorderBrush}" />
-                                    <Setter Property="BorderThickness" Value="2" />
-                                    <Setter Property="Effect" Value="{StaticResource AmberActiveGlowEffect}" />
+                                    <Setter Property="BorderThickness" Value="1.5" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </Border.Style>
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <Grid Grid.Row="0">
-                            <TextBlock Text="Pendientes de revisión" Margin="0,0,34,0">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock" BasedOn="{StaticResource DispatchKpiTitleStyle}">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsPendingFilterActive}" Value="True">
-                                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                                                <Setter Property="FontWeight" Value="SemiBold" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                            <Border HorizontalAlignment="Right"
-                                    Width="28" Height="28"
-                                    CornerRadius="8"
-                                    Background="{DynamicResource FeedAmberBgBrush}">
-                                <Path Data="M 6,1 A 5,5 0 1 1 5.99,1 M 6,3.3 L 6,6.2 L 8,7.4"
-                                      Stroke="{DynamicResource FeedAmberAccentBrush}"
-                                      StrokeThickness="1.6"
-                                      StrokeStartLineCap="Round"
-                                      StrokeEndLineCap="Round"
-                                      StrokeLineJoin="Round"
-                                      Width="13" Height="13"
-                                      Stretch="Uniform"
-                                      HorizontalAlignment="Center"
-                                      VerticalAlignment="Center" />
-                            </Border>
-                        </Grid>
-                        <Grid Grid.Row="1" Margin="0,8,0,0">
-                            <TextBlock Text="{Binding PendingCount}"
-                                       FontSize="25"
-                                       FontWeight="Bold"
-                                       Foreground="{DynamicResource FeedAmberAccentBrush}"
-                                       VerticalAlignment="Center" />
-                            <Border HorizontalAlignment="Right"
-                                    VerticalAlignment="Bottom"
-                                    Padding="8,3"
-                                    CornerRadius="8"
-                                    Background="{DynamicResource FeedAmberBgBrush}"
-                                    BorderBrush="{DynamicResource FeedAmberBorderBrush}"
-                                    BorderThickness="1"
-                                    Visibility="{Binding IsPendingFilterActive, Converter={StaticResource BoolToVisibility}}">
-                                <TextBlock Text="Filtrado"
-                                           FontSize="10.5"
-                                           FontWeight="SemiBold"
-                                           Foreground="{DynamicResource FeedAmberTextBrush}" />
-                            </Border>
-                        </Grid>
-                    </Grid>
+                    <StackPanel>
+                        <TextBlock Text="Pendientes de revisión">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource DispatchKpiTitleStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPendingFilterActive}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource FeedAmberTextBrush}" />
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="{Binding PendingCount}"
+                                   FontSize="25"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource FeedAmberTextBrush}"
+                                   Margin="0,6,0,0" />
+                    </StackPanel>
                 </Border>
             </Button>
 
-            <!-- 2. Aceptados (ticket listo) (Azul vivo) -->
             <Button Command="{Binding FilterApprovedCommand}"
                     Style="{StaticResource DispatchKpiTabButtonStyle}"
                     ToolTip="Filtrar envíos aceptados con ticket listo (clic de nuevo para ver todos)"
@@ -422,75 +362,38 @@
                             <Setter Property="BorderThickness" Value="1" />
                             <Style.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter Property="BorderBrush" Value="{DynamicResource FeedBlueBorderBrush}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Cool500Brush}" />
                                 </Trigger>
                                 <DataTrigger Binding="{Binding IsApprovedFilterActive}" Value="True">
-                                    <Setter Property="BorderBrush" Value="{DynamicResource FeedBlueBorderBrush}" />
-                                    <Setter Property="BorderThickness" Value="2" />
-                                    <Setter Property="Effect" Value="{StaticResource BlueActiveGlowEffect}" />
+                                    <Setter Property="Background" Value="{DynamicResource Cool50Brush}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Cool500Brush}" />
+                                    <Setter Property="BorderThickness" Value="1.5" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </Border.Style>
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <Grid Grid.Row="0">
-                            <TextBlock Text="Aceptados (ticket listo)" Margin="0,0,34,0">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock" BasedOn="{StaticResource DispatchKpiTitleStyle}">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsApprovedFilterActive}" Value="True">
-                                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                                                <Setter Property="FontWeight" Value="SemiBold" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                            <Border HorizontalAlignment="Right"
-                                    Width="28" Height="28"
-                                    CornerRadius="8"
-                                    Background="{DynamicResource FeedBlueBgBrush}">
-                                <Path Data="M 6,1 A 5,5 0 1 1 5.99,1 M 3.8,6.2 L 5.4,7.8 L 8.4,4.5"
-                                      Stroke="{DynamicResource FeedBlueAccentBrush}"
-                                      StrokeThickness="1.6"
-                                      StrokeStartLineCap="Round"
-                                      StrokeEndLineCap="Round"
-                                      StrokeLineJoin="Round"
-                                      Width="13" Height="13"
-                                      Stretch="Uniform"
-                                      HorizontalAlignment="Center"
-                                      VerticalAlignment="Center" />
-                            </Border>
-                        </Grid>
-                        <Grid Grid.Row="1" Margin="0,8,0,0">
-                            <TextBlock Text="{Binding ApprovedCount}"
-                                       FontSize="25"
-                                       FontWeight="Bold"
-                                       Foreground="{DynamicResource FeedBlueAccentBrush}"
-                                       VerticalAlignment="Center" />
-                            <Border HorizontalAlignment="Right"
-                                    VerticalAlignment="Bottom"
-                                    Padding="8,3"
-                                    CornerRadius="8"
-                                    Background="{DynamicResource FeedBlueBgBrush}"
-                                    BorderBrush="{DynamicResource FeedBlueBorderBrush}"
-                                    BorderThickness="1"
-                                    Visibility="{Binding IsApprovedFilterActive, Converter={StaticResource BoolToVisibility}}">
-                                <TextBlock Text="Filtrado"
-                                           FontSize="10.5"
-                                           FontWeight="SemiBold"
-                                           Foreground="{DynamicResource FeedBlueTextBrush}" />
-                            </Border>
-                        </Grid>
-                    </Grid>
+                    <StackPanel>
+                        <TextBlock Text="Aceptados (ticket listo)">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource DispatchKpiTitleStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsApprovedFilterActive}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource Cool700Brush}" />
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="{Binding ApprovedCount}"
+                                   FontSize="25"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource Cool600Brush}"
+                                   Margin="0,6,0,0" />
+                    </StackPanel>
                 </Border>
             </Button>
 
-            <!-- 3. Enviados (Verde esmeralda vivo) -->
             <Button Command="{Binding FilterDispatchedCommand}"
                     Style="{StaticResource DispatchKpiTabButtonStyle}"
                     ToolTip="Filtrar pedidos enviados (clic de nuevo para ver todos)"
@@ -503,75 +406,38 @@
                             <Setter Property="BorderThickness" Value="1" />
                             <Style.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter Property="BorderBrush" Value="{DynamicResource FeedGreenBorderBrush}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource SuccessBorderBrush}" />
                                 </Trigger>
                                 <DataTrigger Binding="{Binding IsDispatchedFilterActive}" Value="True">
-                                    <Setter Property="BorderBrush" Value="{DynamicResource FeedGreenBorderBrush}" />
-                                    <Setter Property="BorderThickness" Value="2" />
-                                    <Setter Property="Effect" Value="{StaticResource GreenActiveGlowEffect}" />
+                                    <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource SuccessBorderBrush}" />
+                                    <Setter Property="BorderThickness" Value="1.5" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </Border.Style>
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <Grid Grid.Row="0">
-                            <TextBlock Text="Enviados" Margin="0,0,34,0">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock" BasedOn="{StaticResource DispatchKpiTitleStyle}">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsDispatchedFilterActive}" Value="True">
-                                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                                                <Setter Property="FontWeight" Value="SemiBold" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                            <Border HorizontalAlignment="Right"
-                                    Width="28" Height="28"
-                                    CornerRadius="8"
-                                    Background="{DynamicResource FeedGreenBgBrush}">
-                                <Path Data="M 1,3 L 8.5,3 L 8.5,9 L 1,9 Z M 8.5,5 L 11.5,5 L 13,7 L 13,9 L 8.5,9 M 3.5,10 A 1.2,1.2 0 1 1 3.49,10 M 10.8,10 A 1.2,1.2 0 1 1 10.79,10"
-                                      Stroke="{DynamicResource FeedGreenAccentBrush}"
-                                      StrokeThickness="1.5"
-                                      StrokeStartLineCap="Round"
-                                      StrokeEndLineCap="Round"
-                                      StrokeLineJoin="Round"
-                                      Width="14" Height="12"
-                                      Stretch="Uniform"
-                                      HorizontalAlignment="Center"
-                                      VerticalAlignment="Center" />
-                            </Border>
-                        </Grid>
-                        <Grid Grid.Row="1" Margin="0,8,0,0">
-                            <TextBlock Text="{Binding DispatchedCount}"
-                                       FontSize="25"
-                                       FontWeight="Bold"
-                                       Foreground="{DynamicResource FeedGreenAccentBrush}"
-                                       VerticalAlignment="Center" />
-                            <Border HorizontalAlignment="Right"
-                                    VerticalAlignment="Bottom"
-                                    Padding="8,3"
-                                    CornerRadius="8"
-                                    Background="{DynamicResource FeedGreenBgBrush}"
-                                    BorderBrush="{DynamicResource FeedGreenBorderBrush}"
-                                    BorderThickness="1"
-                                    Visibility="{Binding IsDispatchedFilterActive, Converter={StaticResource BoolToVisibility}}">
-                                <TextBlock Text="Filtrado"
-                                           FontSize="10.5"
-                                           FontWeight="SemiBold"
-                                           Foreground="{DynamicResource FeedGreenTextBrush}" />
-                            </Border>
-                        </Grid>
-                    </Grid>
+                    <StackPanel>
+                        <TextBlock Text="Enviados">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource DispatchKpiTitleStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsDispatchedFilterActive}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="{Binding DispatchedCount}"
+                                   FontSize="25"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource SuccessTextBrush}"
+                                   Margin="0,6,0,0" />
+                    </StackPanel>
                 </Border>
             </Button>
 
-            <!-- 4. Detenidos / Devueltos (Rojo coral vivo) -->
             <Button Command="{Binding FilterStoppedOrReturnedCommand}"
                     Style="{StaticResource DispatchKpiTabButtonStyle}"
                     ToolTip="Filtrar envíos detenidos o devueltos (clic de nuevo para ver todos)"
@@ -584,71 +450,35 @@
                             <Setter Property="BorderThickness" Value="1" />
                             <Style.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter Property="BorderBrush" Value="{DynamicResource FeedRedBorderBrush}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
                                 </Trigger>
                                 <DataTrigger Binding="{Binding IsStoppedOrReturnedFilterActive}" Value="True">
-                                    <Setter Property="BorderBrush" Value="{DynamicResource FeedRedBorderBrush}" />
-                                    <Setter Property="BorderThickness" Value="2" />
-                                    <Setter Property="Effect" Value="{StaticResource RedActiveGlowEffect}" />
+                                    <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
+                                    <Setter Property="BorderThickness" Value="1.5" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </Border.Style>
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <Grid Grid.Row="0">
-                            <TextBlock Text="Detenidos / Devueltos" Margin="0,0,34,0">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock" BasedOn="{StaticResource DispatchKpiTitleStyle}">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsStoppedOrReturnedFilterActive}" Value="True">
-                                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                                                <Setter Property="FontWeight" Value="SemiBold" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                            <Border HorizontalAlignment="Right"
-                                    Width="28" Height="28"
-                                    CornerRadius="8"
-                                    Background="{DynamicResource FeedRedBgBrush}">
-                                <Path Data="M 4.2,1 L 7.8,1 L 11,4.2 L 11,7.8 L 7.8,11 L 4.2,11 L 1,7.8 L 1,4.2 Z M 6,3.8 L 6,6.6 M 6,8.4 L 6,8.6"
-                                      Stroke="{DynamicResource FeedRedAccentBrush}"
-                                      StrokeThickness="1.6"
-                                      StrokeStartLineCap="Round"
-                                      StrokeEndLineCap="Round"
-                                      StrokeLineJoin="Round"
-                                      Width="13" Height="13"
-                                      Stretch="Uniform"
-                                      HorizontalAlignment="Center"
-                                      VerticalAlignment="Center" />
-                            </Border>
-                        </Grid>
-                        <Grid Grid.Row="1" Margin="0,8,0,0">
-                            <TextBlock Text="{Binding StoppedOrReturnedCount}"
-                                       FontSize="25"
-                                       FontWeight="Bold"
-                                       Foreground="{DynamicResource FeedRedAccentBrush}"
-                                       VerticalAlignment="Center" />
-                            <Border HorizontalAlignment="Right"
-                                    VerticalAlignment="Bottom"
-                                    Padding="8,3"
-                                    CornerRadius="8"
-                                    Background="{DynamicResource FeedRedBgBrush}"
-                                    BorderBrush="{DynamicResource FeedRedBorderBrush}"
-                                    BorderThickness="1"
-                                    Visibility="{Binding IsStoppedOrReturnedFilterActive, Converter={StaticResource BoolToVisibility}}">
-                                <TextBlock Text="Filtrado"
-                                           FontSize="10.5"
-                                           FontWeight="SemiBold"
-                                           Foreground="{DynamicResource FeedRedTextBrush}" />
-                            </Border>
-                        </Grid>
-                    </Grid>
+                    <StackPanel>
+                        <TextBlock Text="Detenidos / Devueltos">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource DispatchKpiTitleStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsStoppedOrReturnedFilterActive}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="{Binding StoppedOrReturnedCount}"
+                                   FontSize="25"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource DangerTextBrush}"
+                                   Margin="0,6,0,0" />
+                    </StackPanel>
                 </Border>
             </Button>
         </UniformGrid>
@@ -1172,7 +1002,7 @@
                                                Foreground="{DynamicResource Stone600Brush}"
                                                Margin="0,0,0,4" />
                                     <TextBox Text="{Binding ReviewReasonText, UpdateSourceTrigger=PropertyChanged}"
-                                             Tag="Ej. Transferencia verificada / Comprobante falso"
+                                             Tag="Nota de verificación del comprobante"
                                              AutomationProperties.Name="Observación de comprobante o transferencia"
                                              Style="{StaticResource ModernTextBoxStyle}" />
                                 </StackPanel>
@@ -1186,7 +1016,7 @@
                                                Foreground="{DynamicResource FeedRedTextBrush}"
                                                Margin="0,0,0,4" />
                                     <TextBox Text="{Binding ReviewReasonText, UpdateSourceTrigger=PropertyChanged}"
-                                             Tag="Ej. Cliente canceló / Dirección no encontrada"
+                                             Tag="Motivo de detención o devolución"
                                              AutomationProperties.Name="Motivo de detención o devolución del envío contra entrega"
                                              Style="{StaticResource ModernTextBoxStyle}" />
                                 </StackPanel>

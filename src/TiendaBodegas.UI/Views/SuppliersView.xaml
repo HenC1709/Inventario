@@ -11,6 +11,7 @@
 
         <Style x:Key="SupplierColumnHeaderStyle" TargetType="DataGridColumnHeader" BasedOn="{StaticResource ModernDataGridColumnHeaderStyle}">
             <Setter Property="Background" Value="Transparent" />
+            <Setter Property="FontSize" Value="10" />
             <Setter Property="Height" Value="42" />
             <Setter Property="Padding" Value="12,0" />
             <Setter Property="BorderThickness" Value="0" />
@@ -50,11 +51,12 @@
             <StackPanel Orientation="Horizontal"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center">
-                <Button ToolTip="Editar"
+                <Button ToolTip="Editar proveedor"
+                        AutomationProperties.Name="Editar proveedor"
                         Style="{StaticResource TableIconButtonStyle}"
                         Command="{Binding DataContext.EditSupplierByItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                         CommandParameter="{Binding}"
-                        Margin="0,0,6,0">
+                        Margin="0,0,4,0">
                     <Path Data="M 11.5,1.5 L 14.5,4.5 L 5,14 L 1.5,14.5 L 2,11 Z M 9.5,3.5 L 12.5,6.5"
                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                           StrokeThickness="1.5"
@@ -66,7 +68,8 @@
                           Stretch="Uniform" />
                 </Button>
 
-                <Button ToolTip="Eliminar"
+                <Button ToolTip="Eliminar proveedor"
+                        AutomationProperties.Name="Eliminar proveedor"
                         Style="{StaticResource TableDeleteIconButtonStyle}"
                         Command="{Binding DataContext.DeleteSupplierByItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                         CommandParameter="{Binding}">
@@ -101,7 +104,7 @@
 
             <StackPanel Grid.Column="0">
                 <TextBlock Text="Proveedores" Style="{StaticResource PageTitleTextStyle}" />
-                <TextBlock Text="Directorio de distribuidores y tiempos de entrega"
+                <TextBlock Text="Directorio de proveedores y estado comercial."
                            Style="{StaticResource PageSubtitleTextStyle}"
                            Margin="0,3,0,0" />
             </StackPanel>
@@ -114,22 +117,24 @@
         </Grid>
 
         <!-- Buscador -->
-        <Grid Grid.Row="1" Width="320" HorizontalAlignment="Left" Margin="0,0,0,12">
-            <TextBox Style="{StaticResource ModernTextBoxStyle}"
-                     Padding="12,8,34,8"
+        <Grid Grid.Row="1" Width="340" Height="38" HorizontalAlignment="Left" Margin="0,0,0,14">
+            <TextBox Height="38"
+                     Style="{StaticResource ModernTextBoxStyle}"
+                     Padding="34,0,12,0"
                      Tag="Buscar por código, razón social o categoría..."
+                     AutomationProperties.Name="Buscar proveedores por código, razón social o categoría"
                      Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
             <Path Data="M 11,6 A 5,5 0 1 1 1,6 A 5,5 0 1 1 11,6 Z M 9.8,9.8 L 14,14"
-                  Stroke="{DynamicResource TextSubtleBrush}"
+                  Stroke="{DynamicResource Stone600Brush}"
                   StrokeThickness="1.7"
                   StrokeStartLineCap="Round"
                   StrokeEndLineCap="Round"
                   Width="14"
                   Height="14"
                   Stretch="Uniform"
-                  HorizontalAlignment="Right"
+                  HorizontalAlignment="Left"
                   VerticalAlignment="Center"
-                  Margin="0,0,12,0"
+                  Margin="12,0,0,0"
                   IsHitTestVisible="False" />
         </Grid>
 
@@ -225,7 +230,7 @@
                 </DataGrid>
 
                 <TextBlock Text="No se encontraron proveedores con la búsqueda actual."
-                           Foreground="{DynamicResource TextSubtleBrush}"
+                           Foreground="{DynamicResource Stone600Brush}"
                            FontSize="13"
                            HorizontalAlignment="Center"
                            VerticalAlignment="Top"
