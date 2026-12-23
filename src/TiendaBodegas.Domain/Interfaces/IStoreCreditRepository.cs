@@ -77,6 +77,28 @@ public interface IStoreCreditRepository
     IReadOnlyList<StoreCreditStockMovementLink> GetStockMovementLinksByAccountId(int storeCreditAccountId) =>
         Array.Empty<StoreCreditStockMovementLink>();
 
+    /// <summary>Returns all exit movement identifiers associated with cancelled store credit accounts.</summary>
+    IReadOnlySet<int> GetCancelledSaleMovementIds()
+    {
+        var excluded = new HashSet<int>();
+        foreach (var account in GetAllAccounts())
+        {
+            if (account.Status != StoreCreditStatus.Cancelled)
+                continue;
+
+            if (account.MovementId.HasValue && account.MovementId.Value > 0)
+                excluded.Add(account.MovementId.Value);
+
+            foreach (var link in GetStockMovementLinksByAccountId(account.Id))
+            {
+                if (link.ExitMovementId > 0)
+                    excluded.Add(link.ExitMovementId);
+            }
+        }
+
+        return excluded;
+    }
+
     /// <summary>Marks a stock movement link as restored with its compensating entry movement identifier.</summary>
     bool TryMarkStockMovementRestored(int linkId, int restoredMovementId, DateTime restoredAt) => false;
 

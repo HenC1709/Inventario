@@ -254,14 +254,20 @@ public sealed class DashboardAnalyticsTests : IDisposable
             SalePaymentMethod: PaymentMethodType.Transfer));
         dispatches.ApproveDispatch(validDispatch.Id, "Comprobante OK");
 
-        // 2. Stopped dispatch: 3 * 20 = 60 (excluded).
+        // 2. Unapproved pending dispatch: 1 * 20 = 20 (excluded until approved).
+        _ = dispatches.CreatePendingDispatch(new CreateDispatchRequest(
+            product.Id, 1, "Cliente Pendiente", "Calle 1B", DispatchPaymentMethod.Prepaid,
+            ReferenceCode: "TRF-PEND",
+            SalePaymentMethod: PaymentMethodType.Transfer));
+
+        // 3. Stopped dispatch: 3 * 20 = 60 (excluded).
         var stoppedDispatch = dispatches.CreatePendingDispatch(new CreateDispatchRequest(
             product.Id, 3, "Cliente Falso", "Calle 2", DispatchPaymentMethod.Prepaid,
             ReferenceCode: "TRF-002",
             SalePaymentMethod: PaymentMethodType.Transfer));
         dispatches.StopDispatch(stoppedDispatch.Id, "Comprobante falso");
 
-        // 3. Cancelled store credit sale: 4 * 20 = 80 (excluded).
+        // 4. Cancelled store credit sale: 4 * 20 = 80 (excluded).
         inventory.RegisterMovement(new StockMovementRequest(
             product.Id, MovementType.Exit, 4, "Venta a crédito",
             PaymentMethod: PaymentMethodType.StoreCredit,

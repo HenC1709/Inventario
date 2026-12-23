@@ -567,9 +567,11 @@ public class InventoryManager : IInventoryService
         var candidateMovements = GetMovementDetails(new StockMovementFilter(
             FromDate: previousStart,
             ToDate: endDate,
-            MovementType: MovementType.Exit));
+            MovementType: MovementType.Exit)).ToList();
 
-        var excludedMovementIds = GetRevertedOrCancelledSaleMovementIds();
+        var hasDispatchCandidates = candidateMovements.Any(m => m.OriginType == MovementOriginType.Dispatch);
+        var hasStoreCreditCandidates = candidateMovements.Any(m => m.PaymentMethod == PaymentMethodType.StoreCredit);
+        var excludedMovementIds = GetExcludedSaleMovementIds(hasDispatchCandidates, hasStoreCreditCandidates);
         var validSales = candidateMovements
             .Where(m => m.OriginType is MovementOriginType.Standard or MovementOriginType.Dispatch
                 && !excludedMovementIds.Contains(m.Id))
@@ -617,35 +619,22 @@ public class InventoryManager : IInventoryService
             TopProducts: topProducts);
     }
 
-    private HashSet<int> GetRevertedOrCancelledSaleMovementIds()
+    private HashSet<int> GetExcludedSaleMovementIds(bool includeDispatches, bool includeStoreCredits)
     {
         var excluded = new HashSet<int>();
 
-        if (_dispatchRepository != null)
+        if (includeDispatches && _dispatchRepository != null)
         {
-            foreach (var order in _dispatchRepository.GetAll())
-            {
-                if (order.Status is DispatchStatus.Stopped or DispatchStatus.Returned && order.MovementId > 0)
-                    excluded.Add(order.MovementId);
-            }
+            // PendingReview dispatches reserve stock but have not been approved as confirmed sales yet.
+            excluded.UnionWith(_dispatchRepository.GetMovementIdsByStatuses(
+                DispatchStatus.PendingReview,
+                DispatchStatus.Stopped,
+                DispatchStatus.Returned));
         }
 
-        if (_storeCreditRepository != null)
+        if (includeStoreCredits && _storeCreditRepository != null)
         {
-            foreach (var account in _storeCreditRepository.GetAllAccounts())
-            {
-                if (account.Status != StoreCreditStatus.Cancelled)
-                    continue;
-
-                if (account.MovementId.HasValue && account.MovementId.Value > 0)
-                    excluded.Add(account.MovementId.Value);
-
-                foreach (var link in _storeCreditRepository.GetStockMovementLinksByAccountId(account.Id))
-                {
-                    if (link.ExitMovementId > 0)
-                        excluded.Add(link.ExitMovementId);
-                }
-            }
+            excluded.UnionWith(_storeCreditRepository.GetCancelledSaleMovementIds());
         }
 
         return excluded;

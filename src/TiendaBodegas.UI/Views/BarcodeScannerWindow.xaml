@@ -179,7 +179,7 @@
                                  Text="{Binding ScannedInputText, UpdateSourceTrigger=PropertyChanged}"
                                  FontFamily="{StaticResource MonoFontFamily}"
                                  FontSize="14"
-                                 Tag="Pase el lector aquí o escriba el código (ej. SKU-10482 o 7702004001235)"
+                                 Tag="Pase el lector aquí o escriba el SKU o código de barras"
                                  AutomationProperties.Name="Campo para escanear o escribir código de barras"
                                  Style="{StaticResource ModernTextBoxStyle}"
                                  KeyDown="ScanInputTextBox_KeyDown" />
@@ -414,7 +414,7 @@
                                                            Foreground="{DynamicResource TextSecondaryBrush}"
                                                            Margin="0,0,0,4" />
                                                 <TextBox Text="{Binding ActionNotes, UpdateSourceTrigger=PropertyChanged}"
-                                                         Tag="Ej. Venta mostrador o reposición rápida"
+                                                         Tag="Nota opcional de cliente o motivo"
                                                          AutomationProperties.Name="Nota opcional de venta o ajuste"
                                                          Style="{StaticResource ModernTextBoxStyle}" />
                                             </StackPanel>
@@ -450,7 +450,7 @@
                                                            Foreground="{DynamicResource TextSecondaryBrush}"
                                                            Margin="0,0,0,4" />
                                                 <TextBox Text="{Binding QuickPaymentReference, UpdateSourceTrigger=PropertyChanged}"
-                                                         Tag="Ej. ADDI-94821 o SISTE-44201"
+                                                         Tag="Código de aprobación o referencia"
                                                          AutomationProperties.Name="Referencia o código de aprobación"
                                                          Style="{StaticResource ModernTextBoxStyle}" />
                                             </StackPanel>

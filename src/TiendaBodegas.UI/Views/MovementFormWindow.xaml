@@ -71,7 +71,7 @@
                             <DataTemplate>
                                 <TextBlock>
                                     <Run Text="{Binding SKU, Mode=OneWay}" FontWeight="SemiBold" />
-                                    <Run Text=" — " />
+                                    <Run Text=" · " />
                                     <Run Text="{Binding Name, Mode=OneWay}" />
                                 </TextBlock>
                             </DataTemplate>

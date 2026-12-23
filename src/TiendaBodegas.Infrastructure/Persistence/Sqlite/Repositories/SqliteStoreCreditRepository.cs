@@ -500,6 +500,33 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
     }
 
     /// <inheritdoc />
+    public IReadOnlySet<int> GetCancelledSaleMovementIds()
+    {
+        var ids = new HashSet<int>();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = """
+            SELECT MovementId
+            FROM StoreCreditAccounts
+            WHERE Status = @Cancelled AND MovementId IS NOT NULL AND MovementId > 0
+            UNION
+            SELECT l.ExitMovementId
+            FROM StoreCreditStockMovements l
+            INNER JOIN StoreCreditAccounts a ON a.Id = l.StoreCreditAccountId
+            WHERE a.Status = @Cancelled AND l.ExitMovementId > 0;
+            """;
+        command.Parameters.AddWithValue("@Cancelled", (int)StoreCreditStatus.Cancelled);
+
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            ids.Add(reader.GetInt32(0));
+        }
+
+        return ids;
+    }
+
+    /// <inheritdoc />
     public bool TryMarkStockMovementRestored(int linkId, int restoredMovementId, DateTime restoredAt)
     {
         if (linkId <= 0 || restoredMovementId <= 0)

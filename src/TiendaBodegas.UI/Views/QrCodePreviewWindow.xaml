@@ -83,7 +83,7 @@
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        Margin="0,0,0,5" />
                             <TextBox Text="{Binding CustomTitle, UpdateSourceTrigger=PropertyChanged}"
-                                     Tag="Ej. Catálogo WhatsApp o Pago Nequi"
+                                     Tag="Título visible en la etiqueta"
                                      AutomationProperties.Name="Título de la etiqueta QR"
                                      Style="{StaticResource ModernTextBoxStyle}"
                                      Margin="0,0,0,10" />
@@ -94,7 +94,7 @@
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        Margin="0,0,0,5" />
                             <TextBox Text="{Binding CustomContent, UpdateSourceTrigger=PropertyChanged}"
-                                     Tag="Ej. https://wa.me/573001112233 o código personalizado"
+                                     Tag="Enlace o texto para codificar"
                                      AutomationProperties.Name="Texto o enlace del código QR"
                                      Style="{StaticResource ModernTextBoxStyle}" />
 

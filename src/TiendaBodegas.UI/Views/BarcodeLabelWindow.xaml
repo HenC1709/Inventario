@@ -308,7 +308,7 @@
                                                Foreground="{DynamicResource TextSecondaryBrush}"
                                                Margin="0,0,0,5" />
                                     <TextBox Text="{Binding CustomTitle, UpdateSourceTrigger=PropertyChanged}"
-                                             Tag="Ej. Café Espresso Molido 1kg"
+                                             Tag="Nombre del producto"
                                              AutomationProperties.Name="Nombre del producto en la etiqueta"
                                              Style="{StaticResource ModernTextBoxStyle}" />
                                 </StackPanel>
@@ -320,7 +320,7 @@
                                                Foreground="{DynamicResource TextSecondaryBrush}"
                                                Margin="0,0,0,5" />
                                     <TextBox Text="{Binding CustomPriceText, UpdateSourceTrigger=PropertyChanged}"
-                                             Tag="Ej. $12.00"
+                                             Tag="Precio visible (opcional)"
                                              AutomationProperties.Name="Precio visible en la etiqueta"
                                              Style="{StaticResource ModernTextBoxStyle}" />
                                 </StackPanel>
@@ -350,7 +350,7 @@
                                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                                    Margin="0,0,0,5" />
                                         <TextBox Text="{Binding ComboName, UpdateSourceTrigger=PropertyChanged}"
-                                                 Tag="Ej. Combo Mercado Familiar"
+                                                 Tag="Nombre del combo"
                                                  AutomationProperties.Name="Nombre del combo de mercado"
                                                  Style="{StaticResource ModernTextBoxStyle}" />
                                     </StackPanel>
@@ -362,7 +362,7 @@
                                                    Margin="0,0,0,5" />
                                         <TextBox Text="{Binding ComboPriceText, UpdateSourceTrigger=PropertyChanged}"
                                                  behaviors:NumericGroupingBehavior.EnableDotGrouping="True"
-                                                 Tag="Ej. 45.000"
+                                                 Tag="Precio del combo"
                                                  AutomationProperties.Name="Precio especial del combo"
                                                  Style="{StaticResource ModernTextBoxStyle}" />
                                     </StackPanel>

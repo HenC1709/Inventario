@@ -188,7 +188,7 @@
                            Margin="0,0,0,5" />
                     <TextBox x:Name="QuantityTextBox"
                              Text="{Binding QuantityText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                             Tag="Ej. 5"
+                             Tag="Cantidad"
                              AutomationProperties.Name="Cantidad de unidades a ajustar"
                              Style="{StaticResource ModernTextBoxStyle}" />
                     <TextBlock Text="{Binding QuantityError}" Style="{StaticResource FieldErrorTextStyle}" />
@@ -199,7 +199,7 @@
                            Margin="0,14,0,5" />
                     <TextBox x:Name="NotesTextBox"
                              Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
-                             Tag="Ej. Conteo físico, reposición o merma"
+                             Tag="Motivo del ajuste (opcional)"
                              AutomationProperties.Name="Motivo u observación del ajuste"
                              Style="{StaticResource ModernTextBoxStyle}" />
 
