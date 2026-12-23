@@ -259,7 +259,31 @@ public sealed class WpfVisualRegressionTests : IDisposable
                     {
                         ThemeService.ApplyPalette(appResources, isDark);
                         foreach (var modal in modals)
+                        {
                             MeasureAndLayout(modal, width: 640, height: 760);
+                            MeasureAndLayout(modal, width: 540, height: 680);
+                        }
+
+                        // Exercise all available movement types and exit payment states in MovementFormWindow.
+                        var movementModal = modals[2];
+                        movementVm.SelectedProduct = products[0];
+                        movementVm.QuantityText = "2";
+
+                        movementVm.SelectedMovementType = MovementType.Entry;
+                        Assert.Equal("Registrar Entrada", movementVm.Title);
+                        Assert.False(movementVm.IsSaleExit);
+                        MeasureAndLayout(movementModal, width: 1280, height: 800);
+                        MeasureAndLayout(movementModal, width: 960, height: 700);
+
+                        movementVm.SelectedMovementType = MovementType.Exit;
+                        Assert.Equal("Registrar Salida", movementVm.Title);
+                        Assert.True(movementVm.IsSaleExit);
+                        foreach (var method in movementVm.PaymentMethods)
+                        {
+                            movementVm.SelectedPaymentMethod = method.Method;
+                            MeasureAndLayout(movementModal, width: 1280, height: 800);
+                            MeasureAndLayout(movementModal, width: 960, height: 700);
+                        }
                     }
                 }
                 finally

@@ -145,6 +145,16 @@ public partial class MovementFormViewModel : ValidatableViewModel
         _ => "Registrar Movimiento"
     };
 
+    /// <summary>
+    /// Gets a concise contextual subtitle distinguishing stock entries from inventory exits.
+    /// </summary>
+    public string Subtitle => SelectedMovementType switch
+    {
+        MovementType.Entry => "Ingreso de unidades al inventario del almacén",
+        MovementType.Exit => "Salida de unidades del inventario y medio de pago asociado",
+        _ => "Registro de entrada o salida de inventario"
+    };
+
     /// <summary>Gets whether the current movement is a sale/exit requiring payment method selection.</summary>
     public bool IsSaleExit => SelectedMovementType == MovementType.Exit;
 
@@ -153,8 +163,8 @@ public partial class MovementFormViewModel : ValidatableViewModel
 
     /// <summary>Gets the contextual label for the payment reference field.</summary>
     public string PaymentReferenceLabel => PaymentMethodCatalog.RequiresApprovalReference(SelectedPaymentMethod)
-        ? $"CÓDIGO DE APROBACIÓN {PaymentMethodCatalog.GetLabel(SelectedPaymentMethod).ToUpperInvariant()} *"
-        : "REFERENCIA / COMPROBANTE (OPCIONAL)";
+        ? $"Código de aprobación {PaymentMethodCatalog.GetLabel(SelectedPaymentMethod)} *"
+        : "Referencia o comprobante (opcional)";
 
     /// <summary>Gets whether store credit customer fields should be displayed.</summary>
     public bool ShowStoreCreditFields => IsSaleExit && SelectedPaymentMethod == PaymentMethodType.StoreCredit;
@@ -254,6 +264,7 @@ public partial class MovementFormViewModel : ValidatableViewModel
     {
         FormError = string.Empty;
         OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(IsSaleExit));
         OnPropertyChanged(nameof(ShowAvailableStock));
         OnPropertyChanged(nameof(AvailableStock));

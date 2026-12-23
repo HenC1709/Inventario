@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Input;
 using TiendaBodegas.UI.ViewModels;
 
 namespace TiendaBodegas.UI.Views;
@@ -15,10 +16,21 @@ public partial class MovementFormWindow : Window
     {
         InitializeComponent();
         DataContext = viewModel;
-        viewModel.RequestClose += result =>
-        {
-            DialogResult = result;
-            Close();
-        };
+        viewModel.RequestClose += OnRequestClose;
+    }
+
+    private void OnRequestClose(bool result)
+    {
+        if (DataContext is MovementFormViewModel vm)
+            vm.RequestClose -= OnRequestClose;
+
+        DialogResult = result;
+        Close();
+    }
+
+    private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Left)
+            DragMove();
     }
 }
