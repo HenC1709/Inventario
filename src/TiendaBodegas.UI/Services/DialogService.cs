@@ -189,6 +189,19 @@ public class DialogService : IDialogService
     }
 
     /// <summary>
+    /// Opens <see cref="CashClosureWindow"/> modally over the main window.
+    /// </summary>
+    public bool ShowCashClosureForm(CashClosureFormViewModel viewModel)
+    {
+        var window = new CashClosureWindow(viewModel)
+        {
+            Owner = System.Windows.Application.Current?.MainWindow
+        };
+
+        return window.ShowDialog() == true;
+    }
+
+    /// <summary>
     /// Copies the supplied text to the Windows clipboard, retrying briefly when another process locks it.
     /// </summary>
     public void CopyTextToClipboard(string text)

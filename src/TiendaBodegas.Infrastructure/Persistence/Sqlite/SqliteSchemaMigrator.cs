@@ -15,7 +15,8 @@ public static partial class SqliteSchemaMigrator
     [
         .. GetMigrationsV01ToV08(),
         .. GetMigrationsV09ToV17(),
-        .. GetMigrationsV18ToV24()
+        .. GetMigrationsV18ToV24(),
+        .. GetMigrationsV25ToV26()
     ];
 
     /// <summary>

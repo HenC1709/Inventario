@@ -25,7 +25,7 @@ public sealed class SqliteMigrationAtomicValidationTests : IDisposable
 
         SqliteSchemaMigrator.Migrate(context);
         var versionsFirst = SqliteSchemaMigrator.GetAppliedVersions(context);
-        Assert.Equal(Enumerable.Range(1, 24).ToArray(), versionsFirst.ToArray());
+        Assert.Equal(Enumerable.Range(1, 25).ToArray(), versionsFirst.ToArray());
 
         var schemaSnapshotBefore = DumpSchema(context);
         AssertIntegrityAndForeignKeys(context);
@@ -99,7 +99,7 @@ public sealed class SqliteMigrationAtomicValidationTests : IDisposable
         }
 
         SqliteSchemaMigrator.Migrate(context);
-        Assert.Equal(Enumerable.Range(1, 24).ToArray(), SqliteSchemaMigrator.GetAppliedVersions(context).ToArray());
+        Assert.Equal(Enumerable.Range(1, 25).ToArray(), SqliteSchemaMigrator.GetAppliedVersions(context).ToArray());
         Assert.True(TableExists(context, "AppMetadata"));
         AssertIntegrityAndForeignKeys(context);
 
@@ -187,7 +187,7 @@ public sealed class SqliteMigrationAtomicValidationTests : IDisposable
         }
 
         SqliteSchemaMigrator.Migrate(context);
-        Assert.Equal(Enumerable.Range(1, 24).ToArray(), SqliteSchemaMigrator.GetAppliedVersions(context).ToArray());
+        Assert.Equal(Enumerable.Range(1, 25).ToArray(), SqliteSchemaMigrator.GetAppliedVersions(context).ToArray());
         AssertIntegrityAndForeignKeys(context);
 
         using (var postConn = context.CreateRawOpenConnection())

@@ -63,6 +63,11 @@ public interface IDialogService
     bool ShowManualStoreCreditForm(ManualStoreCreditFormViewModel viewModel) => false;
 
     /// <summary>
+    /// Opens the shift cash closure modal window and returns whether the closure was confirmed and saved.
+    /// </summary>
+    bool ShowCashClosureForm(CashClosureFormViewModel viewModel) => false;
+
+    /// <summary>
     /// Copies text (such as an employee GUID) to the system clipboard.
     /// </summary>
     void CopyTextToClipboard(string text) { }

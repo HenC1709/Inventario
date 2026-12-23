@@ -137,6 +137,17 @@ public partial class WpfPrinterService : IPrinterService
             $"Comprobante Liquidación {receipt.CreditFolio}");
     }
 
+    /// <inheritdoc />
+    public bool PrintCashClosureTicket(
+        CashClosureSummaryDto closure,
+        string? businessName = null)
+    {
+        ArgumentNullException.ThrowIfNull(closure);
+        return _dispatchExecutor(
+            () => BuildCashClosureDocument(closure, businessName),
+            $"Cierre de Caja {closure.FolioCode}");
+    }
+
     private static string ResolveBusinessName(string? businessName, AppSettings? settings) =>
         string.IsNullOrWhiteSpace(businessName)
             ? (string.IsNullOrWhiteSpace(settings?.BusinessName) ? DefaultBusinessName : settings.BusinessName.Trim())

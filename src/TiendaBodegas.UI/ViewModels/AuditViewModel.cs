@@ -17,7 +17,8 @@ public enum AuditTab
 {
     ActivityLog,
     ByEmployee,
-    CriticalOperations
+    CriticalOperations,
+    CashClosures
 }
 
 /// <summary>
@@ -63,9 +64,12 @@ public partial class AuditViewModel : ObservableObject, IDisposable
     private readonly IPdfExportService? _pdfExportService;
     private readonly IStoreCreditService? _storeCreditService;
     private readonly IPrinterService? _printerService;
+    private readonly ICashClosureService? _cashClosureService;
+    private readonly IAuthService? _authService;
 
     private readonly List<EmployeeAuditSummaryDto> _allScopeSummaries = new();
     private readonly List<EmployeeAuditEventDto> _allScopeEvents = new();
+    private readonly List<CashClosureSummaryDto> _allScopeCashClosures = new();
     private DispatcherTimer? _searchDebounceTimer;
     private bool _isUpdatingFilters;
     private int _sessionVersion;
@@ -76,6 +80,7 @@ public partial class AuditViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(IsActivityLogTab))]
     [NotifyPropertyChangedFor(nameof(IsByEmployeeTab))]
     [NotifyPropertyChangedFor(nameof(IsCriticalOperationsTab))]
+    [NotifyPropertyChangedFor(nameof(IsCashClosuresTab))]
     private AuditTab _activeTab = AuditTab.ActivityLog;
 
     [ObservableProperty]
@@ -173,10 +178,19 @@ public partial class AuditViewModel : ObservableObject, IDisposable
     private int _criticalEventsCount;
 
     [ObservableProperty]
+    private int _cashClosuresCount;
+
+    [ObservableProperty]
+    private CashClosureSummaryDto? _selectedCashClosure;
+
+    [ObservableProperty]
     private string _summaryLineText = string.Empty;
 
     [ObservableProperty]
     private string _criticalSummaryLineText = string.Empty;
+
+    [ObservableProperty]
+    private string _cashClosuresSummaryLineText = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasStatusMessage))]
@@ -199,6 +213,9 @@ public partial class AuditViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets the subset of filtered audit events classified as sensitive or critical operations.</summary>
     public ObservableCollection<EmployeeAuditEventDto> CriticalEvents { get; } = new();
+
+    /// <summary>Gets the filtered shift cash closures recorded across employees.</summary>
+    public ObservableCollection<CashClosureSummaryDto> CashClosures { get; } = new();
 
     /// <summary>Gets the active filter chips displayed below the toolbar.</summary>
     public ObservableCollection<ActiveAuditFilterChip> ActiveFilterChips { get; } = new();
@@ -223,6 +240,8 @@ public partial class AuditViewModel : ObservableObject, IDisposable
     public bool IsActivityLogTab => ActiveTab == AuditTab.ActivityLog;
     public bool IsByEmployeeTab => ActiveTab == AuditTab.ByEmployee;
     public bool IsCriticalOperationsTab => ActiveTab == AuditTab.CriticalOperations;
+    public bool IsCashClosuresTab => ActiveTab == AuditTab.CashClosures;
+    public bool HasCashClosureService => _cashClosureService != null;
 
     public bool IsPresetToday => SelectedDatePreset == AuditDatePreset.Today;
     public bool IsPresetYesterday => SelectedDatePreset == AuditDatePreset.Yesterday;
@@ -244,6 +263,9 @@ public partial class AuditViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets whether the critical operations list is empty.</summary>
     public bool HasNoCriticalEvents => CriticalEvents.Count == 0;
+
+    /// <summary>Gets whether the filtered shift cash closure list is empty.</summary>
+    public bool HasNoCashClosures => CashClosures.Count == 0;
 
     /// <summary>Gets whether the right-side detail drawer is open.</summary>
     public bool IsDetailDrawerOpen => SelectedAuditEvent != null;
@@ -270,7 +292,9 @@ public partial class AuditViewModel : ObservableObject, IDisposable
         IExcelExportService? excelExportService = null,
         IPdfExportService? pdfExportService = null,
         IStoreCreditService? storeCreditService = null,
-        IPrinterService? printerService = null)
+        IPrinterService? printerService = null,
+        ICashClosureService? cashClosureService = null,
+        IAuthService? authService = null)
     {
         _employeeAuditService = employeeAuditService;
         _userService = userService;
@@ -281,6 +305,8 @@ public partial class AuditViewModel : ObservableObject, IDisposable
         _pdfExportService = pdfExportService;
         _storeCreditService = storeCreditService;
         _printerService = printerService;
+        _cashClosureService = cashClosureService;
+        _authService = authService;
         _selectedCategoryFilter = CategoryFilters[0];
 
         if (_settingsService != null)
@@ -351,6 +377,65 @@ public partial class AuditViewModel : ObservableObject, IDisposable
     public void SelectCriticalOperationsTab() => ActiveTab = AuditTab.CriticalOperations;
 
     [RelayCommand]
+    public void SelectCashClosuresTab()
+    {
+        SelectedAuditEvent = null;
+        ActiveTab = AuditTab.CashClosures;
+    }
+
+    /// <summary>Opens the shift cash closure modal from the Audit workspace and refreshes history on save.</summary>
+    [RelayCommand]
+    public void OpenNewCashClosure()
+    {
+        ClearStatus();
+        if (_cashClosureService == null)
+            return;
+
+        try
+        {
+            var vm = new CashClosureFormViewModel(
+                _cashClosureService,
+                _authService,
+                _userService,
+                _settingsService,
+                _printerService,
+                SelectedEmployeeFilter?.UserGuid);
+
+            if (_dialogService.ShowCashClosureForm(vm) && vm.SavedClosure is { } saved)
+            {
+                LoadData();
+                ActiveTab = AuditTab.CashClosures;
+                SetSuccessStatus($"Cierre de caja {saved.FolioCode} registrado ({saved.DifferenceStatusLabel}: {saved.CashDifferenceFormatted}).");
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            SetErrorStatus(ex.Message);
+        }
+    }
+
+    /// <summary>Reprints the 80 mm thermal ticket for a persisted shift cash closure.</summary>
+    [RelayCommand]
+    public void PrintCashClosureTicket(CashClosureSummaryDto? closure)
+    {
+        ClearStatus();
+        if (closure == null || _printerService == null)
+            return;
+
+        try
+        {
+            var printed = _printerService.PrintCashClosureTicket(closure);
+            SetSuccessStatus(printed
+                ? $"Ticket de cierre {closure.FolioCode} enviado a impresión."
+                : $"Vista previa del cierre {closure.FolioCode} cerrada.");
+        }
+        catch (Exception ex)
+        {
+            SetErrorStatus($"No se pudo imprimir el ticket de cierre: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
     public void DismissStatusMessage() => ClearStatus();
 
     /// <summary>Clears cached audit data, KPIs, selections, UI menus, pending timers, and active filters between user sessions.</summary>
@@ -362,6 +447,7 @@ public partial class AuditViewModel : ObservableObject, IDisposable
 
         _allScopeSummaries.Clear();
         _allScopeEvents.Clear();
+        _allScopeCashClosures.Clear();
         _selectedSettlementReceipt = null;
 
         _isUpdatingFilters = true;
@@ -376,6 +462,7 @@ public partial class AuditViewModel : ObservableObject, IDisposable
             SearchQuery = string.Empty;
             SelectedEmployeeSummary = null;
             SelectedAuditEvent = null;
+            SelectedCashClosure = null;
             SelectedCategoryFilter = CategoryFilters[0];
             EmployeeFilters.Clear();
             SelectedEmployeeFilter = null;
@@ -391,12 +478,15 @@ public partial class AuditViewModel : ObservableObject, IDisposable
         TotalAdjustmentsCount = 0;
         TotalEventsCount = 0;
         CriticalEventsCount = 0;
+        CashClosuresCount = 0;
         SummaryLineText = string.Empty;
         CriticalSummaryLineText = string.Empty;
+        CashClosuresSummaryLineText = string.Empty;
 
         EmployeeSummaries.Clear();
         AuditEvents.Clear();
         CriticalEvents.Clear();
+        CashClosures.Clear();
         ActiveFilterChips.Clear();
         SelectedEventDiffRows.Clear();
 
@@ -413,6 +503,7 @@ public partial class AuditViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasNoEmployeeSummaries));
         OnPropertyChanged(nameof(HasNoCriticalEvents));
         OnPropertyChanged(nameof(HasCriticalEvents));
+        OnPropertyChanged(nameof(HasNoCashClosures));
     }
 
     private void ClearStatus()

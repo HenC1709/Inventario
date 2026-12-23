@@ -192,6 +192,9 @@ public sealed class WpfVisualRegressionTests : IDisposable
                 var settings = provider.GetRequiredService<ISettingsService>();
                 var dispatches = provider.GetRequiredService<IDispatchService>();
                 var storeCredits = provider.GetRequiredService<IStoreCreditService>();
+                var cashClosures = provider.GetRequiredService<ICashClosureService>();
+                var auth = provider.GetRequiredService<IAuthService>();
+                var users = provider.GetRequiredService<IUserService>();
 
                 var products = catalog.GetAllProducts().ToList();
                 var stockSummaries = inventory.GetProductStockSummary().ToList();
@@ -234,6 +237,11 @@ public sealed class WpfVisualRegressionTests : IDisposable
                     storeCredits,
                     currencyCode: "COP",
                     catalogProducts: products);
+                var cashClosureVm = new CashClosureFormViewModel(
+                    cashClosures,
+                    auth,
+                    users,
+                    settings);
 
                 var modals = new Window[]
                 {
@@ -241,7 +249,8 @@ public sealed class WpfVisualRegressionTests : IDisposable
                     new SupplierFormWindow(supplierVm),
                     new MovementFormWindow(movementVm),
                     new DispatchTicketWindow(dispatchVm),
-                    new ManualStoreCreditWindow(manualCreditVm)
+                    new ManualStoreCreditWindow(manualCreditVm),
+                    new CashClosureWindow(cashClosureVm)
                 };
 
                 try
@@ -475,6 +484,11 @@ public sealed class WpfVisualRegressionTests : IDisposable
                     // Critical Operations tab with detail drawer
                     auditVm.SelectCriticalOperationsTabCommand.Execute(null);
                     auditVm.SelectedAuditEvent = auditVm.CriticalEvents.FirstOrDefault();
+                    MeasureAndLayout(auditView, width: 1280, height: 800);
+                    MeasureAndLayout(auditView, width: 960, height: 700);
+
+                    // Cash Closures tab
+                    auditVm.SelectCashClosuresTabCommand.Execute(null);
                     MeasureAndLayout(auditView, width: 1280, height: 800);
                     MeasureAndLayout(auditView, width: 960, height: 700);
 
