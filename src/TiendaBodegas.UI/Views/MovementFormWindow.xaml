@@ -5,7 +5,7 @@
         Title="{Binding Title}"
         Icon="pack://application:,,,/StockFlow;component/Assets/Inventory.ico"
         Width="540"
-        MaxHeight="760"
+        MaxHeight="700"
         SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
@@ -16,7 +16,8 @@
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display"
-        TextOptions.TextRenderingMode="ClearType">
+        TextOptions.TextRenderingMode="ClearType"
+        FocusManager.FocusedElement="{Binding ElementName=ProductComboBox}">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
     </Window.Resources>
@@ -26,23 +27,41 @@
                 CornerRadius="16"
                 Effect="{StaticResource ModalShadowEffect}"
                 IsHitTestVisible="False" />
+
         <Border Style="{StaticResource ModalSurfaceBorderStyle}"
                 RenderOptions.ClearTypeHint="Enabled">
-            <StackPanel>
-                <Border Style="{StaticResource ModalHeaderBorderStyle}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- Cabecera arrastrable -->
+                <Border Grid.Row="0"
+                        Style="{StaticResource ModalHeaderBorderStyle}"
+                        MouseLeftButtonDown="Header_MouseLeftButtonDown">
                     <Grid>
-                        <TextBlock Text="{Binding Title}"
-                                   FontSize="18"
-                                   FontWeight="Bold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                   VerticalAlignment="Center" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,36,0">
+                            <TextBlock Text="{Binding Title}"
+                                       FontFamily="{StaticResource DisplayFontFamily}"
+                                       FontSize="17"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="{Binding Subtitle}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource Stone600Brush}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,2,0,0" />
+                        </StackPanel>
 
                         <Button Command="{Binding CancelCommand}"
                                 IsCancel="True"
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Center"
                                 Style="{StaticResource ModalCloseButtonStyle}"
-                                ToolTip="Cerrar">
+                                ToolTip="Cerrar (Esc)"
+                                AutomationProperties.Name="Cerrar ventana">
                             <Path Data="M 1,1 L 11,11 M 11,1 L 1,11"
                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                   StrokeThickness="1.8"
@@ -55,218 +74,286 @@
                     </Grid>
                 </Border>
 
-                <StackPanel Margin="24,20,24,24">
-                    <TextBlock Text="TIPO DE MOVIMIENTO" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,5" />
-                    <ComboBox ItemsSource="{Binding MovementTypes}"
-                              SelectedValue="{Binding SelectedMovementType, Mode=TwoWay}"
-                              SelectedValuePath="Type"
-                              DisplayMemberPath="Label"
-                              Style="{StaticResource ModernComboBoxStyle}" />
-
-                    <TextBlock Text="PRODUCTO" Style="{StaticResource FieldLabelTextStyle}" Margin="0,14,0,5" />
-                    <ComboBox ItemsSource="{Binding Products}"
-                              SelectedItem="{Binding SelectedProduct, Mode=TwoWay, ValidatesOnNotifyDataErrors=True}"
-                              Style="{StaticResource ModernComboBoxStyle}">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock>
-                                    <Run Text="{Binding SKU, Mode=OneWay}" FontWeight="SemiBold" />
-                                    <Run Text=" · " />
-                                    <Run Text="{Binding Name, Mode=OneWay}" />
+                <!-- Cuerpo del formulario -->
+                <ScrollViewer Grid.Row="1"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="24,18,24,18">
+                        <!-- Campo principal: Producto + indicador neutro de stock disponible -->
+                        <Grid Margin="0,0,0,5">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="Producto *"
+                                       Style="{StaticResource FieldLabelTextStyle}"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       VerticalAlignment="Center" />
+                            <Border Grid.Column="1"
+                                    Background="{DynamicResource Pearl100Brush}"
+                                    BorderBrush="{DynamicResource Pearl300Brush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="8,2"
+                                    VerticalAlignment="Center"
+                                    Visibility="{Binding ShowAvailableStock, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock FontSize="11.5"
+                                           Typography.NumeralAlignment="Tabular"
+                                           Foreground="{DynamicResource Stone600Brush}">
+                                    <Run Text="Stock disponible: " />
+                                    <Run Text="{Binding AvailableStock, Mode=OneWay}"
+                                         FontWeight="Bold"
+                                         Foreground="{DynamicResource TextPrimaryBrush}" />
                                 </TextBlock>
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <TextBlock Text="{Binding ProductError}" Style="{StaticResource FieldErrorTextStyle}" />
+                            </Border>
+                        </Grid>
 
-                    <Border Background="{DynamicResource Cool50Brush}"
-                            BorderBrush="{DynamicResource Cool200Brush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="10,6"
-                            Margin="0,8,0,0"
-                            Visibility="{Binding ShowAvailableStock, Converter={StaticResource BoolToVisibility}}">
-                        <TextBlock FontSize="12" Foreground="{DynamicResource Cool700Brush}">
-                            <Run Text="Stock disponible actual: " />
-                            <Run Text="{Binding AvailableStock, Mode=OneWay}" FontWeight="Bold" />
-                        </TextBlock>
-                    </Border>
+                        <ComboBox x:Name="ProductComboBox"
+                                  ItemsSource="{Binding Products}"
+                                  SelectedItem="{Binding SelectedProduct, Mode=TwoWay, ValidatesOnNotifyDataErrors=True}"
+                                  MinHeight="38"
+                                  AutomationProperties.Name="Producto del movimiento"
+                                  Style="{StaticResource ModernComboBoxStyle}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock TextTrimming="CharacterEllipsis">
+                                        <Run Text="{Binding SKU, Mode=OneWay}"
+                                             FontFamily="{StaticResource MonoFontFamily}"
+                                             FontWeight="SemiBold" />
+                                        <Run Text=" · " />
+                                        <Run Text="{Binding Name, Mode=OneWay}" />
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Text="{Binding ProductError}" Style="{StaticResource FieldErrorTextStyle}" />
 
-                    <TextBlock Text="CANTIDAD" Style="{StaticResource FieldLabelTextStyle}" Margin="0,14,0,5" />
-                    <TextBox Text="{Binding QuantityText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                             Tag="Cantidad"
-                             AutomationProperties.Name="Cantidad de unidades"
-                             Style="{StaticResource ModernTextBoxStyle}" />
-                    <TextBlock Text="{Binding QuantityError}" Style="{StaticResource FieldErrorTextStyle}" />
+                        <!-- Tipo de movimiento y cantidad en una fila compacta -->
+                        <Grid Margin="0,12,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.25*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="0.75*" />
+                            </Grid.ColumnDefinitions>
 
-                    <!-- Medio de pago POS (solo en Venta / Salida) -->
-                    <StackPanel Visibility="{Binding IsSaleExit, Converter={StaticResource BoolToVisibility}}" Margin="0,14,0,0">
-                        <TextBlock Text="MEDIO DE PAGO" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,5" />
-                        <ComboBox ItemsSource="{Binding PaymentMethods}"
-                                  SelectedValue="{Binding SelectedPaymentMethod, Mode=TwoWay}"
-                                  SelectedValuePath="Method"
-                                  DisplayMemberPath="Label"
-                                  AutomationProperties.Name="Medio de pago de la venta"
-                                  Style="{StaticResource ModernComboBoxStyle}" />
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Tipo de movimiento"
+                                           Style="{StaticResource FieldLabelTextStyle}"
+                                           Margin="0,0,0,5" />
+                                <ComboBox ItemsSource="{Binding MovementTypes}"
+                                          SelectedValue="{Binding SelectedMovementType, Mode=TwoWay}"
+                                          SelectedValuePath="Type"
+                                          DisplayMemberPath="Label"
+                                          MinHeight="38"
+                                          AutomationProperties.Name="Tipo de movimiento"
+                                          Style="{StaticResource ModernComboBoxStyle}" />
+                            </StackPanel>
 
-                        <!-- Referencia / aprobación para Transferencia, Tarjeta, Addi o Sistecrédito -->
-                        <StackPanel Visibility="{Binding ShowPaymentReference, Converter={StaticResource BoolToVisibility}}" Margin="0,12,0,0">
-                            <TextBlock Text="{Binding PaymentReferenceLabel}" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,5" />
-                            <TextBox Text="{Binding PaymentReference, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                                     Tag="Código de aprobación o referencia"
-                                     AutomationProperties.Name="Código de aprobación o referencia de pago"
-                                     Style="{StaticResource ModernTextBoxStyle}" />
-                            <TextBlock Text="{Binding PaymentReferenceError}" Style="{StaticResource FieldErrorTextStyle}" />
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Cantidad *"
+                                           Style="{StaticResource FieldLabelTextStyle}"
+                                           Margin="0,0,0,5" />
+                                <TextBox Text="{Binding QuantityText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
+                                         Tag="Unidades"
+                                         Typography.NumeralAlignment="Tabular"
+                                         AutomationProperties.Name="Cantidad de unidades"
+                                         Style="{StaticResource ModernTextBoxStyle}" />
+                                <TextBlock Text="{Binding QuantityError}" Style="{StaticResource FieldErrorTextStyle}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Medio de pago asociado (solo en salida) -->
+                        <StackPanel Visibility="{Binding IsSaleExit, Converter={StaticResource BoolToVisibility}}"
+                                    Margin="0,12,0,0">
+                            <TextBlock Text="Medio de pago"
+                                       Style="{StaticResource FieldLabelTextStyle}"
+                                       Margin="0,0,0,5" />
+                            <ComboBox ItemsSource="{Binding PaymentMethods}"
+                                      SelectedValue="{Binding SelectedPaymentMethod, Mode=TwoWay}"
+                                      SelectedValuePath="Method"
+                                      DisplayMemberPath="Label"
+                                      MinHeight="38"
+                                      AutomationProperties.Name="Medio de pago de la salida"
+                                      Style="{StaticResource ModernComboBoxStyle}" />
+
+                            <!-- Referencia o código de aprobación -->
+                            <StackPanel Visibility="{Binding ShowPaymentReference, Converter={StaticResource BoolToVisibility}}"
+                                        Margin="0,12,0,0">
+                                <TextBlock Text="{Binding PaymentReferenceLabel}"
+                                           Style="{StaticResource FieldLabelTextStyle}"
+                                           Margin="0,0,0,5" />
+                                <TextBox Text="{Binding PaymentReference, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
+                                         Tag="Código de aprobación o referencia"
+                                         AutomationProperties.Name="Código de aprobación o referencia de pago"
+                                         Style="{StaticResource ModernTextBoxStyle}" />
+                                <TextBlock Text="{Binding PaymentReferenceError}" Style="{StaticResource FieldErrorTextStyle}" />
+                            </StackPanel>
+
+                            <!-- Resumen de comisión para Addi o Sistecrédito -->
+                            <Border Background="{DynamicResource Pearl100Brush}"
+                                    BorderBrush="{DynamicResource Pearl300Brush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="10,7"
+                                    Margin="0,8,0,0"
+                                    Visibility="{Binding ShowCommissionPreview, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="{Binding CommissionPreviewText}"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Typography.NumeralAlignment="Tabular"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" />
+                            </Border>
+
+                            <!-- Datos del cliente para Crédito propio -->
+                            <Border Background="{DynamicResource SurfaceWhiteBrush}"
+                                    BorderBrush="{DynamicResource Pearl300Brush}"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="12,10"
+                                    Margin="0,12,0,0"
+                                    Visibility="{Binding ShowStoreCreditFields, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel>
+                                    <TextBlock Text="Datos para cartera de crédito propio"
+                                               FontSize="12"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               Margin="0,0,0,8" />
+
+                                    <TextBlock Text="Cliente *" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,4" />
+                                    <TextBox Text="{Binding CustomerName, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
+                                             Tag="Nombre completo del cliente"
+                                             AutomationProperties.Name="Nombre del cliente para crédito propio"
+                                             Style="{StaticResource ModernTextBoxStyle}" />
+                                    <TextBlock Text="{Binding CustomerNameError}" Style="{StaticResource FieldErrorTextStyle}" />
+
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="1.35*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Cédula o PPT *" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,4" />
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="74" />
+                                                    <ColumnDefinition Width="6" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <ComboBox Grid.Column="0"
+                                                          ItemsSource="{Binding CustomerDocumentTypes}"
+                                                          SelectedValue="{Binding SelectedCustomerDocumentType, Mode=TwoWay}"
+                                                          SelectedValuePath="Type"
+                                                          DisplayMemberPath="Code"
+                                                          MinHeight="38"
+                                                          ToolTip="CC: Cédula de Ciudadanía (6-10 dígitos) | PPT: Permiso por Protección Temporal (6-9 dígitos)"
+                                                          AutomationProperties.Name="Tipo de documento: CC o PPT"
+                                                          Style="{StaticResource ModernComboBoxStyle}" />
+                                                <TextBox Grid.Column="2"
+                                                         Text="{Binding CustomerDocument, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
+                                                         MaxLength="{Binding CustomerDocumentMaxLength}"
+                                                         behaviors:DigitsOnlyBehavior.EnableDigitsOnly="True"
+                                                         Tag="{Binding CustomerDocumentPlaceholder}"
+                                                         AutomationProperties.Name="Número de Cédula o PPT sin letras"
+                                                         Style="{StaticResource ModernTextBoxStyle}" />
+                                            </Grid>
+                                            <TextBlock Text="{Binding CustomerDocumentError}" Style="{StaticResource FieldErrorTextStyle}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Teléfono (opcional)" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,4" />
+                                            <TextBox Text="{Binding CustomerPhone, UpdateSourceTrigger=PropertyChanged}"
+                                                     Tag="Número de contacto"
+                                                     AutomationProperties.Name="Teléfono del cliente"
+                                                     Style="{StaticResource ModernTextBoxStyle}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Frecuencia *" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,4" />
+                                            <ComboBox ItemsSource="{Binding CreditInstallmentFrequencies}"
+                                                      SelectedValue="{Binding SelectedCreditFrequency, Mode=TwoWay}"
+                                                      SelectedValuePath="Frequency"
+                                                      DisplayMemberPath="Label"
+                                                      MinHeight="38"
+                                                      AutomationProperties.Name="Frecuencia de cuotas: mensual o quincenal"
+                                                      Style="{StaticResource ModernComboBoxStyle}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Cuotas a diferir *" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,4" />
+                                            <ComboBox ItemsSource="{Binding CreditInstallmentCountOptions}"
+                                                      SelectedValue="{Binding SelectedCreditInstallmentCount, Mode=TwoWay}"
+                                                      SelectedValuePath="Count"
+                                                      DisplayMemberPath="Label"
+                                                      MinHeight="38"
+                                                      AutomationProperties.Name="Número de cuotas a diferir"
+                                                      Style="{StaticResource ModernComboBoxStyle}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Border Background="{DynamicResource Pearl100Brush}"
+                                            BorderBrush="{DynamicResource Pearl300Brush}"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            Padding="10,6"
+                                            Margin="0,8,0,0">
+                                        <TextBlock Text="{Binding CreditInstallmentPreviewText}"
+                                                   FontSize="11.5"
+                                                   FontWeight="SemiBold"
+                                                   Typography.NumeralAlignment="Tabular"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   TextWrapping="Wrap" />
+                                    </Border>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
 
-                        <!-- Vista previa de comisión y neto tienda para Addi / Sistecrédito -->
-                        <Border Background="{DynamicResource Warm100Brush}"
-                                BorderBrush="{DynamicResource Warm200Brush}"
-                                BorderThickness="1"
-                                CornerRadius="8"
-                                Padding="10,7"
-                                Margin="0,8,0,0"
-                                Visibility="{Binding ShowCommissionPreview, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="{Binding CommissionPreviewText}"
+                        <!-- Observaciones opcionales -->
+                        <TextBlock Text="Observaciones (opcional)"
+                                   Style="{StaticResource FieldLabelTextStyle}"
+                                   Margin="0,12,0,5" />
+                        <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
+                                 Tag="Nota o motivo opcional"
+                                 AutomationProperties.Name="Observaciones del movimiento"
+                                 Style="{StaticResource ModernTextBoxStyle}" />
+
+                        <Border Style="{StaticResource FormErrorBannerStyle}">
+                            <TextBlock Text="{Binding FormError}"
+                                       Foreground="{DynamicResource DangerTextBrush}"
                                        FontSize="12"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource Warm700Brush}"
                                        TextWrapping="Wrap" />
                         </Border>
-
-                        <!-- Datos del cliente para Crédito propio -->
-                        <Border Background="{DynamicResource Pearl50Brush}"
-                                BorderBrush="{DynamicResource Pearl300Brush}"
-                                BorderThickness="1"
-                                CornerRadius="10"
-                                Padding="12,10"
-                                Margin="0,12,0,0"
-                                Visibility="{Binding ShowStoreCreditFields, Converter={StaticResource BoolToVisibility}}">
-                            <StackPanel>
-                                <TextBlock Text="Datos para cartera de Crédito propio"
-                                           FontSize="12"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource TextPrimaryBrush}"
-                                           Margin="0,0,0,8" />
-                                <TextBlock Text="CLIENTE *" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,4" />
-                                <TextBox Text="{Binding CustomerName, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                                         Tag="Nombre completo del cliente"
-                                         AutomationProperties.Name="Nombre del cliente para crédito propio"
-                                         Style="{StaticResource ModernTextBoxStyle}" />
-                                <TextBlock Text="{Binding CustomerNameError}" Style="{StaticResource FieldErrorTextStyle}" />
-
-                                <Grid Margin="0,8,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="1.35*" />
-                                        <ColumnDefinition Width="10" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0">
-                                        <TextBlock Text="CÉDULA O PPT *" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,4" />
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="74" />
-                                                <ColumnDefinition Width="6" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <ComboBox Grid.Column="0"
-                                                      ItemsSource="{Binding CustomerDocumentTypes}"
-                                                      SelectedValue="{Binding SelectedCustomerDocumentType, Mode=TwoWay}"
-                                                      SelectedValuePath="Type"
-                                                      DisplayMemberPath="Code"
-                                                      ToolTip="CC: Cédula de Ciudadanía (6-10 dígitos) | PPT: Permiso por Protección Temporal (6-9 dígitos)"
-                                                      AutomationProperties.Name="Tipo de documento: CC o PPT"
-                                                      Style="{StaticResource ModernComboBoxStyle}" />
-                                            <TextBox Grid.Column="2"
-                                                     Text="{Binding CustomerDocument, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                                                     MaxLength="{Binding CustomerDocumentMaxLength}"
-                                                     behaviors:DigitsOnlyBehavior.EnableDigitsOnly="True"
-                                                     Tag="{Binding CustomerDocumentPlaceholder}"
-                                                     AutomationProperties.Name="Número de Cédula o PPT sin letras"
-                                                     Style="{StaticResource ModernTextBoxStyle}" />
-                                        </Grid>
-                                        <TextBlock Text="{Binding CustomerDocumentError}" Style="{StaticResource FieldErrorTextStyle}" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2">
-                                        <TextBlock Text="TELÉFONO (OPCIONAL)" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,4" />
-                                        <TextBox Text="{Binding CustomerPhone, UpdateSourceTrigger=PropertyChanged}"
-                                                 Tag="Número de contacto"
-                                                 AutomationProperties.Name="Teléfono del cliente"
-                                                 Style="{StaticResource ModernTextBoxStyle}" />
-                                    </StackPanel>
-                                </Grid>
-
-                                <Grid Margin="0,8,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="10" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0">
-                                        <TextBlock Text="FRECUENCIA *" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,4" />
-                                        <ComboBox ItemsSource="{Binding CreditInstallmentFrequencies}"
-                                                  SelectedValue="{Binding SelectedCreditFrequency, Mode=TwoWay}"
-                                                  SelectedValuePath="Frequency"
-                                                  DisplayMemberPath="Label"
-                                                  AutomationProperties.Name="Frecuencia de cuotas: mensual o quincenal"
-                                                  Style="{StaticResource ModernComboBoxStyle}" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2">
-                                        <TextBlock Text="CUOTAS A DIFERIR *" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,4" />
-                                        <ComboBox ItemsSource="{Binding CreditInstallmentCountOptions}"
-                                                  SelectedValue="{Binding SelectedCreditInstallmentCount, Mode=TwoWay}"
-                                                  SelectedValuePath="Count"
-                                                  DisplayMemberPath="Label"
-                                                  AutomationProperties.Name="Número de cuotas a diferir"
-                                                  Style="{StaticResource ModernComboBoxStyle}" />
-                                    </StackPanel>
-                                </Grid>
-
-                                <Border Background="{DynamicResource Cool50Brush}"
-                                        BorderBrush="{DynamicResource Cool200Brush}"
-                                        BorderThickness="1"
-                                        CornerRadius="8"
-                                        Padding="10,6"
-                                        Margin="0,8,0,0">
-                                    <TextBlock Text="{Binding CreditInstallmentPreviewText}"
-                                               FontSize="11.5"
-                                               FontWeight="SemiBold"
-                                               Foreground="{DynamicResource Cool800Brush}"
-                                               TextWrapping="Wrap" />
-                                </Border>
-                            </StackPanel>
-                        </Border>
                     </StackPanel>
+                </ScrollViewer>
 
-                    <TextBlock Text="OBSERVACIONES" Style="{StaticResource FieldLabelTextStyle}" Margin="0,14,0,5" />
-                    <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
-                             Tag="Observación opcional"
-                             AutomationProperties.Name="Observaciones del movimiento"
-                             Style="{StaticResource ModernTextBoxStyle}" />
-
-                    <Border Style="{StaticResource FormErrorBannerStyle}">
-                        <TextBlock Text="{Binding FormError}"
-                                   Foreground="{DynamicResource DangerTextBrush}"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-                    </Border>
-
-                    <Border Height="1"
-                            Background="{DynamicResource Pearl200Brush}"
-                            Margin="0,18,0,16" />
-
+                <!-- Pie de acciones alineado con los demás modales -->
+                <Border Grid.Row="2"
+                        BorderBrush="{DynamicResource Pearl200Brush}"
+                        BorderThickness="0,1,0,0"
+                        Padding="24,14">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button Content="Cancelar"
                                 Command="{Binding CancelCommand}"
                                 Style="{StaticResource NeutralButtonStyle}"
-                                Margin="0,0,10,0" />
+                                Padding="16,9"
+                                Margin="0,0,10,0"
+                                AutomationProperties.Name="Cancelar registro de movimiento" />
                         <Button Content="Registrar"
                                 Command="{Binding SaveCommand}"
                                 IsDefault="True"
-                                Style="{StaticResource PrimaryButtonStyle}" />
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                Padding="18,9"
+                                AutomationProperties.Name="Confirmar y registrar movimiento" />
                     </StackPanel>
-                </StackPanel>
-            </StackPanel>
+                </Border>
+            </Grid>
         </Border>
     </Grid>
 </Window>

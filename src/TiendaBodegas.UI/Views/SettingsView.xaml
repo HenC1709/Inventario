@@ -313,6 +313,152 @@
                 </StackPanel>
             </Border>
 
+            <!-- Tarjeta de Financiación de Crédito Propio (exclusiva del propietario titular) -->
+            <Border Style="{StaticResource CardBorderStyle}"
+                    Padding="24"
+                    Margin="0,16,0,0"
+                    Visibility="{Binding ShowCreditFinancingSettings, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <TextBlock Text="Financiación de crédito propio (solo propietario)"
+                               Style="{StaticResource SectionHeadingTextStyle}" />
+                    <TextBlock Text="El porcentaje configurado se aplica automáticamente en la capa de negocio y no puede modificarse desde el formulario de venta. Los cambios no son retroactivos."
+                               FontSize="13"
+                               Foreground="{DynamicResource Stone600Brush}"
+                               TextWrapping="Wrap"
+                               Margin="0,4,0,14" />
+
+                    <Border BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="12,8"
+                            Margin="0,0,0,12"
+                            Visibility="{Binding HasCreditFinancingStatus, Converter={StaticResource BoolToVisibility}}">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource SuccessBorderBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsCreditFinancingError}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Text="{Binding CreditFinancingStatusMessage}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCreditFinancingError}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Border>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Tasa mensual (%)"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,0,5" />
+                            <TextBox Text="{Binding CreditMonthlyRateText, UpdateSourceTrigger=PropertyChanged}"
+                                     Tag="0.00"
+                                     Style="{StaticResource ModernTextBoxStyle}"
+                                     AutomationProperties.Name="Porcentaje de financiación mensual de crédito propio" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Tope legal anual (% E.A.)"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,0,5" />
+                            <TextBox Text="{Binding CreditMaxLegalAnnualRateText, UpdateSourceTrigger=PropertyChanged}"
+                                     Tag="29.27"
+                                     Style="{StaticResource ModernTextBoxStyle}"
+                                     AutomationProperties.Name="Tope legal anual efectivo de usura" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="4">
+                            <TextBlock Text="Días de gracia por mora"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,0,5" />
+                            <TextBox Text="{Binding CreditDelinquencyGraceDaysText, UpdateSourceTrigger=PropertyChanged}"
+                                     Tag="0"
+                                     Style="{StaticResource ModernTextBoxStyle}"
+                                     AutomationProperties.Name="Días de gracia antes de bloqueo por mora" />
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Text="Zona horaria comercial (activación de aumentos de cupo al día siguiente)"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,12,0,5" />
+                    <ComboBox ItemsSource="{Binding BusinessTimeZoneOptions}"
+                              SelectedItem="{Binding SelectedBusinessTimeZoneId, Mode=TwoWay}"
+                              Style="{StaticResource ModernComboBoxStyle}"
+                              AutomationProperties.Name="Zona horaria comercial del negocio" />
+
+                    <Border Margin="0,12,0,0"
+                            CornerRadius="8"
+                            BorderThickness="1"
+                            Padding="12,8">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource Cool50Brush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource Cool200Brush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsCreditRateAboveLegalCap}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Text="{Binding CreditFinancingPreviewText}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource Cool800Brush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCreditRateAboveLegalCap}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Border>
+
+                    <Button Content="Guardar financiación de crédito propio"
+                            Command="{Binding SaveCreditFinancingSettingsCommand}"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            HorizontalAlignment="Left"
+                            Margin="0,14,0,0"
+                            AutomationProperties.Name="Guardar configuración de financiación de crédito propio" />
+                </StackPanel>
+            </Border>
+
             <!-- Tarjeta de Almacenamiento Local y Respaldos -->
             <Border Style="{StaticResource CardBorderStyle}"
                     Padding="24"

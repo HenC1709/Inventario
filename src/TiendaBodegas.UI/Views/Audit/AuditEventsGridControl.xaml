@@ -858,6 +858,224 @@
             </StackPanel>
         </Grid>
 
+        <Grid Visibility="{Binding IsCashClosuresTab, Converter={StaticResource BoolToVisibility}}">
+            <DataGrid x:Name="CashClosuresGrid"
+                      ItemsSource="{Binding CashClosures}"
+                      SelectedItem="{Binding SelectedCashClosure, Mode=TwoWay}"
+                      AutoGenerateColumns="False"
+                      Style="{StaticResource AuditDataGridStyle}"
+                      AutomationProperties.Name="Tabla de cierres de caja por turno y empleado">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Folio"
+                                        Binding="{Binding FolioCode}"
+                                        Width="88"
+                                        MinWidth="80"
+                                        SortMemberPath="Id">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="FontFamily" Value="{DynamicResource MonoFontFamily}" />
+                                <Setter Property="FontSize" Value="12" />
+                                <Setter Property="FontWeight" Value="Bold" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                <Setter Property="VerticalAlignment" Value="Center" />
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+
+                    <DataGridTextColumn Header="Fecha cierre"
+                                        Binding="{Binding ClosedAtLabel}"
+                                        Width="128"
+                                        MinWidth="120"
+                                        SortMemberPath="ClosedAt">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="FontFamily" Value="{DynamicResource MonoFontFamily}" />
+                                <Setter Property="FontSize" Value="12" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                <Setter Property="VerticalAlignment" Value="Center" />
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+
+                    <DataGridTemplateColumn Header="Empleado"
+                                            SortMemberPath="EmployeeName"
+                                            Width="1.2*"
+                                            MinWidth="150">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding EmployeeName}"
+                                               FontSize="12.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding ShortEmployeeGuid}"
+                                               FontFamily="{DynamicResource MonoFontFamily}"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource Stone600Brush}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <DataGridTextColumn Header="Turno"
+                                        Binding="{Binding PeriodRangeLabel}"
+                                        Width="1.15*"
+                                        MinWidth="150"
+                                        SortMemberPath="PeriodStart">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="FontFamily" Value="{DynamicResource MonoFontFamily}" />
+                                <Setter Property="FontSize" Value="11.5" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                <Setter Property="VerticalAlignment" Value="Center" />
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+
+                    <DataGridTextColumn Header="Esperado"
+                                        HeaderStyle="{StaticResource AuditDataGridRightHeaderStyle}"
+                                        Binding="{Binding ExpectedCashFormatted}"
+                                        Width="112"
+                                        MinWidth="98"
+                                        SortMemberPath="ExpectedCash">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="FontSize" Value="12.5" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                                <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                <Setter Property="HorizontalAlignment" Value="Right" />
+                                <Setter Property="VerticalAlignment" Value="Center" />
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+
+                    <DataGridTextColumn Header="Contado"
+                                        HeaderStyle="{StaticResource AuditDataGridRightHeaderStyle}"
+                                        Binding="{Binding CountedCashFormatted}"
+                                        Width="112"
+                                        MinWidth="98"
+                                        SortMemberPath="CountedCash">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="FontSize" Value="12.5" />
+                                <Setter Property="FontWeight" Value="Bold" />
+                                <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                <Setter Property="HorizontalAlignment" Value="Right" />
+                                <Setter Property="VerticalAlignment" Value="Center" />
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+
+                    <DataGridTemplateColumn Header="Cuadre"
+                                            HeaderStyle="{StaticResource AuditDataGridCenterHeaderStyle}"
+                                            SortMemberPath="CashDifference"
+                                            Width="136"
+                                            MinWidth="124">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Border CornerRadius="6"
+                                        BorderThickness="1"
+                                        Padding="8,2"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource SuccessBorderBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding DifferenceTone}" Value="Surplus">
+                                                    <Setter Property="Background" Value="{DynamicResource WarningBgBrush}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding DifferenceTone}" Value="Shortage">
+                                                    <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBlock FontSize="11.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="{Binding DifferenceStatusLabel}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding DifferenceTone}" Value="Surplus">
+                                                        <Setter Property="Text" Value="{Binding CashDifferenceFormatted}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding DifferenceTone}" Value="Shortage">
+                                                        <Setter Property="Text" Value="{Binding CashDifferenceFormatted}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Border>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <DataGridTextColumn Header="Digital"
+                                        HeaderStyle="{StaticResource AuditDataGridRightHeaderStyle}"
+                                        Binding="{Binding TotalDigitalFormatted}"
+                                        Width="106"
+                                        MinWidth="92"
+                                        SortMemberPath="TotalDigitalAmount">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="FontSize" Value="12" />
+                                <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                <Setter Property="HorizontalAlignment" Value="Right" />
+                                <Setter Property="VerticalAlignment" Value="Center" />
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+
+                    <DataGridTemplateColumn Header="Acciones" Width="116" MinWidth="106">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Button Content="Ticket 80 mm"
+                                        Command="{Binding DataContext.PrintCashClosureTicketCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}"
+                                        Style="{StaticResource AuditCompactActionButtonStyle}"
+                                        ToolTip="Abrir o reimprimir comprobante térmico de 80 mm"
+                                        AutomationProperties.Name="Imprimir ticket de 80 mm del cierre de caja" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <StackPanel HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Margin="24"
+                        Visibility="{Binding HasNoCashClosures, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="Sin cierres de caja registrados en esta vista"
+                           FontSize="14" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           HorizontalAlignment="Center" />
+                <TextBlock Text="Los empleados pueden cerrar su turno desde Ventas, o puedes registrar un cierre ahora."
+                           FontSize="12.5"
+                           Foreground="{DynamicResource Stone600Brush}"
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center"
+                           MaxWidth="440"
+                           TextWrapping="Wrap"
+                           Margin="0,4,0,12" />
+                <Button Content="Registrar cierre de caja"
+                        Command="{Binding OpenNewCashClosureCommand}"
+                        Style="{DynamicResource SecondaryCoolButtonStyle}"
+                        Padding="14,7"
+                        HorizontalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+
         <Border Background="{DynamicResource GlassSurfaceBrush}"
                 Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="240">

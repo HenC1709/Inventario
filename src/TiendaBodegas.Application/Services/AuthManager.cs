@@ -73,7 +73,7 @@ public sealed partial class AuthManager : IAuthService, IUserService
     /// <inheritdoc />
     public User RegisterInitialAdministrator(string username, string displayName, string password)
     {
-        var user = BuildUser(username, displayName, password, UserRole.Administrator);
+        var user = BuildUser(username, displayName, password, UserRole.Administrator, isOwner: true);
         var recoveryKey = GenerateMasterRecoveryKey();
         user.SetRecoveryKeyHash(_hasher.Hash(NormalizeRecoveryKey(recoveryKey)));
 
@@ -376,7 +376,7 @@ public sealed partial class AuthManager : IAuthService, IUserService
 
     private string GetRememberedUserPath() => Path.Combine(_dataDirectory, "last-user.txt");
 
-    private User BuildUser(string username, string displayName, string password, UserRole role)
+    private User BuildUser(string username, string displayName, string password, UserRole role, bool isOwner = false)
     {
         if (string.IsNullOrWhiteSpace(username) || !UsernamePattern().IsMatch(username.Trim()))
             throw new InvalidOperationException("El usuario debe tener entre 3 y 30 caracteres (letras, números, punto, guion o guion bajo).");
@@ -389,7 +389,7 @@ public sealed partial class AuthManager : IAuthService, IUserService
         if (_users.GetByUsername(username.Trim()) != null)
             throw new InvalidOperationException("Ya existe un usuario con ese nombre.");
 
-        return new User(username, displayName, _hasher.Hash(password), role);
+        return new User(username, displayName, _hasher.Hash(password), role, isOwner: isOwner);
     }
 
     private static void ValidatePassword(string? password)

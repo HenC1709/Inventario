@@ -62,6 +62,32 @@ public class AppSettings
     [JsonPropertyName("ModoComisionCredito")]
     public CreditFeeMode CreditFeeMode { get; private set; } = CreditFeeMode.AddToCustomer;
 
+    /// <summary>Gets the owner-configured monthly financing rate percent applied automatically to store credit sales.</summary>
+    [JsonInclude]
+    [JsonPropertyName("TasaMensualCreditoPropio")]
+    public decimal StoreCreditMonthlyFinancingRatePercent { get; private set; }
+
+    /// <summary>Gets the owner-maintained legal maximum effective annual rate (E.A.) reference (Colombia SFC usury cap).</summary>
+    [JsonInclude]
+    [JsonPropertyName("TopeLegalAnualCreditoPropio")]
+    public decimal StoreCreditMaxLegalAnnualRatePercent { get; private set; } = DefaultMaxLegalAnnualRatePercent;
+
+    /// <summary>Gets the grace period in business calendar days after due date before delinquency blocks new credit sales.</summary>
+    [JsonInclude]
+    [JsonPropertyName("DiasGraciaMoraCreditoPropio")]
+    public int StoreCreditDelinquencyGraceDays { get; private set; }
+
+    /// <summary>Gets the business time zone identifier used for next-day scheduled credit increases and delinquency dates.</summary>
+    [JsonInclude]
+    [JsonPropertyName("ZonaHorariaNegocio")]
+    public string BusinessTimeZoneId { get; private set; } = DefaultBusinessTimeZoneId;
+
+    /// <summary>Default legal maximum effective annual rate reference (Colombian SFC ordinary consumer usury cap).</summary>
+    public const decimal DefaultMaxLegalAnnualRatePercent = 29.27m;
+
+    /// <summary>Default business time zone identifier (Colombia).</summary>
+    public const string DefaultBusinessTimeZoneId = "America/Bogota";
+
     /// <summary>
     /// Gets the currency symbol corresponding to <see cref="CurrencyCode"/>.
     /// </summary>
@@ -87,7 +113,11 @@ public class AppSettings
         string? enabledPaymentMethods = null,
         decimal? addiCommissionPercent = null,
         decimal? sistecreditoCommissionPercent = null,
-        CreditFeeMode creditFeeMode = CreditFeeMode.AddToCustomer)
+        CreditFeeMode creditFeeMode = CreditFeeMode.AddToCustomer,
+        decimal? storeCreditMonthlyFinancingRatePercent = null,
+        decimal? storeCreditMaxLegalAnnualRatePercent = null,
+        int? storeCreditDelinquencyGraceDays = null,
+        string? businessTimeZoneId = null)
     {
         Update(
             businessName,
@@ -100,7 +130,11 @@ public class AppSettings
             enabledPaymentMethods ?? PaymentMethodCatalog.DefaultEnabledCsv,
             addiCommissionPercent ?? PaymentMethodCatalog.DefaultAddiCommissionPercent,
             sistecreditoCommissionPercent ?? PaymentMethodCatalog.DefaultSistecreditoCommissionPercent,
-            creditFeeMode);
+            creditFeeMode,
+            storeCreditMonthlyFinancingRatePercent,
+            storeCreditMaxLegalAnnualRatePercent,
+            storeCreditDelinquencyGraceDays,
+            businessTimeZoneId);
     }
 
     /// <summary>
@@ -117,7 +151,11 @@ public class AppSettings
         string? enabledPaymentMethods = null,
         decimal? addiCommissionPercent = null,
         decimal? sistecreditoCommissionPercent = null,
-        CreditFeeMode? creditFeeMode = null)
+        CreditFeeMode? creditFeeMode = null,
+        decimal? storeCreditMonthlyFinancingRatePercent = null,
+        decimal? storeCreditMaxLegalAnnualRatePercent = null,
+        int? storeCreditDelinquencyGraceDays = null,
+        string? businessTimeZoneId = null)
     {
         if (themeMode != null)
             ThemeMode = ThemeModes.Normalize(themeMode);
@@ -143,6 +181,18 @@ public class AppSettings
 
         if (creditFeeMode.HasValue)
             CreditFeeMode = creditFeeMode.Value;
+
+        if (storeCreditMonthlyFinancingRatePercent.HasValue)
+            StoreCreditMonthlyFinancingRatePercent = Math.Clamp(storeCreditMonthlyFinancingRatePercent.Value, 0m, 100m);
+
+        if (storeCreditMaxLegalAnnualRatePercent.HasValue)
+            StoreCreditMaxLegalAnnualRatePercent = Math.Clamp(storeCreditMaxLegalAnnualRatePercent.Value, 0m, 200m);
+
+        if (storeCreditDelinquencyGraceDays.HasValue)
+            StoreCreditDelinquencyGraceDays = Math.Max(0, storeCreditDelinquencyGraceDays.Value);
+
+        if (!string.IsNullOrWhiteSpace(businessTimeZoneId))
+            BusinessTimeZoneId = businessTimeZoneId.Trim();
 
         BusinessName = businessName.Trim();
         CurrencyCode = currencyCode.Trim().ToUpperInvariant();

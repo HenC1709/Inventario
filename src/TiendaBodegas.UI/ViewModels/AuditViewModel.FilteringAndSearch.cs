@@ -300,11 +300,15 @@ public partial class AuditViewModel
         if (!ValidateDateRange())
         {
             _allScopeEvents.Clear();
+            _allScopeCashClosures.Clear();
             AuditEvents.Clear();
             CriticalEvents.Clear();
+            CashClosures.Clear();
             SelectedAuditEvent = null;
+            SelectedCashClosure = null;
             TotalEventsCount = 0;
             CriticalEventsCount = 0;
+            CashClosuresCount = 0;
             RebuildActiveFilterChips();
             NotifyCollectionStateChanged();
             return;
@@ -326,22 +330,32 @@ public partial class AuditViewModel
             _allScopeEvents.Clear();
             _allScopeEvents.AddRange(events);
 
+            _allScopeCashClosures.Clear();
+            if (_cashClosureService != null)
+            {
+                _allScopeCashClosures.AddRange(_cashClosureService.GetClosures(selectedGuid, FromDate, ToDate));
+            }
+
             ApplySearchFilter();
         }
         catch (InvalidOperationException ex)
         {
             _allScopeSummaries.Clear();
             _allScopeEvents.Clear();
+            _allScopeCashClosures.Clear();
             EmployeeSummaries.Clear();
             AuditEvents.Clear();
             CriticalEvents.Clear();
+            CashClosures.Clear();
             SelectedAuditEvent = null;
+            SelectedCashClosure = null;
             AuditedUsersCount = 0;
             TotalSalesCount = 0;
             TotalSalesAmount = 0m;
             TotalAdjustmentsCount = 0;
             TotalEventsCount = 0;
             CriticalEventsCount = 0;
+            CashClosuresCount = 0;
             RebuildActiveFilterChips();
             NotifyCollectionStateChanged();
             SetErrorStatus(ex.Message);
@@ -389,6 +403,17 @@ public partial class AuditViewModel
         if (SelectedAuditEvent != null && !AuditEvents.Contains(SelectedAuditEvent))
             SelectedAuditEvent = null;
 
+        IEnumerable<CashClosureSummaryDto> visibleClosures = _allScopeCashClosures;
+        if (!string.IsNullOrEmpty(query))
+            visibleClosures = visibleClosures.Where(c => MatchesCashClosureSearch(c, query));
+
+        CashClosures.Clear();
+        foreach (var closure in visibleClosures)
+            CashClosures.Add(closure);
+
+        if (SelectedCashClosure != null && !CashClosures.Contains(SelectedCashClosure))
+            SelectedCashClosure = null;
+
         // Preserve existing KPI formulas strictly against the scoped employee summaries.
         var kpiScope = GetScopedSummaries();
         AuditedUsersCount = kpiScope.Count;
@@ -397,6 +422,7 @@ public partial class AuditViewModel
         TotalAdjustmentsCount = kpiScope.Sum(s => s.AdjustmentsCount);
         TotalEventsCount = AuditEvents.Count;
         CriticalEventsCount = CriticalEvents.Count;
+        CashClosuresCount = CashClosures.Count;
 
         var scopeLabel = selectedGuid.HasValue && SelectedEmployeeFilter != null
             ? SelectedEmployeeFilter.Label
@@ -408,6 +434,10 @@ public partial class AuditViewModel
         CriticalSummaryLineText = CriticalEvents.Count == 0
             ? "No se detectaron operaciones críticas en el período y filtros seleccionados."
             : $"{CriticalEvents.Count} operación(es) sensible(s) detectadas (anulaciones, reversiones, reembolsos, liquidaciones y ajustes manuales).";
+
+        CashClosuresSummaryLineText = CashClosures.Count == 0
+            ? $"Sin cierres de caja registrados para {scopeLabel} en el período actual."
+            : $"{CashClosures.Count} cierre(s) de caja registrados para {scopeLabel}.";
 
         RebuildActiveFilterChips();
         NotifyCollectionStateChanged();
@@ -439,6 +469,18 @@ public partial class AuditViewModel
             || ContainsIgnoreCase(summary.ShortGuid, query)
             || ContainsIgnoreCase(summary.RoleLabel, query)
             || ContainsIgnoreCase(summary.StatusLabel, query);
+    }
+
+    private static bool MatchesCashClosureSearch(CashClosureSummaryDto closure, string query)
+    {
+        return ContainsIgnoreCase(closure.FolioCode, query)
+            || ContainsIgnoreCase(closure.EmployeeName, query)
+            || ContainsIgnoreCase(closure.ShortEmployeeGuid, query)
+            || ContainsIgnoreCase(closure.EmployeeGuid.ToString("D"), query)
+            || ContainsIgnoreCase(closure.ClosedByName, query)
+            || ContainsIgnoreCase(closure.DifferenceStatusLabel, query)
+            || ContainsIgnoreCase(closure.CurrencyCode, query)
+            || ContainsIgnoreCase(closure.Notes, query);
     }
 
     private static bool ContainsIgnoreCase(string? text, string query) =>

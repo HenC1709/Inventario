@@ -18,7 +18,8 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
     private const string AccountColumns =
         "Id, CustomerName, CustomerDocument, CustomerPhone, MovementId, DispatchId, ProductSummary, "
         + "OriginalAmount, PaidAmount, Status, CreatedAt, DueDate, UpdatedAt, Notes, CreatedByGuid, CreatedByName, "
-        + "CurrencyCode, InstallmentCount, InstallmentFrequency, SettledAt, CustomerCreditBalance, Version";
+        + "CurrencyCode, InstallmentCount, InstallmentFrequency, SettledAt, CustomerCreditBalance, Version, "
+        + "CustomerId, SubtotalAmount, FinancingPercent, FinancingAmount, TotalFinancedAmount, IsLegacyManual, OperationId";
 
     private const string PaymentColumns =
         "Id, StoreCreditAccountId, Date, Amount, PaymentMethod, ReferenceCode, Notes, ReceivedByGuid, ReceivedByName, "
@@ -100,6 +101,53 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
     }
 
     /// <inheritdoc />
+    public StoreCreditAccount? GetAccountByOperationId(string operationId)
+    {
+        if (string.IsNullOrWhiteSpace(operationId))
+            return null;
+
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = $"""
+            SELECT {AccountColumns}
+            FROM StoreCreditAccounts
+            WHERE OperationId = @OperationId
+            LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("@OperationId", operationId.Trim());
+
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? MapAccount(reader) : null;
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<StoreCreditAccount> GetOpenAccountsByCustomer(int customerId, string canonicalDocument)
+    {
+        var items = new List<StoreCreditAccount>();
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = $"""
+            SELECT {AccountColumns}
+            FROM StoreCreditAccounts
+            WHERE Status = @OpenStatus
+              AND (
+                    (@CustomerId > 0 AND CustomerId = @CustomerId)
+                    OR (@CanonicalDocument <> '' AND CustomerDocument = @CanonicalDocument COLLATE NOCASE)
+                  )
+            ORDER BY CreatedAt ASC, Id ASC;
+            """;
+        command.Parameters.AddWithValue("@OpenStatus", (int)StoreCreditStatus.Open);
+        command.Parameters.AddWithValue("@CustomerId", customerId);
+        command.Parameters.AddWithValue("@CanonicalDocument", (canonicalDocument ?? string.Empty).Trim());
+
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+            items.Add(MapAccount(reader));
+
+        return items;
+    }
+
+    /// <inheritdoc />
     public bool ExistsAccountByMovementId(int movementId)
     {
         using var lease = _context.AcquireConnection();
@@ -120,12 +168,14 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
             INSERT INTO StoreCreditAccounts (
                 CustomerName, CustomerDocument, CustomerPhone, MovementId, DispatchId, ProductSummary,
                 OriginalAmount, PaidAmount, Status, CreatedAt, DueDate, UpdatedAt, Notes, CreatedByGuid, CreatedByName, CurrencyCode,
-                InstallmentCount, InstallmentFrequency, SettledAt, CustomerCreditBalance, Version
+                InstallmentCount, InstallmentFrequency, SettledAt, CustomerCreditBalance, Version,
+                CustomerId, SubtotalAmount, FinancingPercent, FinancingAmount, TotalFinancedAmount, IsLegacyManual, OperationId
             )
             VALUES (
                 @CustomerName, @CustomerDocument, @CustomerPhone, @MovementId, @DispatchId, @ProductSummary,
                 @OriginalAmount, @PaidAmount, @Status, @CreatedAt, @DueDate, @UpdatedAt, @Notes, @CreatedByGuid, @CreatedByName, @CurrencyCode,
-                @InstallmentCount, @InstallmentFrequency, @SettledAt, @CustomerCreditBalance, @Version
+                @InstallmentCount, @InstallmentFrequency, @SettledAt, @CustomerCreditBalance, @Version,
+                @CustomerId, @SubtotalAmount, @FinancingPercent, @FinancingAmount, @TotalFinancedAmount, @IsLegacyManual, @OperationId
             );
             SELECT last_insert_rowid();
             """;
@@ -150,10 +200,25 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
         command.Parameters.AddWithValue("@SettledAt", account.SettledAt.HasValue ? account.SettledAt.Value.ToString("O", CultureInfo.InvariantCulture) : string.Empty);
         command.Parameters.AddWithValue("@CustomerCreditBalance", account.CustomerCreditBalance.ToString(CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("@Version", account.Version);
+        command.Parameters.AddWithValue("@CustomerId", account.CustomerId.HasValue ? account.CustomerId.Value : DBNull.Value);
+        command.Parameters.AddWithValue("@SubtotalAmount", account.SubtotalAmount.HasValue ? account.SubtotalAmount.Value.ToString(CultureInfo.InvariantCulture) : DBNull.Value);
+        command.Parameters.AddWithValue("@FinancingPercent", account.FinancingPercent.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@FinancingAmount", account.FinancingAmount.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@TotalFinancedAmount", account.TotalFinancedAmount.HasValue ? account.TotalFinancedAmount.Value.ToString(CultureInfo.InvariantCulture) : DBNull.Value);
+        command.Parameters.AddWithValue("@IsLegacyManual", account.IsLegacyManual ? 1 : 0);
+        command.Parameters.AddWithValue("@OperationId", account.OperationId ?? string.Empty);
 
-        var newId = Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
-        account.AssignId(newId);
-        account.SyncPersistedVersion();
+        try
+        {
+            var newId = Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+            account.AssignId(newId);
+            account.SyncPersistedVersion();
+        }
+        catch (SqliteException ex) when (IsUniqueConstraintViolation(ex)
+            && ex.Message.Contains("OperationId", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Esta venta a crédito ya fue registrada anteriormente (operación duplicada).", ex);
+        }
     }
 
     /// <inheritdoc />
@@ -643,6 +708,21 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
             ? parsedBalance
             : 0m;
         var version = reader.IsDBNull(21) ? 1 : reader.GetInt32(21);
+        int? customerId = reader.FieldCount > 22 && !reader.IsDBNull(22) ? reader.GetInt32(22) : null;
+        decimal? subtotalAmount = reader.FieldCount > 23 && !reader.IsDBNull(23) && decimal.TryParse(reader.GetString(23), NumberStyles.Number, CultureInfo.InvariantCulture, out var parsedSubtotal)
+            ? parsedSubtotal
+            : null;
+        var financingPercent = reader.FieldCount > 24 && !reader.IsDBNull(24) && decimal.TryParse(reader.GetString(24), NumberStyles.Number, CultureInfo.InvariantCulture, out var parsedFinPct)
+            ? parsedFinPct
+            : 0m;
+        var financingAmount = reader.FieldCount > 25 && !reader.IsDBNull(25) && decimal.TryParse(reader.GetString(25), NumberStyles.Number, CultureInfo.InvariantCulture, out var parsedFinAmt)
+            ? parsedFinAmt
+            : 0m;
+        decimal? totalFinancedAmount = reader.FieldCount > 26 && !reader.IsDBNull(26) && decimal.TryParse(reader.GetString(26), NumberStyles.Number, CultureInfo.InvariantCulture, out var parsedTotalFin)
+            ? parsedTotalFin
+            : null;
+        var isLegacyManual = reader.FieldCount > 27 && !reader.IsDBNull(27) && reader.GetInt32(27) == 1;
+        var operationId = reader.FieldCount > 28 && !reader.IsDBNull(28) ? reader.GetString(28) : string.Empty;
 
         return StoreCreditAccount.Hydrate(
             id: reader.GetInt32(0),
@@ -666,7 +746,14 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
             installmentFrequency: reader.IsDBNull(18) ? InstallmentFrequency.Monthly : (InstallmentFrequency)reader.GetInt32(18),
             settledAt: settledAt,
             customerCreditBalance: creditBalance,
-            version: version);
+            version: version,
+            customerId: customerId,
+            subtotalAmount: subtotalAmount,
+            financingPercent: financingPercent,
+            financingAmount: financingAmount,
+            totalFinancedAmount: totalFinancedAmount,
+            isLegacyManual: isLegacyManual,
+            operationId: operationId);
     }
 
     private static StoreCreditPayment MapPayment(SqliteDataReader reader)

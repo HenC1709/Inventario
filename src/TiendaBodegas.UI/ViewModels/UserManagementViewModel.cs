@@ -330,5 +330,5 @@ public partial class UserManagementViewModel : ObservableObject
     }
 
     private static UserItem ToItem(User user, int? currentId) =>
-        new(user.Id, user.Username, user.DisplayName, RolePermissions.GetLabel(user.Role), user.IsActive, user.Id == currentId, user.UserGuid);
+        new(user.Id, user.Username, user.DisplayName, RolePermissions.GetDisplayLabel(user), user.IsActive, user.Id == currentId, user.UserGuid);
 }

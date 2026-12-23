@@ -173,7 +173,8 @@ public class Mvp3MovementsViewModelsTests : IDisposable
                 typeof(IQrScannerService),
                 typeof(IQrImageReader),
                 typeof(IBarcodeScannerService),
-                typeof(IBarcodeImageReader)
+                typeof(IBarcodeImageReader),
+                typeof(ICashClosureService)
             },
             constructorParams.Select(p => p.ParameterType).ToArray());
 

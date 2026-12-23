@@ -297,7 +297,16 @@ public partial class BarcodeScannerViewModel : ObservableObject
 
         var enabledMethods = _settingsService?.GetSettings().GetEnabledPaymentMethods() ?? PaymentMethodCatalog.All;
         foreach (var method in enabledMethods)
+        {
+            // Store credit sales require owner-authorized credit line verification from Cartera.
+            if (method == PaymentMethodType.StoreCredit)
+                continue;
+
             PaymentMethods.Add(new PaymentMethodOption(method, PaymentMethodCatalog.GetLabel(method)));
+        }
+
+        if (PaymentMethods.Count == 0)
+            PaymentMethods.Add(new PaymentMethodOption(PaymentMethodType.Cash, PaymentMethodCatalog.GetLabel(PaymentMethodType.Cash)));
 
         if (PaymentMethods.Count > 0)
             _selectedPaymentMethod = PaymentMethods[0].Method;

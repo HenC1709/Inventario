@@ -268,7 +268,7 @@ public partial class MainViewModel : ObservableObject
         if (user != null)
         {
             CurrentUserName = user.DisplayName;
-            CurrentUserRole = RolePermissions.GetLabel(user.Role);
+            CurrentUserRole = RolePermissions.GetDisplayLabel(user);
             CurrentUserShortGuid = user.ShortGuid;
             CurrentUserFullGuid = user.UserGuid.ToString("D");
         }

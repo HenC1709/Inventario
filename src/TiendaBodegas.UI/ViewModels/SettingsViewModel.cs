@@ -40,6 +40,8 @@ public partial class SettingsViewModel : ValidatableViewModel, IDisposable
     private readonly IDatabaseBackupService? _backupService;
     private readonly IDialogService? _dialogService;
     private readonly IAppLogger? _logger;
+    private readonly ICustomerCreditService? _customerCreditService;
+    private readonly IAuthService? _authService;
     private bool _isLoading;
     private string _savedCurrencyCode = "USD";
     private CancellationTokenSource? _previewCts;
@@ -93,6 +95,33 @@ public partial class SettingsViewModel : ValidatableViewModel, IDisposable
 
     [ObservableProperty]
     private CreditFeeMode _selectedCreditFeeMode = CreditFeeMode.AddToCustomer;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowCreditFinancingSettings))]
+    private bool _isOwner;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CreditFinancingPreviewText))]
+    [NotifyPropertyChangedFor(nameof(IsCreditRateAboveLegalCap))]
+    private string _creditMonthlyRateText = "0";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CreditFinancingPreviewText))]
+    [NotifyPropertyChangedFor(nameof(IsCreditRateAboveLegalCap))]
+    private string _creditMaxLegalAnnualRateText = "29.27";
+
+    [ObservableProperty]
+    private string _creditDelinquencyGraceDaysText = "0";
+
+    [ObservableProperty]
+    private string _selectedBusinessTimeZoneId = AppSettings.DefaultBusinessTimeZoneId;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCreditFinancingStatus))]
+    private string _creditFinancingStatusMessage = string.Empty;
+
+    [ObservableProperty]
+    private bool _isCreditFinancingError;
 
     [ObservableProperty]
     private string _businessNameError = string.Empty;
@@ -153,6 +182,62 @@ public partial class SettingsViewModel : ValidatableViewModel, IDisposable
         new CreditFeeModeOption(CreditFeeMode.AddToCustomer, "Sumar al precio del cliente (recargo visible)"),
         new CreditFeeModeOption(CreditFeeMode.DeductFromStore, "Descontar a la tienda (comisión asumida)")
     };
+
+    /// <summary>
+    /// Gets common business time zones used to calculate next-business-day credit limit increases.
+    /// </summary>
+    public IReadOnlyList<string> BusinessTimeZoneOptions { get; } = new[]
+    {
+        "America/Bogota",
+        "America/Mexico_City",
+        "America/Lima",
+        "America/Santiago",
+        "America/Argentina/Buenos_Aires",
+        "UTC"
+    };
+
+    /// <summary>Gets whether the owner-only store credit financing card should be displayed.</summary>
+    public bool ShowCreditFinancingSettings => IsOwner && _customerCreditService != null;
+
+    /// <summary>Gets whether a credit financing feedback banner is currently visible.</summary>
+    public bool HasCreditFinancingStatus => !string.IsNullOrWhiteSpace(CreditFinancingStatusMessage);
+
+    /// <summary>Gets whether the entered monthly financing rate currently exceeds the configured legal annual E.A. cap.</summary>
+    public bool IsCreditRateAboveLegalCap
+    {
+        get
+        {
+            if (!TryParseInvariantDecimal(CreditMonthlyRateText, out var monthly)
+                || !TryParseInvariantDecimal(CreditMaxLegalAnnualRateText, out var maxEa))
+            {
+                return false;
+            }
+
+            if (monthly < 0m || maxEa < 0m)
+                return true;
+
+            return CreditPricingCalculator.ComputeEquivalentAnnualRatePercent(monthly) > maxEa;
+        }
+    }
+
+    /// <summary>Gets a live human-readable effective annual rate preview compared against the legal cap.</summary>
+    public string CreditFinancingPreviewText
+    {
+        get
+        {
+            if (!TryParseInvariantDecimal(CreditMonthlyRateText, out var monthly) || monthly < 0m)
+                return "Ingrese una tasa mensual numérica mayor o igual a 0%.";
+
+            var ea = CreditPricingCalculator.ComputeEquivalentAnnualRatePercent(monthly);
+            var maxEa = TryParseInvariantDecimal(CreditMaxLegalAnnualRateText, out var parsedCap) && parsedCap >= 0m
+                ? parsedCap
+                : AppSettings.DefaultMaxLegalAnnualRatePercent;
+
+            return ea > maxEa
+                ? $"Equivalente anual: {ea:0.##}% E.A. Excede el tope legal configurado ({maxEa:0.##}% E.A.)."
+                : $"Equivalente anual: {ea:0.##}% E.A. dentro del tope legal ({maxEa:0.##}% E.A.). No afecta créditos históricos.";
+        }
+    }
 
     /// <summary>
     /// Gets the administrator-only user management ViewModel, or null when unavailable.
@@ -218,7 +303,9 @@ public partial class SettingsViewModel : ValidatableViewModel, IDisposable
         IDatabaseBackupService? backupService = null,
         IDialogService? dialogService = null,
         IAppLogger? logger = null,
-        UserManagementViewModel? userManagement = null)
+        UserManagementViewModel? userManagement = null,
+        ICustomerCreditService? customerCreditService = null,
+        IAuthService? authService = null)
     {
         Users = userManagement;
         _settingsService = settingsService;
@@ -226,6 +313,8 @@ public partial class SettingsViewModel : ValidatableViewModel, IDisposable
         _backupService = backupService;
         _dialogService = dialogService;
         _logger = logger;
+        _customerCreditService = customerCreditService;
+        _authService = authService;
         _settingsService.SettingsChanged += OnExternalSettingsChanged;
         if (_backupService != null)
             _backupService.DatabaseRestored += CancelPendingOperations;
@@ -239,6 +328,9 @@ public partial class SettingsViewModel : ValidatableViewModel, IDisposable
     {
         CancelPendingOperations();
         Users?.ResetSessionState();
+        IsOwner = false;
+        CreditFinancingStatusMessage = string.Empty;
+        IsCreditFinancingError = false;
         StatusMessage = string.Empty;
         IsErrorMessage = false;
     }
@@ -317,6 +409,16 @@ public partial class SettingsViewModel : ValidatableViewModel, IDisposable
             SistecreditoCommissionPercentText = settings.SistecreditoCommissionPercent.ToString("0.##", CultureInfo.InvariantCulture);
             SelectedCreditFeeMode = settings.CreditFeeMode;
 
+            IsOwner = RolePermissions.IsOwnerAuthorized(_authService);
+            CreditMonthlyRateText = settings.StoreCreditMonthlyFinancingRatePercent.ToString("0.##", CultureInfo.InvariantCulture);
+            CreditMaxLegalAnnualRateText = settings.StoreCreditMaxLegalAnnualRatePercent.ToString("0.##", CultureInfo.InvariantCulture);
+            CreditDelinquencyGraceDaysText = settings.StoreCreditDelinquencyGraceDays.ToString(CultureInfo.InvariantCulture);
+            SelectedBusinessTimeZoneId = string.IsNullOrWhiteSpace(settings.BusinessTimeZoneId)
+                ? AppSettings.DefaultBusinessTimeZoneId
+                : settings.BusinessTimeZoneId;
+            CreditFinancingStatusMessage = string.Empty;
+            IsCreditFinancingError = false;
+
             BusinessNameError = string.Empty;
             SetPropertyError(nameof(BusinessName), null);
             LowStockThresholdError = string.Empty;
@@ -366,6 +468,64 @@ public partial class SettingsViewModel : ValidatableViewModel, IDisposable
     private bool CanSaveSettings() => !IsBusy;
 
     private bool CanRunBackupActions() => HasBackupService && !IsBusy;
+
+    /// <summary>
+    /// Owner-only: saves store credit financing rate, legal annual cap, delinquency grace days, and business time zone.
+    /// </summary>
+    [RelayCommand]
+    public void SaveCreditFinancingSettings()
+    {
+        CreditFinancingStatusMessage = string.Empty;
+        IsCreditFinancingError = false;
+
+        if (_customerCreditService == null)
+            return;
+
+        if (!TryParseInvariantDecimal(CreditMonthlyRateText, out var monthlyRate) || monthlyRate < 0m)
+        {
+            IsCreditFinancingError = true;
+            CreditFinancingStatusMessage = "Ingrese una tasa mensual numérica válida (mayor o igual a 0%).";
+            return;
+        }
+
+        if (!TryParseInvariantDecimal(CreditMaxLegalAnnualRateText, out var maxLegalEa) || maxLegalEa < 0m)
+        {
+            IsCreditFinancingError = true;
+            CreditFinancingStatusMessage = "Ingrese un tope legal anual E.A. numérico válido.";
+            return;
+        }
+
+        if (!int.TryParse(CreditDelinquencyGraceDaysText?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var graceDays) || graceDays < 0)
+        {
+            IsCreditFinancingError = true;
+            CreditFinancingStatusMessage = "Los días de gracia por mora deben ser un número entero mayor o igual a cero.";
+            return;
+        }
+
+        try
+        {
+            _customerCreditService.UpdateCreditFinancingSettings(new UpdateCreditFinancingSettingsCommand(
+                monthlyRate,
+                maxLegalEa,
+                graceDays,
+                SelectedBusinessTimeZoneId));
+
+            var ea = CreditPricingCalculator.ComputeEquivalentAnnualRatePercent(monthlyRate);
+            IsCreditFinancingError = false;
+            CreditFinancingStatusMessage = $"Configuración guardada: {monthlyRate:0.##}% mensual ({ea:0.##}% E.A.). Solo aplicará a nuevas ventas a crédito.";
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            IsCreditFinancingError = true;
+            CreditFinancingStatusMessage = ex.Message;
+        }
+    }
+
+    private static bool TryParseInvariantDecimal(string? raw, out decimal value)
+    {
+        var normalized = (raw ?? string.Empty).Trim().Replace(',', '.');
+        return decimal.TryParse(normalized, NumberStyles.Number, NumberCulture, out value);
+    }
 
     /// <summary>
     /// Validates and persists all modified preferences into local SQLite storage,

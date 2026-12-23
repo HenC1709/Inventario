@@ -14,7 +14,7 @@ public class SqliteUserRepository : IUserRepository
 {
     private const string SelectColumns =
         "Id, UserGuid, Username, DisplayName, PasswordHash, Role, IsActive, CreatedAtUtc, "
-        + "RecoveryKeyHash, RecoveryFailedAttempts, RecoveryLockedUntilUtc, FailedLoginAttempts, LoginLockedUntilUtc";
+        + "RecoveryKeyHash, RecoveryFailedAttempts, RecoveryLockedUntilUtc, FailedLoginAttempts, LoginLockedUntilUtc, IsOwner";
 
     private readonly SqliteDataContext _context;
 
@@ -95,11 +95,11 @@ public class SqliteUserRepository : IUserRepository
         command.CommandText = """
             INSERT INTO Users (
                 UserGuid, Username, DisplayName, PasswordHash, Role, IsActive, CreatedAtUtc,
-                RecoveryKeyHash, RecoveryFailedAttempts, RecoveryLockedUntilUtc, FailedLoginAttempts, LoginLockedUntilUtc
+                RecoveryKeyHash, RecoveryFailedAttempts, RecoveryLockedUntilUtc, FailedLoginAttempts, LoginLockedUntilUtc, IsOwner
             )
             VALUES (
                 @UserGuid, @Username, @DisplayName, @PasswordHash, @Role, @IsActive, @CreatedAtUtc,
-                @RecoveryKeyHash, @RecoveryFailedAttempts, @RecoveryLockedUntilUtc, @FailedLoginAttempts, @LoginLockedUntilUtc
+                @RecoveryKeyHash, @RecoveryFailedAttempts, @RecoveryLockedUntilUtc, @FailedLoginAttempts, @LoginLockedUntilUtc, @IsOwner
             );
             SELECT last_insert_rowid();
             """;
@@ -123,6 +123,7 @@ public class SqliteUserRepository : IUserRepository
             user.LoginLockedUntilUtc.HasValue
                 ? user.LoginLockedUntilUtc.Value.ToString("O", CultureInfo.InvariantCulture)
                 : DBNull.Value);
+        command.Parameters.AddWithValue("@IsOwner", user.IsOwner ? 1 : 0);
 
         try
         {
@@ -132,9 +133,10 @@ public class SqliteUserRepository : IUserRepository
             && ex.Message.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase))
         {
             if (ex.Message.Contains("Users.Role", StringComparison.OrdinalIgnoreCase)
-                || ex.Message.Contains("UX_Users_SingleAdmin", StringComparison.OrdinalIgnoreCase))
+                || ex.Message.Contains("UX_Users_SingleAdmin", StringComparison.OrdinalIgnoreCase)
+                || ex.Message.Contains("UX_Users_SingleOwner", StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("Ya existe una cuenta de administrador registrada.", ex);
+                throw new InvalidOperationException("Ya existe una cuenta de administrador/propietario registrada.", ex);
             }
 
             throw new InvalidOperationException("Ya existe una cuenta con el mismo nombre de usuario.", ex);
@@ -202,6 +204,7 @@ public class SqliteUserRepository : IUserRepository
         DateTime? loginLockedUntilUtc = reader.IsDBNull(12)
             ? null
             : DateTime.Parse(reader.GetString(12), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+        var isOwner = reader.FieldCount > 13 && !reader.IsDBNull(13) && reader.GetInt32(13) == 1;
         var user = new User(
             reader.GetString(2),
             reader.GetString(3),
@@ -214,7 +217,8 @@ public class SqliteUserRepository : IUserRepository
             recoveryFailedAttempts,
             recoveryLockedUntilUtc,
             failedLoginAttempts,
-            loginLockedUntilUtc);
+            loginLockedUntilUtc,
+            isOwner);
         user.AssignId(reader.GetInt32(0));
         return user;
     }

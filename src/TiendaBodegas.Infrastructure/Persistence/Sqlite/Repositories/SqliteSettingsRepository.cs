@@ -28,7 +28,9 @@ public class SqliteSettingsRepository : ISettingsRepository
         command.CommandText = """
             SELECT BusinessName, CurrencyCode, DefaultLowStockThreshold, ThemeMode,
                    ShippingBaseFee, ShippingRatePerKm, ShippingRatePerMinute,
-                   EnabledPaymentMethods, AddiCommissionPercent, SistecreditoCommissionPercent, CreditFeeMode
+                   EnabledPaymentMethods, AddiCommissionPercent, SistecreditoCommissionPercent, CreditFeeMode,
+                   StoreCreditMonthlyFinancingRatePercent, StoreCreditMaxLegalAnnualRatePercent,
+                   StoreCreditDelinquencyGraceDays, BusinessTimeZoneId
             FROM Settings
             WHERE Id = 1;
             """;
@@ -48,7 +50,11 @@ public class SqliteSettingsRepository : ISettingsRepository
             reader.GetString(7),
             decimal.Parse(reader.GetString(8), CultureInfo.InvariantCulture),
             decimal.Parse(reader.GetString(9), CultureInfo.InvariantCulture),
-            (CreditFeeMode)reader.GetInt32(10));
+            (CreditFeeMode)reader.GetInt32(10),
+            reader.FieldCount > 11 && !reader.IsDBNull(11) ? decimal.Parse(reader.GetString(11), CultureInfo.InvariantCulture) : 0m,
+            reader.FieldCount > 12 && !reader.IsDBNull(12) ? decimal.Parse(reader.GetString(12), CultureInfo.InvariantCulture) : AppSettings.DefaultMaxLegalAnnualRatePercent,
+            reader.FieldCount > 13 && !reader.IsDBNull(13) ? reader.GetInt32(13) : 0,
+            reader.FieldCount > 14 && !reader.IsDBNull(14) ? reader.GetString(14) : AppSettings.DefaultBusinessTimeZoneId);
     }
 
     /// <inheritdoc />
@@ -62,12 +68,16 @@ public class SqliteSettingsRepository : ISettingsRepository
             INSERT INTO Settings (
                 Id, BusinessName, CurrencyCode, DefaultLowStockThreshold, ThemeMode,
                 ShippingBaseFee, ShippingRatePerKm, ShippingRatePerMinute,
-                EnabledPaymentMethods, AddiCommissionPercent, SistecreditoCommissionPercent, CreditFeeMode
+                EnabledPaymentMethods, AddiCommissionPercent, SistecreditoCommissionPercent, CreditFeeMode,
+                StoreCreditMonthlyFinancingRatePercent, StoreCreditMaxLegalAnnualRatePercent,
+                StoreCreditDelinquencyGraceDays, BusinessTimeZoneId
             )
             VALUES (
                 1, @BusinessName, @CurrencyCode, @DefaultLowStockThreshold, @ThemeMode,
                 @ShippingBaseFee, @ShippingRatePerKm, @ShippingRatePerMinute,
-                @EnabledPaymentMethods, @AddiCommissionPercent, @SistecreditoCommissionPercent, @CreditFeeMode
+                @EnabledPaymentMethods, @AddiCommissionPercent, @SistecreditoCommissionPercent, @CreditFeeMode,
+                @StoreCreditMonthlyFinancingRatePercent, @StoreCreditMaxLegalAnnualRatePercent,
+                @StoreCreditDelinquencyGraceDays, @BusinessTimeZoneId
             )
             ON CONFLICT(Id) DO UPDATE SET
                 BusinessName = excluded.BusinessName,
@@ -80,7 +90,11 @@ public class SqliteSettingsRepository : ISettingsRepository
                 EnabledPaymentMethods = excluded.EnabledPaymentMethods,
                 AddiCommissionPercent = excluded.AddiCommissionPercent,
                 SistecreditoCommissionPercent = excluded.SistecreditoCommissionPercent,
-                CreditFeeMode = excluded.CreditFeeMode;
+                CreditFeeMode = excluded.CreditFeeMode,
+                StoreCreditMonthlyFinancingRatePercent = excluded.StoreCreditMonthlyFinancingRatePercent,
+                StoreCreditMaxLegalAnnualRatePercent = excluded.StoreCreditMaxLegalAnnualRatePercent,
+                StoreCreditDelinquencyGraceDays = excluded.StoreCreditDelinquencyGraceDays,
+                BusinessTimeZoneId = excluded.BusinessTimeZoneId;
             """;
         command.Parameters.AddWithValue("@BusinessName", settings.BusinessName);
         command.Parameters.AddWithValue("@CurrencyCode", settings.CurrencyCode);
@@ -93,6 +107,10 @@ public class SqliteSettingsRepository : ISettingsRepository
         command.Parameters.AddWithValue("@AddiCommissionPercent", settings.AddiCommissionPercent.ToString(CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("@SistecreditoCommissionPercent", settings.SistecreditoCommissionPercent.ToString(CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("@CreditFeeMode", (int)settings.CreditFeeMode);
+        command.Parameters.AddWithValue("@StoreCreditMonthlyFinancingRatePercent", settings.StoreCreditMonthlyFinancingRatePercent.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@StoreCreditMaxLegalAnnualRatePercent", settings.StoreCreditMaxLegalAnnualRatePercent.ToString(CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@StoreCreditDelinquencyGraceDays", settings.StoreCreditDelinquencyGraceDays);
+        command.Parameters.AddWithValue("@BusinessTimeZoneId", settings.BusinessTimeZoneId);
         command.ExecuteNonQuery();
     }
 }

@@ -36,6 +36,7 @@ public partial class MovementsViewModel : ObservableObject
     private readonly IQrImageReader? _qrImageReader;
     private readonly IBarcodeScannerService? _barcodeScannerService;
     private readonly IBarcodeImageReader? _barcodeImageReader;
+    private readonly ICashClosureService? _cashClosureService;
     private bool _isUpdatingFilters;
     private Guid? _activeEmployeeScopeGuid;
     private string _activeEmployeeShortGuid = string.Empty;
@@ -219,7 +220,8 @@ public partial class MovementsViewModel : ObservableObject
         IQrScannerService? qrScannerService = null,
         IQrImageReader? qrImageReader = null,
         IBarcodeScannerService? barcodeScannerService = null,
-        IBarcodeImageReader? barcodeImageReader = null)
+        IBarcodeImageReader? barcodeImageReader = null,
+        ICashClosureService? cashClosureService = null)
     {
         _inventoryService = inventoryService;
         _catalogService = catalogService;
@@ -233,6 +235,7 @@ public partial class MovementsViewModel : ObservableObject
         _qrImageReader = qrImageReader;
         _barcodeScannerService = barcodeScannerService;
         _barcodeImageReader = barcodeImageReader;
+        _cashClosureService = cashClosureService;
         _selectedDatePreset = DateFilterPresets[0];
         _selectedMovementTypeFilter = MovementTypeFilters[0];
         _selectedPaymentMethodFilter = PaymentMethodFilters[0];
@@ -776,6 +779,39 @@ public partial class MovementsViewModel : ObservableObject
     /// Gets a value indicating whether the current filters yielded no movements.
     /// </summary>
     public bool HasNoMovements => Movements.Count == 0;
+
+    /// <summary>Gets whether the shift cash closure service is available.</summary>
+    public bool HasCashClosureService => _cashClosureService != null;
+
+    /// <summary>Opens the per-employee shift cash closure modal for the active user (or chosen employee for admin).</summary>
+    [RelayCommand]
+    public void OpenCashClosure()
+    {
+        ClearStatus();
+        if (_cashClosureService == null)
+            return;
+
+        try
+        {
+            var initialEmployee = CanFilterByEmployee ? SelectedEmployeeFilter?.UserGuid : null;
+            var vm = new CashClosureFormViewModel(
+                _cashClosureService,
+                _authService,
+                _userService,
+                _settingsService,
+                _printerService,
+                initialEmployee);
+
+            if (_dialogService.ShowCashClosureForm(vm) && vm.SavedClosure is { } saved)
+            {
+                SetSuccessStatus($"Cierre de caja {saved.FolioCode} registrado ({saved.DifferenceStatusLabel}: {saved.CashDifferenceFormatted}).");
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            SetErrorStatus(ex.Message);
+        }
+    }
 
     /// <summary>
     /// Validates catalog prerequisites, opens the movement registration modal, and updates status feedback on completion.

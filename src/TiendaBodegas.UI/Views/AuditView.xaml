@@ -251,6 +251,34 @@
                             </Border>
                         </StackPanel>
                     </Button>
+
+                    <Button Command="{Binding SelectCashClosuresTabCommand}"
+                            Visibility="{Binding HasCashClosureService, Converter={StaticResource BoolToVisibility}}"
+                            Margin="4,0,0,0"
+                            AutomationProperties.Name="Pestaña Cierres de caja">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource AuditTabButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsCashClosuresTab}" Value="True">
+                                        <Setter Property="Tag" Value="Active" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Data="M 1.5,3 H 12.5 V 11 H 1.5 Z M 1.5,5.5 H 12.5 M 4.5,8.2 H 6.5"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.45" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                  Width="13" Height="13" Stretch="Uniform" Margin="0,0,7,0" />
+                            <TextBlock Text="Cierres de caja" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding CashClosuresCount, StringFormat=' ({0})'}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Foreground="{DynamicResource Stone600Brush}"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
 
                 <TextBlock Grid.Column="1"
@@ -269,6 +297,9 @@
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding IsCriticalOperationsTab}" Value="True">
                                     <Setter Property="Text" Value="{Binding CriticalSummaryLineText}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsCashClosuresTab}" Value="True">
+                                    <Setter Property="Text" Value="{Binding CashClosuresSummaryLineText}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>

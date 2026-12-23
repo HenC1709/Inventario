@@ -134,13 +134,13 @@ public class UiFixesAndMarketComboTests : IDisposable
             Assert.NotEmpty(form.CustomerDocumentError);
             Assert.NotEmpty(form.AmountError);
 
-            // Below COP minimum ($300,000)
+            // Non-positive amount rejected
             form.CustomerName = "Laura Gómez";
             form.SelectedDocumentType = CustomerDocumentType.Cc;
             form.CustomerDocument = "1020304050";
-            form.AmountText = "100.000";
+            form.AmountText = "0";
             form.Save();
-            Assert.Contains("300.000", form.AmountError);
+            Assert.Contains("mayor a 0", form.AmountError);
 
             // Valid COP manual credit
             bool? closedWith = null;

@@ -17,8 +17,8 @@ public readonly record struct StoreCreditPaymentApplicationResult(
 /// </summary>
 public class StoreCreditAccount
 {
-    /// <summary>Minimum allowed credit principal when operating in Colombian Pesos (COP).</summary>
-    public const decimal MinimumCopAmount = 300_000m;
+    /// <summary>Minimum allowed credit principal in COP (0 = no fixed floor; governed by each customer's authorized credit limit).</summary>
+    public const decimal MinimumCopAmount = 0m;
 
     public int Id { get; private set; }
     public string CustomerName { get; private set; } = string.Empty;
@@ -46,6 +46,13 @@ public class StoreCreditAccount
     public string CurrencyCode { get; private set; } = string.Empty;
     public int InstallmentCount { get; private set; } = 1;
     public InstallmentFrequency InstallmentFrequency { get; private set; } = InstallmentFrequency.Monthly;
+    public int? CustomerId { get; private set; }
+    public decimal? SubtotalAmount { get; private set; }
+    public decimal FinancingPercent { get; private set; }
+    public decimal FinancingAmount { get; private set; }
+    public decimal? TotalFinancedAmount { get; private set; }
+    public bool IsLegacyManual { get; private set; }
+    public string OperationId { get; private set; } = string.Empty;
 
     /// <summary>Parameterless constructor for serialization and hydration.</summary>
     public StoreCreditAccount() { }
@@ -66,7 +73,13 @@ public class StoreCreditAccount
         DateTime? createdAt = null,
         string currencyCode = "",
         int installmentCount = 1,
-        InstallmentFrequency installmentFrequency = InstallmentFrequency.Monthly)
+        InstallmentFrequency installmentFrequency = InstallmentFrequency.Monthly,
+        int? customerId = null,
+        decimal? subtotalAmount = null,
+        decimal financingPercent = 0m,
+        decimal financingAmount = 0m,
+        bool isLegacyManual = false,
+        string operationId = "")
     {
         if (string.IsNullOrWhiteSpace(customerName))
             throw new ArgumentException("El nombre del cliente es obligatorio para crédito propio.", nameof(customerName));
@@ -83,14 +96,6 @@ public class StoreCreditAccount
         var normalizedOriginalAmount = PaymentMethodCatalog.NormalizeMonetaryAmount(originalAmount, normalizedCurrency);
         if (normalizedOriginalAmount <= 0m)
             throw new ArgumentOutOfRangeException(nameof(originalAmount), "El monto del crédito debe ser mayor a cero.");
-
-        if (string.Equals(normalizedCurrency, "COP", StringComparison.OrdinalIgnoreCase)
-            && normalizedOriginalAmount < MinimumCopAmount)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(originalAmount),
-                "El monto mínimo para crédito propio es de $300.000 COP.");
-        }
 
         InstallmentScheduleCatalog.Validate(installmentCount, installmentFrequency);
 
@@ -113,6 +118,13 @@ public class StoreCreditAccount
         CreatedByGuid = createdByGuid.HasValue && createdByGuid.Value != Guid.Empty ? createdByGuid : null;
         CreatedByName = string.IsNullOrWhiteSpace(createdByName) ? "Sistema" : createdByName.Trim();
         CurrencyCode = normalizedCurrency;
+        CustomerId = customerId.HasValue && customerId.Value > 0 ? customerId : null;
+        SubtotalAmount = subtotalAmount.HasValue ? PaymentMethodCatalog.NormalizeMonetaryAmount(Math.Max(0m, subtotalAmount.Value), normalizedCurrency) : null;
+        FinancingPercent = Math.Max(0m, financingPercent);
+        FinancingAmount = PaymentMethodCatalog.NormalizeMonetaryAmount(Math.Max(0m, financingAmount), normalizedCurrency);
+        TotalFinancedAmount = subtotalAmount.HasValue ? normalizedOriginalAmount : null;
+        IsLegacyManual = isLegacyManual;
+        OperationId = (operationId ?? string.Empty).Trim();
     }
 
     /// <summary>Hydrates a persisted store credit account record.</summary>
@@ -138,7 +150,14 @@ public class StoreCreditAccount
         InstallmentFrequency installmentFrequency = InstallmentFrequency.Monthly,
         DateTime? settledAt = null,
         decimal customerCreditBalance = 0m,
-        int version = 1)
+        int version = 1,
+        int? customerId = null,
+        decimal? subtotalAmount = null,
+        decimal financingPercent = 0m,
+        decimal financingAmount = 0m,
+        decimal? totalFinancedAmount = null,
+        bool isLegacyManual = false,
+        string operationId = "")
     {
         if (customerCreditBalance < 0m)
             throw new ArgumentOutOfRangeException(nameof(customerCreditBalance), "El saldo a favor persistido no puede ser negativo.");
@@ -167,7 +186,14 @@ public class StoreCreditAccount
             CreatedByName = string.IsNullOrWhiteSpace(createdByName) ? "Sistema" : createdByName.Trim(),
             CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant(),
             InstallmentCount = Math.Max(1, installmentCount),
-            InstallmentFrequency = Enum.IsDefined(installmentFrequency) ? installmentFrequency : InstallmentFrequency.Monthly
+            InstallmentFrequency = Enum.IsDefined(installmentFrequency) ? installmentFrequency : InstallmentFrequency.Monthly,
+            CustomerId = customerId.HasValue && customerId.Value > 0 ? customerId : null,
+            SubtotalAmount = subtotalAmount,
+            FinancingPercent = Math.Max(0m, financingPercent),
+            FinancingAmount = Math.Max(0m, financingAmount),
+            TotalFinancedAmount = totalFinancedAmount,
+            IsLegacyManual = isLegacyManual,
+            OperationId = operationId ?? string.Empty
         };
     }
 

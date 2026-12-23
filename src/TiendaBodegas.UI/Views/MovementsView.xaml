@@ -102,6 +102,15 @@
             <StackPanel Grid.Column="1"
                         Orientation="Horizontal"
                         VerticalAlignment="Center">
+                <Button Content="Cierre de caja"
+                        Command="{Binding OpenCashClosureCommand}"
+                        Visibility="{Binding HasCashClosureService, Converter={StaticResource BoolToVisibility}}"
+                        Style="{StaticResource SecondaryCoolButtonStyle}"
+                        Padding="12,8"
+                        Margin="0,0,8,0"
+                        ToolTip="Cuadrar efectivo y medios digitales del turno actual"
+                        AutomationProperties.Name="Abrir cierre de caja por turno" />
+
                 <Button x:Name="MoreActionsButton"
                         Style="{StaticResource SecondaryCoolButtonStyle}"
                         Padding="12,8"

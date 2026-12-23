@@ -28,6 +28,9 @@ public class User
     /// <summary>Gets the role granting section-level permissions.</summary>
     public UserRole Role { get; private set; } = UserRole.Seller;
 
+    /// <summary>Gets whether this account is the exclusive business owner authorized to govern credit lines and financing rates.</summary>
+    public bool IsOwner { get; private set; }
+
     /// <summary>Gets a value indicating whether the user may sign in.</summary>
     public bool IsActive { get; private set; } = true;
 
@@ -67,13 +70,15 @@ public class User
         int recoveryFailedAttempts = 0,
         DateTime? recoveryLockedUntilUtc = null,
         int failedLoginAttempts = 0,
-        DateTime? loginLockedUntilUtc = null)
+        DateTime? loginLockedUntilUtc = null,
+        bool isOwner = false)
     {
         UserGuid = userGuid.HasValue && userGuid.Value != Guid.Empty ? userGuid.Value : Guid.NewGuid();
         Username = username.Trim();
         DisplayName = displayName.Trim();
         PasswordHash = passwordHash;
         Role = role;
+        IsOwner = isOwner;
         IsActive = isActive;
         CreatedAtUtc = createdAtUtc ?? DateTime.UtcNow;
         RecoveryKeyHash = string.IsNullOrWhiteSpace(recoveryKeyHash) ? null : recoveryKeyHash;

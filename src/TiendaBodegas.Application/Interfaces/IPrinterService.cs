@@ -53,4 +53,12 @@ public interface IPrinterService
         StoreCreditSettlementReceiptDto receipt,
         string? businessName = null,
         string? currencyCode = null) => false;
+
+    /// <summary>
+    /// Opens the system print dialog and dispatches an 80 mm thermal shift cash closure summary ticket.
+    /// Returns <c>true</c> if the user confirmed printing; <c>false</c> if cancelled.
+    /// </summary>
+    bool PrintCashClosureTicket(
+        CashClosureSummaryDto closure,
+        string? businessName = null) => false;
 }

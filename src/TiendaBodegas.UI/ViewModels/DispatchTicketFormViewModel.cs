@@ -595,16 +595,6 @@ public partial class DispatchTicketFormViewModel : ValidatableViewModel
             return;
         }
 
-        if (IsPrepaid
-            && IsPrepaidStoreCredit
-            && string.Equals(CurrencyCode, "COP", StringComparison.OrdinalIgnoreCase)
-            && (UnitPrice * quantity) + shippingFee < StoreCreditAccount.MinimumCopAmount)
-        {
-            FormError = "El monto mínimo para crédito propio es de $300.000 COP.";
-            ValidationFailed?.Invoke();
-            return;
-        }
-
         try
         {
             var paymentMethod = IsCashOnDelivery

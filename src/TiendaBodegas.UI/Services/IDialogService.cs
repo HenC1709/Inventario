@@ -58,9 +58,24 @@ public interface IDialogService
     bool ShowDispatchTicketForm(DispatchTicketFormViewModel viewModel) => false;
 
     /// <summary>
+    /// Opens the standalone customer registration modal window and returns whether a new customer was registered.
+    /// </summary>
+    bool ShowCustomerForm(CustomerFormViewModel viewModel) => false;
+
+    /// <summary>
+    /// Opens the authorized credit sale modal window and returns whether the credit sale was confirmed.
+    /// </summary>
+    bool ShowCreditSaleForm(CreditSaleFormViewModel viewModel) => false;
+
+    /// <summary>
     /// Opens the manual store credit modal window and returns whether the credit was created.
     /// </summary>
     bool ShowManualStoreCreditForm(ManualStoreCreditFormViewModel viewModel) => false;
+
+    /// <summary>
+    /// Opens the shift cash closure modal window and returns whether the closure was confirmed and saved.
+    /// </summary>
+    bool ShowCashClosureForm(CashClosureFormViewModel viewModel) => false;
 
     /// <summary>
     /// Copies text (such as an employee GUID) to the system clipboard.

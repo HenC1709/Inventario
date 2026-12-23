@@ -81,165 +81,330 @@
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0">
                 <TextBlock Text="Cartera y Crédito Propio" Style="{StaticResource PageTitleTextStyle}" />
-                <TextBlock Text="Cartera activa separada del historial de créditos liquidados, control de vencimientos, saldo a favor y auditoría."
+                <TextBlock Text="Líneas de crédito autorizadas por el propietario, ventas financiadas desde el catálogo, cartera activa e historial."
                            Style="{StaticResource PageSubtitleTextStyle}"
                            TextWrapping="Wrap"
                            Margin="0,3,0,0" />
             </StackPanel>
             <Button Grid.Column="1"
-                    Content="+ Registrar crédito manual"
-                    Command="{Binding OpenManualCreditWindowCommand}"
+                    Content="+ Nueva venta a crédito"
+                    Command="{Binding OpenCreditSaleWindowCommand}"
                     Style="{StaticResource PrimaryButtonStyle}"
                     VerticalAlignment="Center"
-                    AutomationProperties.Name="Abrir ventana para registrar crédito propio manual" />
+                    AutomationProperties.Name="Abrir ventana para registrar venta a crédito autorizada" />
         </Grid>
 
-        <!-- 5 KPIs diferenciados (borde uniforme en reposo, hover interactivo sin doble selección) -->
-        <UniformGrid Grid.Row="1" Columns="5" Margin="0,0,0,12">
-            <Button Command="{Binding ShowActivePortfolioCommand}"
-                    Style="{StaticResource KpiCardButtonStyle}"
-                    AutomationProperties.Name="Ver cartera activa de saldo pendiente de cobro"
-                    Margin="0,0,8,0">
-                <Border Style="{StaticResource KpiCardStyle}" Padding="14,12">
-                    <StackPanel>
-                        <TextBlock Text="Saldo pendiente de cobro"
-                                   FontSize="11.5"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource Warm700Brush}"
-                                   TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{Binding TotalReceivableFormatted}"
-                                   FontSize="19"
-                                   FontWeight="Bold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                   Margin="0,4,0,0" />
-                        <TextBlock Text="Solo deuda activa vigente"
-                                   FontSize="11"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   Margin="0,2,0,0" />
-                    </StackPanel>
-                </Border>
-            </Button>
+        <!-- KPIs de Cartera diferenciados por rol: 5 financieros + pulso operativo para Propietario | 3 operativos para Empleado/Delegado -->
+        <Grid Grid.Row="1" Margin="0,0,0,12">
+            <!-- Vista Propietario titular: 5 KPIs financieros + indicador discreto de solicitudes pendientes -->
+            <UniformGrid Columns="5" Visibility="{Binding ShowOwnerFinancialKpis, Converter={StaticResource BoolToVisibility}}">
+                <Button Command="{Binding ShowActivePortfolioCommand}"
+                        Style="{StaticResource KpiCardButtonStyle}"
+                        AutomationProperties.Name="Ver cartera activa de saldo pendiente de cobro"
+                        Margin="0,0,8,0">
+                    <Border Style="{StaticResource KpiCardStyle}" Padding="14,12">
+                        <StackPanel>
+                            <TextBlock Text="Saldo pendiente de cobro"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Warm700Brush}"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding TotalReceivableFormatted}"
+                                       FontSize="19"
+                                       FontWeight="Bold"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       Margin="0,4,0,0" />
+                            <TextBlock Text="Solo deuda activa vigente"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Border>
+                </Button>
 
-            <Button Command="{Binding ShowActivePortfolioCommand}"
-                    Style="{StaticResource KpiCardButtonStyle}"
-                    AutomationProperties.Name="Filtrar créditos activos"
-                    Margin="0,0,8,0">
-                <Border Style="{StaticResource KpiCardStyle}" Padding="14,12">
-                    <StackPanel>
-                        <TextBlock Text="Créditos activos"
-                                   FontSize="11.5"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource Stone600Brush}" />
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,4,0,0">
+                <Button Command="{Binding ShowActivePortfolioCommand}"
+                        Style="{StaticResource KpiCardButtonStyle}"
+                        AutomationProperties.Name="Filtrar créditos activos"
+                        Margin="0,0,8,0">
+                    <Border Style="{StaticResource KpiCardStyle}" Padding="14,12">
+                        <StackPanel>
+                            <TextBlock Text="Créditos activos"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Stone600Brush}" />
+                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,4,0,0">
+                                <TextBlock Text="{Binding OpenAccountsCount}"
+                                           FontSize="19"
+                                           FontWeight="Bold"
+                                           Typography.NumeralAlignment="Tabular"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           Margin="0,0,8,2"
+                                           VerticalAlignment="Center" />
+                                <Border Background="{DynamicResource DangerBgBrush}"
+                                        BorderBrush="{DynamicResource DangerBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="6,1.5"
+                                        Margin="0,2,6,2"
+                                        VerticalAlignment="Center"
+                                        Visibility="{Binding HasOverdueAccounts, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="{Binding OverdueBadgeText}"
+                                               FontSize="10.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource DangerTextBrush}" />
+                                </Border>
+                                <Border Background="{DynamicResource WarningBgBrush}"
+                                        BorderBrush="{DynamicResource WarningBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="6,1.5"
+                                        Margin="0,2,0,2"
+                                        VerticalAlignment="Center"
+                                        Visibility="{Binding HasPendingRequests, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="{Binding OwnerPendingRequestsChipText}"
+                                               FontSize="10.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource WarningTextBrush}" />
+                                </Border>
+                            </WrapPanel>
+                            <TextBlock Text="{Binding ActiveCreditsSubtitle}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Border>
+                </Button>
+
+                <Button Command="{Binding ShowSettledHistoryCommand}"
+                        Style="{StaticResource KpiCardButtonStyle}"
+                        AutomationProperties.Name="Ver historial de créditos liquidados"
+                        Margin="0,0,8,0">
+                    <Border Style="{StaticResource KpiCardStyle}" Padding="14,12">
+                        <StackPanel>
+                            <TextBlock Text="Créditos liquidados"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Stone600Brush}" />
+                            <TextBlock Text="{Binding PaidAccountsCount}"
+                                       FontSize="19"
+                                       FontWeight="Bold"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Foreground="{DynamicResource SuccessTextBrush}"
+                                       Margin="0,4,0,0" />
+                            <TextBlock Text="Saldados en historial"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Border>
+                </Button>
+
+                <Button Command="{Binding ShowFullHistoryCommand}"
+                        Style="{StaticResource KpiCardButtonStyle}"
+                        AutomationProperties.Name="Ver historial completo de créditos otorgados"
+                        Margin="0,0,8,0">
+                    <Border Style="{StaticResource KpiCardStyle}" Padding="14,12">
+                        <StackPanel>
+                            <TextBlock Text="Total histórico otorgado"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Stone600Brush}"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding TotalHistoricalGrantedFormatted}"
+                                       FontSize="19"
+                                       FontWeight="Bold"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       Margin="0,4,0,0" />
+                            <TextBlock Text="Acumulado otorgado vigente"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Border>
+                </Button>
+
+                <Button Command="{Binding ShowFullHistoryCommand}"
+                        Style="{StaticResource KpiCardButtonStyle}"
+                        AutomationProperties.Name="Ver historial completo de créditos recuperados">
+                    <Border Style="{StaticResource KpiCardStyle}" Padding="14,12">
+                        <StackPanel>
+                            <TextBlock Text="Total histórico recuperado"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Stone600Brush}"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding TotalHistoricalRecoveredFormatted}"
+                                       FontSize="19"
+                                       FontWeight="Bold"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Foreground="{DynamicResource SuccessTextBrush}"
+                                       Margin="0,4,0,0" />
+                            <TextBlock FontSize="11"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Margin="0,2,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="Abonos netos recaudados" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasTotalCustomerCreditBalance}" Value="True">
+                                                <Setter Property="Text" Value="{Binding TotalCustomerCreditBalanceFormatted, StringFormat='Saldo a favor: {0}'}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+                </Button>
+            </UniformGrid>
+
+            <!-- Vista Empleado / Administrador delegado: solo 3 indicadores operativos, sin totales financieros globales -->
+            <UniformGrid Columns="3" Visibility="{Binding ShowOperationalKpis, Converter={StaticResource BoolToVisibility}}">
+                <Button Command="{Binding ShowActivePortfolioCommand}"
+                        Style="{StaticResource KpiCardButtonStyle}"
+                        AutomationProperties.Name="Ver créditos activos"
+                        Margin="0,0,8,0">
+                    <Border Style="{StaticResource KpiCardStyle}" Padding="14,12">
+                        <StackPanel>
+                            <TextBlock Text="Créditos activos"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Stone600Brush}" />
                             <TextBlock Text="{Binding OpenAccountsCount}"
                                        FontSize="19"
                                        FontWeight="Bold"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                            <Border Background="{DynamicResource DangerBgBrush}"
-                                    BorderBrush="{DynamicResource DangerBorderBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="8"
-                                    Padding="6,1.5"
-                                    Margin="8,0,0,0"
-                                    VerticalAlignment="Center"
-                                    Visibility="{Binding HasOverdueAccounts, Converter={StaticResource BoolToVisibility}}">
-                                <TextBlock Text="{Binding OverdueBadgeText}"
-                                           FontSize="10.5"
-                                           FontWeight="SemiBold"
-                                           Foreground="{DynamicResource DangerTextBrush}" />
-                            </Border>
+                                       Typography.NumeralAlignment="Tabular"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       Margin="0,4,0,0" />
+                            <TextBlock Text="{Binding ActiveCreditsSubtitle}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Margin="0,2,0,0" />
                         </StackPanel>
-                        <TextBlock Text="{Binding ActiveCreditsSubtitle}"
-                                   FontSize="11"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   Margin="0,2,0,0" />
-                    </StackPanel>
-                </Border>
-            </Button>
+                    </Border>
+                </Button>
 
-            <Button Command="{Binding ShowSettledHistoryCommand}"
-                    Style="{StaticResource KpiCardButtonStyle}"
-                    AutomationProperties.Name="Ver historial de créditos liquidados"
-                    Margin="0,0,8,0">
-                <Border Style="{StaticResource KpiCardStyle}" Padding="14,12">
-                    <StackPanel>
-                        <TextBlock Text="Créditos liquidados"
-                                   FontSize="11.5"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource Stone600Brush}" />
-                        <TextBlock Text="{Binding PaidAccountsCount}"
-                                   FontSize="19"
-                                   FontWeight="Bold"
-                                   Foreground="{DynamicResource SuccessTextBrush}"
-                                   Margin="0,4,0,0" />
-                        <TextBlock Text="Saldados en historial"
-                                   FontSize="11"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   Margin="0,2,0,0" />
-                    </StackPanel>
-                </Border>
-            </Button>
+                <Button Command="{Binding ShowOverdueCreditsCommand}"
+                        Style="{StaticResource KpiCardButtonStyle}"
+                        AutomationProperties.Name="Filtrar créditos vencidos"
+                        Margin="0,0,8,0">
+                    <Border Style="{StaticResource KpiCardStyle}" Padding="14,12">
+                        <StackPanel>
+                            <TextBlock Text="Créditos vencidos"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Stone600Brush}" />
+                            <TextBlock Text="{Binding OverdueAccountsCount}"
+                                       FontSize="19"
+                                       FontWeight="Bold"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Margin="0,4,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasOverdueAccounts}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Text="{Binding OverdueKpiSubtitle}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Border>
+                </Button>
 
-            <Button Command="{Binding ShowFullHistoryCommand}"
-                    Style="{StaticResource KpiCardButtonStyle}"
-                    AutomationProperties.Name="Ver historial completo de créditos otorgados"
-                    Margin="0,0,8,0">
-                <Border Style="{StaticResource KpiCardStyle}" Padding="14,12">
-                    <StackPanel>
-                        <TextBlock Text="Total histórico otorgado"
-                                   FontSize="11.5"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource Stone600Brush}"
-                                   TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{Binding TotalHistoricalGrantedFormatted}"
-                                   FontSize="19"
-                                   FontWeight="Bold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                   Margin="0,4,0,0" />
-                        <TextBlock Text="Acumulado otorgado vigente"
-                                   FontSize="11"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   Margin="0,2,0,0" />
-                    </StackPanel>
-                </Border>
-            </Button>
+                <Button Command="{Binding SelectSectionCommand}"
+                        CommandParameter="2"
+                        Style="{StaticResource KpiCardButtonStyle}"
+                        AutomationProperties.Name="Ver solicitudes de crédito pendientes">
+                    <Border Style="{StaticResource KpiCardStyle}" Padding="14,12">
+                        <StackPanel>
+                            <TextBlock Text="Solicitudes pendientes"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Stone600Brush}" />
+                            <TextBlock Text="{Binding PendingRequestsCount}"
+                                       FontSize="19"
+                                       FontWeight="Bold"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Margin="0,4,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasPendingRequests}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Text="{Binding PendingRequestsKpiSubtitle}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Border>
+                </Button>
+            </UniformGrid>
+        </Grid>
 
-            <Button Command="{Binding ShowFullHistoryCommand}"
-                    Style="{StaticResource KpiCardButtonStyle}"
-                    AutomationProperties.Name="Ver historial completo de créditos recuperados">
-                <Border Style="{StaticResource KpiCardStyle}" Padding="14,12">
-                    <StackPanel>
-                        <TextBlock Text="Total histórico recuperado"
-                                   FontSize="11.5"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource Stone600Brush}"
-                                   TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{Binding TotalHistoricalRecoveredFormatted}"
-                                   FontSize="19"
-                                   FontWeight="Bold"
-                                   Foreground="{DynamicResource SuccessTextBrush}"
-                                   Margin="0,4,0,0" />
-                        <TextBlock FontSize="11"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   Margin="0,2,0,0">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Text" Value="Abonos netos recaudados" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding HasTotalCustomerCreditBalance}" Value="True">
-                                            <Setter Property="Text" Value="{Binding TotalCustomerCreditBalanceFormatted, StringFormat='Saldo a favor: {0}'}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                    </StackPanel>
-                </Border>
+        <!-- Pestañas principales de Cartera: Cuentas por cobrar | Clientes y líneas | Solicitudes -->
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,10">
+            <Button Content="Cuentas por cobrar"
+                    Command="{Binding SelectSectionCommand}"
+                    CommandParameter="0"
+                    AutomationProperties.Name="Ver cuentas por cobrar">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource CreditFilterPillButtonStyle}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ShowAccountsSection}" Value="True">
+                                <Setter Property="Tag" Value="Selected" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
             </Button>
-        </UniformGrid>
+            <Button Content="Clientes y líneas"
+                    Command="{Binding SelectSectionCommand}"
+                    CommandParameter="1"
+                    AutomationProperties.Name="Ver clientes y líneas de crédito">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource CreditFilterPillButtonStyle}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ShowCustomersSection}" Value="True">
+                                <Setter Property="Tag" Value="Selected" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
+            <Button Content="{Binding RequestsTabLabel}"
+                    Command="{Binding SelectSectionCommand}"
+                    CommandParameter="2"
+                    AutomationProperties.Name="Ver solicitudes de autorización de crédito">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource CreditFilterPillButtonStyle}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ShowRequestsSection}" Value="True">
+                                <Setter Property="Tag" Value="Selected" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
+        </StackPanel>
 
         <!-- Barra de búsqueda + pestañas segmentadas de selección estrictamente única -->
         <Border Grid.Row="3"
+                Visibility="{Binding ShowAccountsSection, Converter={StaticResource BoolToVisibility}}"
                 Background="{DynamicResource SurfaceWhiteBrush}"
                 BorderBrush="{DynamicResource Pearl300Brush}"
                 BorderThickness="1"
@@ -425,7 +590,7 @@
         </Border>
 
         <!-- Maestro-Detalle: Lista de créditos + Panel destacado de crédito -->
-        <Grid Grid.Row="6">
+        <Grid Grid.Row="6" Visibility="{Binding ShowAccountsSection, Converter={StaticResource BoolToVisibility}}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="1.15*" />
                 <ColumnDefinition Width="14" />
@@ -818,6 +983,42 @@
                                                Foreground="{DynamicResource TextSecondaryBrush}"
                                                TextWrapping="Wrap"
                                                Margin="0,4,0,0" />
+
+                                    <!-- Desglose de financiación conservado en créditos financiados -->
+                                    <Border Margin="0,8,0,0"
+                                            Background="{DynamicResource SurfaceWhiteBrush}"
+                                            BorderBrush="{DynamicResource Pearl200Brush}"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            Padding="10,7"
+                                            Visibility="{Binding SelectedAccount.HasFinancingBreakdown, Converter={StaticResource BoolToVisibility}}">
+                                        <UniformGrid Columns="3">
+                                            <StackPanel>
+                                                <TextBlock Text="Subtotal catálogo" FontSize="10.5" Foreground="{DynamicResource Stone600Brush}" />
+                                                <TextBlock Text="{Binding SelectedSubtotalFormatted}"
+                                                           FontSize="12.5"
+                                                           FontWeight="SemiBold"
+                                                           Typography.NumeralAlignment="Tabular"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            </StackPanel>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding SelectedFinancingLabel}" FontSize="10.5" Foreground="{DynamicResource Stone600Brush}" />
+                                                <TextBlock Text="{Binding SelectedFinancingAmountFormatted}"
+                                                           FontSize="12.5"
+                                                           FontWeight="SemiBold"
+                                                           Typography.NumeralAlignment="Tabular"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            </StackPanel>
+                                            <StackPanel>
+                                                <TextBlock Text="Total financiado" FontSize="10.5" Foreground="{DynamicResource Stone600Brush}" />
+                                                <TextBlock Text="{Binding SelectedOriginalFormatted}"
+                                                           FontSize="12.5"
+                                                           FontWeight="Bold"
+                                                           Typography.NumeralAlignment="Tabular"
+                                                           Foreground="{DynamicResource Cool700Brush}" />
+                                            </StackPanel>
+                                        </UniformGrid>
+                                    </Border>
 
                                     <!-- Tarjeta destacada de Fecha de Vencimiento con semáforo y cuenta regresiva -->
                                     <Border CornerRadius="9"
@@ -1366,6 +1567,1387 @@
                                Visibility="{Binding HasNoSelectedAccount, Converter={StaticResource BoolToVisibility}}" />
                 </Grid>
             </Border>
+        </Grid>
+
+        <!-- Pestaña 2: Clientes y líneas de crédito (Lote 2: tabla profesional + filtros por estado + modal independiente) -->
+        <Grid Grid.Row="6" Visibility="{Binding ShowCustomersSection, Converter={StaticResource BoolToVisibility}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Barra de búsqueda y filtros por estado crediticio -->
+            <Border Grid.Row="0"
+                    Background="{DynamicResource SurfaceWhiteBrush}"
+                    BorderBrush="{DynamicResource Pearl300Brush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="12,10"
+                    Margin="0,0,0,10">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0"
+                                 Text="{Binding CustomerSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                 Tag="Buscar cliente por nombre, cédula, PPT o teléfono..."
+                                 Style="{StaticResource ModernTextBoxStyle}"
+                                 AutomationProperties.Name="Buscar clientes por nombre, documento o teléfono" />
+                        <Button Grid.Column="1"
+                                Content="+ Registrar cliente"
+                                Command="{Binding OpenCustomerRegistrationWindowCommand}"
+                                Style="{StaticResource SecondaryCoolButtonStyle}"
+                                Margin="10,0,0,0"
+                                AutomationProperties.Name="Abrir ventana para registrar cliente nuevo" />
+                    </Grid>
+
+                    <WrapPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <Button Content="Todos"
+                                Command="{Binding SelectCustomerStatusFilterCommand}"
+                                CommandParameter="All"
+                                Margin="0,0,6,4"
+                                AutomationProperties.Name="Filtrar todos los clientes">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource CreditFilterPillButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCustomerFilterAll}" Value="True">
+                                            <Setter Property="Tag" Value="Selected" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="Sin autorización"
+                                Command="{Binding SelectCustomerStatusFilterCommand}"
+                                CommandParameter="NotAuthorized"
+                                Margin="0,0,6,4"
+                                AutomationProperties.Name="Filtrar clientes sin autorización">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource CreditFilterPillButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCustomerFilterNotAuthorized}" Value="True">
+                                            <Setter Property="Tag" Value="Selected" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="Solicitud pendiente"
+                                Command="{Binding SelectCustomerStatusFilterCommand}"
+                                CommandParameter="Pending"
+                                Margin="0,0,6,4"
+                                AutomationProperties.Name="Filtrar clientes con solicitud pendiente">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource CreditFilterPillButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCustomerFilterPending}" Value="True">
+                                            <Setter Property="Tag" Value="Selected" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="Autorizados"
+                                Command="{Binding SelectCustomerStatusFilterCommand}"
+                                CommandParameter="Authorized"
+                                Margin="0,0,6,4"
+                                AutomationProperties.Name="Filtrar clientes con crédito autorizado">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource CreditFilterPillButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCustomerFilterAuthorized}" Value="True">
+                                            <Setter Property="Tag" Value="Selected" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="En mora"
+                                Command="{Binding SelectCustomerStatusFilterCommand}"
+                                CommandParameter="Delinquent"
+                                Margin="0,0,6,4"
+                                AutomationProperties.Name="Filtrar clientes bloqueados por mora">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource CreditFilterPillButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCustomerFilterDelinquent}" Value="True">
+                                            <Setter Property="Tag" Value="Selected" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="Suspendidos"
+                                Command="{Binding SelectCustomerStatusFilterCommand}"
+                                CommandParameter="Suspended"
+                                Margin="0,0,6,4"
+                                AutomationProperties.Name="Filtrar clientes con línea suspendida">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource CreditFilterPillButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCustomerFilterSuspended}" Value="True">
+                                            <Setter Property="Tag" Value="Selected" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="Rechazados"
+                                Command="{Binding SelectCustomerStatusFilterCommand}"
+                                CommandParameter="Rejected"
+                                Margin="0,0,6,4"
+                                AutomationProperties.Name="Filtrar clientes con solicitud rechazada">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource CreditFilterPillButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCustomerFilterRejected}" Value="True">
+                                            <Setter Property="Tag" Value="Selected" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Tabla principal (*) + Panel contextual proporcionado (350px) -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="350" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Padding="0">
+                    <Grid>
+                        <DataGrid ItemsSource="{Binding CustomerProfiles}"
+                                  SelectedItem="{Binding SelectedCustomerProfile, Mode=TwoWay}"
+                                  AutoGenerateColumns="False"
+                                  BorderThickness="0"
+                                  HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollBarVisibility="Auto"
+                                  Style="{StaticResource ModernDataGridStyle}"
+                                  AutomationProperties.Name="Tabla de clientes y líneas de crédito">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Cliente" Width="*" MinWidth="130">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding FullName}"
+                                                           FontSize="13"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Phone}"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Visibility="{Binding HasPhone, Converter={StaticResource BoolToVisibility}}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
+                                <DataGridTemplateColumn Header="Documento" Width="128" MinWidth="124">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding CanonicalDocument}"
+                                                       FontFamily="{StaticResource MonoFontFamily}"
+                                                       FontSize="12"
+                                                       Typography.NumeralAlignment="Tabular"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
+                                <DataGridTemplateColumn Header="Estado crediticio" Width="154" MinWidth="150">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Border HorizontalAlignment="Left"
+                                                    VerticalAlignment="Center"
+                                                    CornerRadius="7"
+                                                    Padding="8,2.5"
+                                                    BorderThickness="1">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{DynamicResource Pearl100Brush}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding LineStatusTone}" Value="Success">
+                                                                <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource SuccessBorderBrush}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding LineStatusTone}" Value="Warning">
+                                                                <Setter Property="Background" Value="{DynamicResource WarningBgBrush}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding LineStatusTone}" Value="Danger">
+                                                                <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="{Binding LineStatusLabel}" FontSize="11" FontWeight="SemiBold">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding LineStatusTone}" Value="Success">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding LineStatusTone}" Value="Warning">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding LineStatusTone}" Value="Danger">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Border>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
+                                <DataGridTemplateColumn Header="Cupo autorizado" Width="116" MinWidth="106">
+                                    <DataGridTemplateColumn.HeaderStyle>
+                                        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource ModernDataGridColumnHeaderStyle}">
+                                            <Setter Property="HorizontalContentAlignment" Value="Right" />
+                                        </Style>
+                                    </DataGridTemplateColumn.HeaderStyle>
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding ApprovedLimitFormatted}"
+                                                       HorizontalAlignment="Right"
+                                                       VerticalAlignment="Center"
+                                                       FontSize="12.5"
+                                                       FontWeight="SemiBold"
+                                                       Typography.NumeralAlignment="Tabular">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasPositiveApprovedLimit}" Value="True">
+                                                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
+                                <DataGridTemplateColumn Header="Cupo utilizado" Width="108" MinWidth="100">
+                                    <DataGridTemplateColumn.HeaderStyle>
+                                        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource ModernDataGridColumnHeaderStyle}">
+                                            <Setter Property="HorizontalContentAlignment" Value="Right" />
+                                        </Style>
+                                    </DataGridTemplateColumn.HeaderStyle>
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding UsedCreditFormatted}"
+                                                       HorizontalAlignment="Right"
+                                                       VerticalAlignment="Center"
+                                                       FontSize="12.5"
+                                                       FontWeight="SemiBold"
+                                                       Typography.NumeralAlignment="Tabular">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasPositiveUsedCredit}" Value="True">
+                                                                <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
+                                <DataGridTemplateColumn Header="Cupo disponible" Width="118" MinWidth="108">
+                                    <DataGridTemplateColumn.HeaderStyle>
+                                        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource ModernDataGridColumnHeaderStyle}">
+                                            <Setter Property="HorizontalContentAlignment" Value="Right" />
+                                        </Style>
+                                    </DataGridTemplateColumn.HeaderStyle>
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding AvailableCreditFormatted}"
+                                                       HorizontalAlignment="Right"
+                                                       VerticalAlignment="Center"
+                                                       FontSize="12.5"
+                                                       FontWeight="Bold"
+                                                       Typography.NumeralAlignment="Tabular">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasPositiveAvailableCredit}" Value="True">
+                                                                <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <!-- Estado vacío contextual -->
+                        <StackPanel HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Margin="24"
+                                    Visibility="{Binding HasNoCustomerProfiles, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{Binding EmptyCustomersTitle}"
+                                       FontSize="13.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       HorizontalAlignment="Center" />
+                            <TextBlock Text="{Binding EmptyCustomersSubtitle}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       TextWrapping="Wrap"
+                                       TextAlignment="Center"
+                                       Margin="0,4,0,0" />
+                            <Button Content="Limpiar filtros"
+                                    Command="{Binding ClearCustomerFiltersCommand}"
+                                    Style="{StaticResource NeutralButtonStyle}"
+                                    HorizontalAlignment="Center"
+                                    Margin="0,12,0,0"
+                                    Visibility="{Binding HasActiveCustomerFilters, Converter={StaticResource BoolToVisibility}}"
+                                    AutomationProperties.Name="Limpiar filtros de clientes" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Panel contextual de detalle (sin tarjetas anidadas innecesarias) -->
+                <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}" Padding="18,16">
+                    <Grid>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      Visibility="{Binding HasSelectedCustomerProfile, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel>
+                                <!-- Identidad + estado crediticio -->
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                        <TextBlock Text="{Binding SelectedCustomerProfile.FullName}"
+                                                   FontFamily="{StaticResource DisplayFontFamily}"
+                                                   FontSize="16"
+                                                   FontWeight="Bold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock FontSize="12" Foreground="{DynamicResource Stone600Brush}" Margin="0,2,0,0">
+                                            <Run Text="{Binding SelectedCustomerProfile.CanonicalDocument, Mode=OneWay}"
+                                                 FontFamily="{StaticResource MonoFontFamily}" />
+                                        </TextBlock>
+                                        <TextBlock FontSize="11.5"
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   Margin="0,2,0,0"
+                                                   Visibility="{Binding SelectedCustomerProfile.HasPhone, Converter={StaticResource BoolToVisibility}}">
+                                            <Run Text="Tel.: " />
+                                            <Run Text="{Binding SelectedCustomerProfile.Phone, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </StackPanel>
+
+                                    <Border Grid.Column="1"
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Top"
+                                            CornerRadius="7"
+                                            Padding="8,3"
+                                            BorderThickness="1">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{DynamicResource Pearl100Brush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SelectedCustomerProfile.LineStatusTone}" Value="Success">
+                                                        <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource SuccessBorderBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding SelectedCustomerProfile.LineStatusTone}" Value="Warning">
+                                                        <Setter Property="Background" Value="{DynamicResource WarningBgBrush}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding SelectedCustomerProfile.LineStatusTone}" Value="Danger">
+                                                        <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding SelectedCustomerProfile.LineStatusLabel}" FontSize="11" FontWeight="Bold">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SelectedCustomerProfile.LineStatusTone}" Value="Success">
+                                                            <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding SelectedCustomerProfile.LineStatusTone}" Value="Warning">
+                                                            <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding SelectedCustomerProfile.LineStatusTone}" Value="Danger">
+                                                            <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Border>
+                                </Grid>
+
+                                <Border Height="1" Background="{DynamicResource Pearl200Brush}" Margin="0,12,0,12" />
+
+                                <!-- Cupo vigente, utilizado y disponible (colores semánticos reales, $0 siempre neutro) -->
+                                <UniformGrid Columns="3">
+                                    <StackPanel Margin="0,0,8,0">
+                                        <TextBlock Text="Cupo vigente" FontSize="11" Foreground="{DynamicResource Stone600Brush}" />
+                                        <TextBlock Text="{Binding SelectedCustomerProfile.ApprovedLimitFormatted}"
+                                                   FontSize="14.5"
+                                                   FontWeight="Bold"
+                                                   Typography.NumeralAlignment="Tabular"
+                                                   Margin="0,2,0,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SelectedCustomerProfile.HasPositiveApprovedLimit}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+
+                                    <StackPanel Margin="0,0,8,0">
+                                        <TextBlock Text="Utilizado" FontSize="11" Foreground="{DynamicResource Stone600Brush}" />
+                                        <TextBlock Text="{Binding SelectedCustomerProfile.UsedCreditFormatted}"
+                                                   FontSize="14.5"
+                                                   FontWeight="Bold"
+                                                   Typography.NumeralAlignment="Tabular"
+                                                   Margin="0,2,0,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SelectedCustomerProfile.HasPositiveUsedCredit}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+
+                                    <StackPanel>
+                                        <TextBlock Text="Disponible" FontSize="11" Foreground="{DynamicResource Stone600Brush}" />
+                                        <TextBlock Text="{Binding SelectedCustomerProfile.AvailableCreditFormatted}"
+                                                   FontSize="14.5"
+                                                   FontWeight="Bold"
+                                                   Typography.NumeralAlignment="Tabular"
+                                                   Margin="0,2,0,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SelectedCustomerProfile.HasPositiveAvailableCredit}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </UniformGrid>
+
+                                <!-- Aumento programado: cupo futuro diferenciado del cupo vigente -->
+                                <Border Margin="0,12,0,0"
+                                        Background="{DynamicResource Cool50Brush}"
+                                        BorderBrush="{DynamicResource Cool200Brush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="10,8"
+                                        Visibility="{Binding SelectedCustomerProfile.HasScheduledIncrease, Converter={StaticResource BoolToVisibility}}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Aumento programado (cupo futuro)"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource Cool800Brush}" />
+                                            <TextBlock Text="{Binding SelectedCustomerProfile.ScheduledLimitFormatted}"
+                                                       FontSize="14"
+                                                       FontWeight="Bold"
+                                                       Typography.NumeralAlignment="Tabular"
+                                                       Foreground="{DynamicResource Cool700Brush}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                            <TextBlock Text="Vigente desde" FontSize="10.5" Foreground="{DynamicResource Cool800Brush}" HorizontalAlignment="Right" />
+                                            <TextBlock Text="{Binding SelectedCustomerProfile.ScheduledEffectiveDateLabel}"
+                                                       FontSize="12"
+                                                       FontWeight="Bold"
+                                                       Typography.NumeralAlignment="Tabular"
+                                                       Foreground="{DynamicResource Cool800Brush}"
+                                                       HorizontalAlignment="Right" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <!-- Solicitud pendiente del cliente -->
+                                <Border Margin="0,12,0,0"
+                                        Background="{DynamicResource WarningBgBrush}"
+                                        BorderBrush="{DynamicResource WarningBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="10,8"
+                                        Visibility="{Binding SelectedCustomerProfile.HasPendingRequest, Converter={StaticResource BoolToVisibility}}">
+                                    <StackPanel>
+                                        <TextBlock FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource WarningTextBrush}">
+                                            <Run Text="Solicitud pendiente " />
+                                            <Run Text="{Binding SelectedCustomerProfile.PendingRequest.FolioCode, Mode=OneWay}" />
+                                            <Run Text=" · " />
+                                            <Run Text="{Binding SelectedCustomerProfile.PendingRequest.RequestKindLabel, Mode=OneWay}" />
+                                        </TextBlock>
+                                        <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap">
+                                            <Run Text="Cupo solicitado: " />
+                                            <Run Text="{Binding SelectedCustomerProfile.PendingRequest.RequestedLimitFormatted, Mode=OneWay}" FontWeight="SemiBold" />
+                                            <Run Text=" · " />
+                                            <Run Text="{Binding SelectedCustomerProfile.PendingRequest.RequestedAtLocalLabel, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Aviso de mora -->
+                                <Border Margin="0,10,0,0"
+                                        Background="{DynamicResource DangerBgBrush}"
+                                        BorderBrush="{DynamicResource DangerBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="10,8"
+                                        Visibility="{Binding SelectedCustomerProfile.IsDelinquent, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="{Binding SelectedCustomerProfile.DelinquencySummary}"
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource DangerTextBrush}"
+                                               TextWrapping="Wrap" />
+                                </Border>
+
+                                <!-- Motivo de suspensión -->
+                                <Border Margin="0,10,0,0"
+                                        Background="{DynamicResource DangerBgBrush}"
+                                        BorderBrush="{DynamicResource DangerBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="10,8"
+                                        Visibility="{Binding SelectedCustomerProfile.HasSuspensionReason, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock FontSize="11.5" Foreground="{DynamicResource DangerTextBrush}" TextWrapping="Wrap">
+                                        <Run Text="Motivo de suspensión: " FontWeight="SemiBold" />
+                                        <Run Text="{Binding SelectedCustomerProfile.SuspensionReason, Mode=OneWay}" />
+                                    </TextBlock>
+                                </Border>
+
+                                <!-- Acciones para empleado o administrador delegado (nunca para propietario titular) -->
+                                <StackPanel Visibility="{Binding CanSubmitCustomerRequest, Converter={StaticResource BoolToVisibility}}">
+                                    <Border Height="1" Background="{DynamicResource Pearl200Brush}" Margin="0,14,0,12" />
+                                    <TextBlock Text="{Binding CustomerRequestActionLabel}"
+                                               FontSize="13"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="Envíe la solicitud para revisión del propietario titular."
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource Stone600Brush}"
+                                               Margin="0,2,0,10" />
+
+                                    <TextBlock Text="Cupo solicitado *"
+                                               Style="{StaticResource FieldLabelTextStyle}"
+                                               Margin="0,0,0,4" />
+                                    <TextBox Text="{Binding CustomerRequestLimitText, UpdateSourceTrigger=PropertyChanged}"
+                                             Tag="Monto de cupo solicitado"
+                                             Typography.NumeralAlignment="Tabular"
+                                             Style="{StaticResource ModernTextBoxStyle}"
+                                             AutomationProperties.Name="Cupo solicitado para cliente" />
+
+                                    <TextBlock Text="Justificación (opcional)"
+                                               Style="{StaticResource FieldLabelTextStyle}"
+                                               Margin="0,10,0,4" />
+                                    <TextBox Text="{Binding CustomerRequestJustification, UpdateSourceTrigger=PropertyChanged}"
+                                             Tag="Referencia comercial o historial de compras"
+                                             Style="{StaticResource ModernTextBoxStyle}"
+                                             AutomationProperties.Name="Justificación de solicitud" />
+
+                                    <Button Content="Enviar solicitud"
+                                            Command="{Binding SubmitCustomerRequestCommand}"
+                                            Style="{StaticResource SecondaryCoolButtonStyle}"
+                                            HorizontalAlignment="Stretch"
+                                            Margin="0,12,0,0"
+                                            AutomationProperties.Name="Enviar solicitud de crédito al propietario" />
+                                </StackPanel>
+
+                                <!-- Gestión directa de la línea (exclusiva del propietario titular) -->
+                                <StackPanel Visibility="{Binding IsOwner, Converter={StaticResource BoolToVisibility}}">
+                                    <Border Height="1" Background="{DynamicResource Pearl200Brush}" Margin="0,14,0,12" />
+                                    <Grid>
+                                        <TextBlock Text="Gestión de línea"
+                                                   FontSize="13"
+                                                   FontWeight="Bold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   VerticalAlignment="Center" />
+                                        <Border HorizontalAlignment="Right"
+                                                Background="{DynamicResource Pearl100Brush}"
+                                                BorderBrush="{DynamicResource Pearl300Brush}"
+                                                BorderThickness="1"
+                                                CornerRadius="6"
+                                                Padding="7,2">
+                                            <TextBlock Text="{Binding CurrentActorRoleDisplayLabel}"
+                                                       FontSize="10.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        </Border>
+                                    </Grid>
+                                    <TextBlock Text="Aumentos en líneas activas rigen al día siguiente; reducciones y suspensiones aplican de inmediato."
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource Stone600Brush}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,3,0,10" />
+
+                                    <TextBlock Text="Nuevo cupo autorizado"
+                                               Style="{StaticResource FieldLabelTextStyle}"
+                                               Margin="0,0,0,4" />
+                                    <TextBox Text="{Binding OwnerLimitAmountText, UpdateSourceTrigger=PropertyChanged}"
+                                             Tag="Monto del cupo"
+                                             Typography.NumeralAlignment="Tabular"
+                                             Style="{StaticResource ModernTextBoxStyle}"
+                                             AutomationProperties.Name="Nuevo cupo autorizado por propietario" />
+
+                                    <TextBlock Text="Observación (opcional)"
+                                               Style="{StaticResource FieldLabelTextStyle}"
+                                               Margin="0,10,0,4" />
+                                    <TextBox Text="{Binding OwnerLimitNotes, UpdateSourceTrigger=PropertyChanged}"
+                                             Tag="Motivo o nota de modificación"
+                                             Style="{StaticResource ModernTextBoxStyle}"
+                                             AutomationProperties.Name="Observación del cambio de cupo" />
+
+                                    <Button Content="Aplicar cupo"
+                                            Command="{Binding OwnerSetLimitCommand}"
+                                            Style="{StaticResource PrimaryButtonStyle}"
+                                            HorizontalAlignment="Stretch"
+                                            Margin="0,12,0,0"
+                                            AutomationProperties.Name="Aplicar cupo de crédito" />
+
+                                    <StackPanel Visibility="{Binding CanOwnerSuspendSelectedCustomer, Converter={StaticResource BoolToVisibility}}"
+                                                Margin="0,12,0,0">
+                                        <Border Height="1" Background="{DynamicResource Pearl200Brush}" Margin="0,0,0,10" />
+                                        <TextBlock Text="Suspensión inmediata"
+                                                   Style="{StaticResource FieldLabelTextStyle}"
+                                                   Margin="0,0,0,4" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="8" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Grid.Column="0"
+                                                     Text="{Binding OwnerSuspensionReason, UpdateSourceTrigger=PropertyChanged}"
+                                                     Tag="Motivo de suspensión..."
+                                                     Style="{StaticResource ModernTextBoxStyle}"
+                                                     AutomationProperties.Name="Motivo de suspensión de línea" />
+                                            <Button Grid.Column="2"
+                                                    Content="Suspender"
+                                                    Command="{Binding OwnerSuspendLineCommand}"
+                                                    Style="{StaticResource NeutralButtonStyle}"
+                                                    AutomationProperties.Name="Suspender línea de crédito" />
+                                        </Grid>
+                                    </StackPanel>
+
+                                    <Button Content="Reactivar línea de crédito"
+                                            Command="{Binding OwnerReactivateLineCommand}"
+                                            Style="{StaticResource SecondaryCoolButtonStyle}"
+                                            HorizontalAlignment="Stretch"
+                                            Margin="0,12,0,0"
+                                            Visibility="{Binding CanOwnerReactivateSelectedCustomer, Converter={StaticResource BoolToVisibility}}"
+                                            AutomationProperties.Name="Reactivar línea de crédito suspendida" />
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <TextBlock Text="Seleccione un cliente de la tabla para ver su detalle y opciones."
+                                   FontSize="12.5"
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   TextAlignment="Center"
+                                   Visibility="{Binding HasNoSelectedCustomerProfile, Converter={StaticResource BoolToVisibility}}" />
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- Pestaña 3: Solicitudes de autorización y aumento de cupo (Lote 3: DataGrid + filtros + panel contextual sin ruido) -->
+        <Grid Grid.Row="6" Visibility="{Binding ShowRequestsSection, Converter={StaticResource BoolToVisibility}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Barra de búsqueda y filtros por estado de solicitud -->
+            <Border Grid.Row="0"
+                    Background="{DynamicResource SurfaceWhiteBrush}"
+                    BorderBrush="{DynamicResource Pearl300Brush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="12,10"
+                    Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBox Text="{Binding RequestSearchText, UpdateSourceTrigger=PropertyChanged}"
+                             Tag="Buscar por referencia (#SOL-0001), cliente, documento o solicitante..."
+                             Style="{StaticResource ModernTextBoxStyle}"
+                             AutomationProperties.Name="Buscar solicitudes por referencia, cliente o documento" />
+
+                    <WrapPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <Button Content="Pendientes"
+                                Command="{Binding SelectRequestStatusFilterCommand}"
+                                CommandParameter="Pending"
+                                Margin="0,0,6,4"
+                                AutomationProperties.Name="Filtrar solicitudes pendientes">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource CreditFilterPillButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsRequestFilterPending}" Value="True">
+                                            <Setter Property="Tag" Value="Selected" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="Aprobadas"
+                                Command="{Binding SelectRequestStatusFilterCommand}"
+                                CommandParameter="Approved"
+                                Margin="0,0,6,4"
+                                AutomationProperties.Name="Filtrar solicitudes aprobadas">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource CreditFilterPillButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsRequestFilterApproved}" Value="True">
+                                            <Setter Property="Tag" Value="Selected" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="Rechazadas"
+                                Command="{Binding SelectRequestStatusFilterCommand}"
+                                CommandParameter="Rejected"
+                                Margin="0,0,6,4"
+                                AutomationProperties.Name="Filtrar solicitudes rechazadas">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource CreditFilterPillButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsRequestFilterRejected}" Value="True">
+                                            <Setter Property="Tag" Value="Selected" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="Todos"
+                                Command="{Binding SelectRequestStatusFilterCommand}"
+                                CommandParameter="All"
+                                Margin="0,0,6,4"
+                                AutomationProperties.Name="Ver todas las solicitudes">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource CreditFilterPillButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsRequestFilterAll}" Value="True">
+                                            <Setter Property="Tag" Value="Selected" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Tabla de solicitudes (*) + Panel contextual (360px) -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="360" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Padding="0">
+                    <Grid>
+                        <DataGrid ItemsSource="{Binding AuthorizationRequests}"
+                                  SelectedItem="{Binding SelectedAuthorizationRequest, Mode=TwoWay}"
+                                  AutoGenerateColumns="False"
+                                  BorderThickness="0"
+                                  HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollBarVisibility="Auto"
+                                  Style="{StaticResource ModernDataGridStyle}"
+                                  AutomationProperties.Name="Tabla de solicitudes de crédito">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Referencia" Width="92" MinWidth="88">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding FolioCode}"
+                                                       FontFamily="{StaticResource MonoFontFamily}"
+                                                       FontSize="12"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource Cool700Brush}"
+                                                       VerticalAlignment="Center" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
+                                <DataGridTemplateColumn Header="Cliente" Width="*" MinWidth="135">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding CustomerName}"
+                                                           FontSize="13"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding CanonicalDocument}"
+                                                           FontFamily="{StaticResource MonoFontFamily}"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
+                                <DataGridTemplateColumn Header="Tipo" Width="144" MinWidth="138">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Border HorizontalAlignment="Left"
+                                                    VerticalAlignment="Center"
+                                                    CornerRadius="7"
+                                                    Padding="8,2.5"
+                                                    BorderThickness="1">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{DynamicResource Pearl100Brush}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsLimitIncrease}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource Cool50Brush}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Cool200Brush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="{Binding RequestKindLabel}" FontSize="11" FontWeight="SemiBold">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsLimitIncrease}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Cool800Brush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Border>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
+                                <DataGridTemplateColumn Header="Cupo solicitado" Width="116" MinWidth="106">
+                                    <DataGridTemplateColumn.HeaderStyle>
+                                        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource ModernDataGridColumnHeaderStyle}">
+                                            <Setter Property="HorizontalContentAlignment" Value="Right" />
+                                        </Style>
+                                    </DataGridTemplateColumn.HeaderStyle>
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding RequestedLimitFormatted}"
+                                                       HorizontalAlignment="Right"
+                                                       VerticalAlignment="Center"
+                                                       FontSize="12.5"
+                                                       FontWeight="Bold"
+                                                       Typography.NumeralAlignment="Tabular"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
+                                <DataGridTemplateColumn Header="Fecha" Width="92" MinWidth="88">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding RequestedDateShortLabel}"
+                                                       FontSize="12"
+                                                       Typography.NumeralAlignment="Tabular"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
+                                <DataGridTemplateColumn Header="Solicitante" Width="110" MinWidth="95">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding RequestedByName}"
+                                                       FontSize="12"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
+                                <DataGridTemplateColumn Header="Estado" Width="98" MinWidth="94">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Border HorizontalAlignment="Left"
+                                                    VerticalAlignment="Center"
+                                                    CornerRadius="7"
+                                                    Padding="8,2.5"
+                                                    BorderThickness="1">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{DynamicResource Pearl100Brush}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding StatusTone}" Value="Warning">
+                                                                <Setter Property="Background" Value="{DynamicResource WarningBgBrush}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding StatusTone}" Value="Success">
+                                                                <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource SuccessBorderBrush}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding StatusTone}" Value="Danger">
+                                                                <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="{Binding StatusLabel}" FontSize="11" FontWeight="SemiBold">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding StatusTone}" Value="Warning">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding StatusTone}" Value="Success">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding StatusTone}" Value="Danger">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Border>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <!-- Estado vacío contextual -->
+                        <StackPanel HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Margin="24"
+                                    Visibility="{Binding HasNoAuthorizationRequests, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{Binding EmptyRequestsTitle}"
+                                       FontSize="13.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       HorizontalAlignment="Center" />
+                            <TextBlock Text="{Binding EmptyRequestsSubtitle}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       TextWrapping="Wrap"
+                                       TextAlignment="Center"
+                                       Margin="0,4,0,0" />
+                            <Button Content="Limpiar filtros"
+                                    Command="{Binding ClearRequestFiltersCommand}"
+                                    Style="{StaticResource NeutralButtonStyle}"
+                                    HorizontalAlignment="Center"
+                                    Margin="0,12,0,0"
+                                    Visibility="{Binding HasActiveRequestFilters, Converter={StaticResource BoolToVisibility}}"
+                                    AutomationProperties.Name="Limpiar filtros de solicitudes" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Panel contextual de la solicitud seleccionada -->
+                <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}" Padding="18,16">
+                    <Grid>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      Visibility="{Binding HasSelectedAuthorizationRequest, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel>
+                                <!-- Identidad del cliente + estado de la solicitud -->
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                        <TextBlock Text="{Binding SelectedAuthorizationRequest.CustomerName}"
+                                                   FontFamily="{StaticResource DisplayFontFamily}"
+                                                   FontSize="16"
+                                                   FontWeight="Bold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding SelectedAuthorizationRequest.CanonicalDocument}"
+                                                   FontFamily="{StaticResource MonoFontFamily}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource Stone600Brush}"
+                                                   Margin="0,2,0,0" />
+                                    </StackPanel>
+
+                                    <Border Grid.Column="1"
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Top"
+                                            CornerRadius="7"
+                                            Padding="8,3"
+                                            BorderThickness="1">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{DynamicResource Pearl100Brush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SelectedAuthorizationRequest.StatusTone}" Value="Warning">
+                                                        <Setter Property="Background" Value="{DynamicResource WarningBgBrush}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding SelectedAuthorizationRequest.StatusTone}" Value="Success">
+                                                        <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource SuccessBorderBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding SelectedAuthorizationRequest.StatusTone}" Value="Danger">
+                                                        <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding SelectedAuthorizationRequest.StatusLabel}" FontSize="11" FontWeight="Bold">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SelectedAuthorizationRequest.StatusTone}" Value="Warning">
+                                                            <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding SelectedAuthorizationRequest.StatusTone}" Value="Success">
+                                                            <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding SelectedAuthorizationRequest.StatusTone}" Value="Danger">
+                                                            <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Border>
+                                </Grid>
+
+                                <!-- Referencia, tipo, fecha y solicitante -->
+                                <WrapPanel Orientation="Horizontal" Margin="0,8,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding SelectedAuthorizationRequest.FolioCode}"
+                                               FontFamily="{StaticResource MonoFontFamily}"
+                                               FontSize="11.5"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource Cool700Brush}"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,8,4" />
+                                    <Border CornerRadius="6" Padding="7,2" BorderThickness="1" Margin="0,0,8,4">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{DynamicResource Pearl100Brush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SelectedAuthorizationRequest.IsLimitIncrease}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource Cool50Brush}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource Cool200Brush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding SelectedAuthorizationRequest.RequestKindLabel}" FontSize="10.5" FontWeight="SemiBold">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SelectedAuthorizationRequest.IsLimitIncrease}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Cool800Brush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Border>
+                                </WrapPanel>
+                                <TextBlock FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap">
+                                    <Run Text="Solicitante: " />
+                                    <Run Text="{Binding SelectedAuthorizationRequest.RequestedByName, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <Run Text=" · " />
+                                    <Run Text="{Binding SelectedAuthorizationRequest.RequestedAtLocalLabel, Mode=OneWay}" />
+                                </TextBlock>
+
+                                <Border Height="1" Background="{DynamicResource Pearl200Brush}" Margin="0,12,0,12" />
+
+                                <!-- Cupo vigente vs Cupo solicitado -->
+                                <UniformGrid Columns="2">
+                                    <StackPanel Margin="0,0,8,0">
+                                        <TextBlock Text="Cupo vigente" FontSize="11" Foreground="{DynamicResource Stone600Brush}" />
+                                        <TextBlock Text="{Binding ApprovalPreviewCurrentLimitFormatted}"
+                                                   FontSize="15"
+                                                   FontWeight="Bold"
+                                                   Typography.NumeralAlignment="Tabular"
+                                                   Margin="0,2,0,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SelectedRequestCustomerProfile.HasPositiveApprovedLimit}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+
+                                    <StackPanel>
+                                        <TextBlock Text="Cupo solicitado" FontSize="11" Foreground="{DynamicResource Stone600Brush}" />
+                                        <TextBlock Text="{Binding SelectedAuthorizationRequest.RequestedLimitFormatted}"
+                                                   FontSize="15"
+                                                   FontWeight="Bold"
+                                                   Typography.NumeralAlignment="Tabular"
+                                                   Foreground="{DynamicResource Cool700Brush}"
+                                                   Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </UniformGrid>
+
+                                <!-- Utilizado y disponible actuales del cliente -->
+                                <UniformGrid Columns="2" Margin="0,10,0,0"
+                                             Visibility="{Binding HasSelectedRequestCustomerProfile, Converter={StaticResource BoolToVisibility}}">
+                                    <StackPanel Margin="0,0,8,0">
+                                        <TextBlock Text="Cupo utilizado" FontSize="11" Foreground="{DynamicResource Stone600Brush}" />
+                                        <TextBlock Text="{Binding SelectedRequestCustomerProfile.UsedCreditFormatted}"
+                                                   FontSize="13.5"
+                                                   FontWeight="SemiBold"
+                                                   Typography.NumeralAlignment="Tabular"
+                                                   Margin="0,2,0,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SelectedRequestCustomerProfile.HasPositiveUsedCredit}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+
+                                    <StackPanel>
+                                        <TextBlock Text="Cupo disponible" FontSize="11" Foreground="{DynamicResource Stone600Brush}" />
+                                        <TextBlock Text="{Binding SelectedRequestCustomerProfile.AvailableCreditFormatted}"
+                                                   FontSize="13.5"
+                                                   FontWeight="SemiBold"
+                                                   Typography.NumeralAlignment="Tabular"
+                                                   Margin="0,2,0,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SelectedRequestCustomerProfile.HasPositiveAvailableCredit}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </UniformGrid>
+
+                                <!-- Justificación registrada -->
+                                <StackPanel Margin="0,12,0,0"
+                                            Visibility="{Binding SelectedAuthorizationRequest.HasJustification, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="Justificación"
+                                               FontSize="11"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Stone600Brush}" />
+                                    <TextBlock Text="{Binding SelectedAuthorizationRequest.Justification}"
+                                               FontSize="12"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+
+                                <!-- Resolución registrada (cuando la solicitud ya fue aprobada o rechazada) -->
+                                <StackPanel Visibility="{Binding SelectedAuthorizationRequest.IsResolved, Converter={StaticResource BoolToVisibility}}">
+                                    <Border Height="1" Background="{DynamicResource Pearl200Brush}" Margin="0,12,0,12" />
+                                    <TextBlock Text="Resolución"
+                                               FontSize="12.5"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap">
+                                        <Run Text="Revisado por: " />
+                                        <Run Text="{Binding SelectedAuthorizationRequest.ReviewedByName, Mode=OneWay}" FontWeight="SemiBold" />
+                                        <Run Text=" · " />
+                                        <Run Text="{Binding SelectedAuthorizationRequest.ReviewedAtLocalLabel, Mode=OneWay}" />
+                                    </TextBlock>
+                                    <TextBlock FontSize="12.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource SuccessTextBrush}"
+                                               Margin="0,4,0,0"
+                                               Visibility="{Binding SelectedAuthorizationRequest.HasApprovedLimit, Converter={StaticResource BoolToVisibility}}">
+                                        <Run Text="Cupo autorizado: " />
+                                        <Run Text="{Binding SelectedAuthorizationRequest.ApprovedLimitFormatted, Mode=OneWay}" />
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding ResolvedEffectiveDateSummary}"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Cool700Brush}"
+                                               Margin="0,3,0,0"
+                                               Visibility="{Binding HasResolvedEffectiveDateSummary, Converter={StaticResource BoolToVisibility}}" />
+                                    <TextBlock Text="{Binding SelectedAuthorizationRequest.ReviewNotes}"
+                                               FontSize="12"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,4,0,0"
+                                               Visibility="{Binding SelectedAuthorizationRequest.HasReviewNotes, Converter={StaticResource BoolToVisibility}}" />
+                                </StackPanel>
+
+                                <!-- Decisión exclusiva del propietario titular (solo cuando está pendiente) -->
+                                <StackPanel Visibility="{Binding CanOwnerApproveSelectedRequest, Converter={StaticResource BoolToVisibility}}">
+                                    <Border Height="1" Background="{DynamicResource Pearl200Brush}" Margin="0,14,0,12" />
+                                    <Grid>
+                                        <TextBlock Text="Decisión de solicitud"
+                                                   FontSize="13"
+                                                   FontWeight="Bold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   VerticalAlignment="Center" />
+                                        <Border HorizontalAlignment="Right"
+                                                Background="{DynamicResource Pearl100Brush}"
+                                                BorderBrush="{DynamicResource Pearl300Brush}"
+                                                BorderThickness="1"
+                                                CornerRadius="6"
+                                                Padding="7,2">
+                                            <TextBlock Text="{Binding CurrentActorRoleDisplayLabel}"
+                                                       FontSize="10.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        </Border>
+                                    </Grid>
+
+                                    <TextBlock Text="Cupo a autorizar *"
+                                               Style="{StaticResource FieldLabelTextStyle}"
+                                               Margin="0,10,0,4" />
+                                    <TextBox Text="{Binding OwnerApprovalLimitText, UpdateSourceTrigger=PropertyChanged}"
+                                             Tag="Monto de cupo autorizado"
+                                             Typography.NumeralAlignment="Tabular"
+                                             Style="{StaticResource ModernTextBoxStyle}"
+                                             AutomationProperties.Name="Cupo a autorizar por el propietario" />
+
+                                    <TextBlock Text="Observación o motivo (obligatorio al rechazar)"
+                                               Style="{StaticResource FieldLabelTextStyle}"
+                                               Margin="0,10,0,4" />
+                                    <TextBox Text="{Binding OwnerReviewNotes, UpdateSourceTrigger=PropertyChanged}"
+                                             Tag="Comentarios de revisión"
+                                             Style="{StaticResource ModernTextBoxStyle}"
+                                             AutomationProperties.Name="Comentarios de revisión del propietario" />
+
+                                    <!-- Resumen previo antes de confirmar aprobación -->
+                                    <Border Margin="0,12,0,0"
+                                            Background="{DynamicResource Cool50Brush}"
+                                            BorderBrush="{DynamicResource Cool200Brush}"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            Padding="10,8">
+                                        <StackPanel>
+                                            <TextBlock Text="Resumen al aprobar"
+                                                       FontSize="11"
+                                                       FontWeight="Bold"
+                                                       Foreground="{DynamicResource Cool800Brush}" />
+                                            <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap">
+                                                <Run Text="Cliente: " />
+                                                <Run Text="{Binding SelectedAuthorizationRequest.CustomerName, Mode=OneWay}" FontWeight="SemiBold" />
+                                            </TextBlock>
+                                            <TextBlock FontSize="11.5"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       Margin="0,2,0,0"
+                                                       Visibility="{Binding ShowApprovalCurrentLimit, Converter={StaticResource BoolToVisibility}}">
+                                                <Run Text="Cupo vigente: " />
+                                                <Run Text="{Binding ApprovalPreviewCurrentLimitFormatted, Mode=OneWay}" FontWeight="SemiBold" />
+                                            </TextBlock>
+                                            <TextBlock FontSize="11.5" Foreground="{DynamicResource Cool800Brush}" Margin="0,2,0,0">
+                                                <Run Text="Nuevo cupo: " />
+                                                <Run Text="{Binding ApprovalPreviewNewLimitFormatted, Mode=OneWay}" FontWeight="Bold" />
+                                            </TextBlock>
+                                            <TextBlock FontSize="11.5" Foreground="{DynamicResource Cool800Brush}" Margin="0,2,0,0" TextWrapping="Wrap">
+                                                <Run Text="Vigencia: " />
+                                                <Run Text="{Binding ApprovalPreviewEffectiveDateLabel, Mode=OneWay}" FontWeight="SemiBold" />
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Grid Margin="0,12,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button Grid.Column="0"
+                                                Content="Aprobar solicitud"
+                                                Command="{Binding OwnerApproveRequestCommand}"
+                                                Style="{StaticResource PrimaryButtonStyle}"
+                                                AutomationProperties.Name="Aprobar solicitud de crédito" />
+                                        <Button Grid.Column="2"
+                                                Content="Rechazar"
+                                                Command="{Binding OwnerRejectRequestCommand}"
+                                                Style="{StaticResource NeutralButtonStyle}"
+                                                AutomationProperties.Name="Rechazar solicitud de crédito" />
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <TextBlock Text="Seleccione una solicitud de la tabla para revisar su detalle."
+                                   FontSize="12.5"
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   TextAlignment="Center"
+                                   Visibility="{Binding HasNoSelectedAuthorizationRequest, Converter={StaticResource BoolToVisibility}}" />
+                    </Grid>
+                </Border>
+            </Grid>
         </Grid>
     </Grid>
 </UserControl>

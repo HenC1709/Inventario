@@ -73,8 +73,8 @@ public class TicketAndPdfExportTests : IDisposable
             Assert.Contains("#V-0007", saleText);
             Assert.Contains("Café Espresso Molido 1kg", saleText);
             Assert.Contains("SKU-10482", saleText);
-            Assert.Contains("5 x $48,000", saleText);
-            Assert.Contains("TOTAL: $240,000", saleText);
+            Assert.Contains("5 x $48.000", saleText);
+            Assert.Contains("TOTAL: $240.000", saleText);
             Assert.DoesNotContain("COP", saleText);
             Assert.Contains("Venta mostrador", saleText);
 
@@ -137,7 +137,7 @@ public class TicketAndPdfExportTests : IDisposable
 
             var renderedText = new TextRange(capturedDocument!.ContentStart, capturedDocument.ContentEnd).Text;
             Assert.Contains("Almacén Andino", renderedText);
-            Assert.Contains("TOTAL: $75,000", renderedText);
+            Assert.Contains("TOTAL: $75.000", renderedText);
             Assert.DoesNotContain("COP", renderedText);
 
             var cancelledPrinter = new WpfPrinterService(settingsService, (_, _) => false);

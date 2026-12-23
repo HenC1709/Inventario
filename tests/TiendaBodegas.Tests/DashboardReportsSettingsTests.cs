@@ -516,7 +516,11 @@ public class DashboardReportsSettingsTests : IDisposable
 
         var converter = new CurrencyAmountConverter();
         Assert.Equal("€2,605.10", converter.Convert(new object[] { 2605.10m, "EUR" }, typeof(string), null, CultureInfo.InvariantCulture));
-        Assert.Equal("COP $49,803", converter.Convert(new object[] { 49803m, "COP" }, typeof(string), null, CultureInfo.InvariantCulture));
+        Assert.Equal("$49.803", converter.Convert(new object[] { 49803m, "COP" }, typeof(string), null, CultureInfo.InvariantCulture));
+        Assert.Equal("COP $49.803", converter.Convert(new object[] { 49803m, "COP" }, typeof(string), "WithPrefix", CultureInfo.InvariantCulture));
+        Assert.Equal("$300.000", CurrencyFormatter.Format(300000m, "COP"));
+        Assert.Equal("$1.250.000", CurrencyFormatter.Format(1250000m, "COP"));
+        Assert.Equal("$0", CurrencyFormatter.Format(0m, "COP"));
         Assert.Equal("$12.00", converter.Convert(new object[] { 12.00m, "USD" }, typeof(string), null, CultureInfo.InvariantCulture));
     }
 
@@ -574,7 +578,7 @@ public class DashboardReportsSettingsTests : IDisposable
         Assert.Equal(24000m, updatedProduct.PurchasePrice);
         Assert.Equal(40000m, updatedProduct.SalePrice);
         Assert.Equal("COP", inventoryVm.CurrencyCode);
-        Assert.Equal("$1,600,000", inventoryVm.FormattedEstimatedValue);
+        Assert.Equal("$1.600.000", inventoryVm.FormattedEstimatedValue);
 
         var valuationCsv = exportService.GenerateValuationCsv(inventory.GetCategoryValuationReport());
         Assert.Contains("Bebidas,1,40,960000.00,1600000.00,640000.00", valuationCsv);

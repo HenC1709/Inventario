@@ -12,11 +12,12 @@ public sealed class CurrencyAmountConverter : IMultiValueConverter
     /// <summary>
     /// Formats a monetary amount according to the active ISO currency code (or symbol).
     /// </summary>
-    public static string Format(decimal amount, string? currencyCodeOrSymbol, bool includeCodePrefix = true)
+    public static string Format(decimal amount, string? currencyCodeOrSymbol, bool includeCodePrefix = false)
         => CurrencyFormatter.Format(amount, currencyCodeOrSymbol, includeCodePrefix);
 
     /// <summary>
     /// Formats <c>values[0]</c> (decimal amount) using <c>values[1]</c> (currency code or symbol).
+    /// Pass <c>WithPrefix</c> as converter parameter to prepend <c>COP </c>.
     /// </summary>
     public object Convert(object[] values, Type targetType, object? parameter, CultureInfo culture)
     {
@@ -27,8 +28,8 @@ public sealed class CurrencyAmountConverter : IMultiValueConverter
             ? s
             : "USD";
 
-        var includeCodePrefix = !(parameter is string param
-            && string.Equals(param.Trim(), "NoPrefix", StringComparison.OrdinalIgnoreCase));
+        var includeCodePrefix = parameter is string param
+            && string.Equals(param.Trim(), "WithPrefix", StringComparison.OrdinalIgnoreCase);
 
         return Format(amount, currency, includeCodePrefix);
     }
