@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Microsoft.Extensions.DependencyInjection;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
@@ -491,9 +492,20 @@ public sealed class WpfVisualRegressionTests : IDisposable
         var tightLimitCustomer = creditService.RegisterOrUpdateCustomer(new RegisterCustomerRequest("Cupo Ajustado", CustomerDocumentType.Cc, "10100005"));
         creditService.OwnerSetCreditLimit(new OwnerSetCreditLimitCommand(tightLimitCustomer.CustomerId, 15m));
 
+        var increaseReqCustomer = creditService.RegisterOrUpdateCustomer(new RegisterCustomerRequest("Yuli Aumento", CustomerDocumentType.Cc, "10100006", "3104445566"));
+        creditService.OwnerSetCreditLimit(new OwnerSetCreditLimitCommand(increaseReqCustomer.CustomerId, 300m));
+        var pendingIncreaseReq = creditService.SubmitAuthorizationRequest(new SubmitCreditAuthorizationRequest(increaseReqCustomer.CustomerId, 750m, "Mayor volumen de compra mensual"));
+
+        var rejectedReqCustomer = creditService.RegisterOrUpdateCustomer(new RegisterCustomerRequest("Pedro Rechazado", CustomerDocumentType.Ppt, "8765432"));
+        var rejectedReq = creditService.SubmitAuthorizationRequest(new SubmitCreditAuthorizationRequest(rejectedReqCustomer.CustomerId, 450m, "Solicitud inicial"));
+        creditService.RejectRequest(new RejectCreditRequestCommand(rejectedReq.Id, "Sin verificación telefónica"));
+
+        var scheduledCustomer = creditService.LookupCustomerByCanonicalDocument("CC 1020304050")!;
+        creditService.OwnerSetCreditLimit(new OwnerSetCreditLimitCommand(scheduledCustomer.CustomerId, 15_000m, "Aumento futuro visual"));
+
         var firstProduct = catalog.GetAllProducts().First();
         creditService.CreateAuthorizedCreditSale(new CreateAuthorizedCreditSaleRequest(
-            CustomerId: creditService.LookupCustomerByCanonicalDocument("CC 1020304050")!.CustomerId,
+            CustomerId: scheduledCustomer.CustomerId,
             Items: [new CreditSaleItemRequest(firstProduct.Id, 1)],
             InstallmentCount: 3,
             InstallmentFrequency: InstallmentFrequency.Monthly,
@@ -508,8 +520,8 @@ public sealed class WpfVisualRegressionTests : IDisposable
             {
                 var appResources = System.Windows.Application.Current!.Resources;
 
-                // 1. CreditSaleWindow across every visual state in Light & Dark themes.
-                var saleVm = new CreditSaleFormViewModel(creditService, catalog, inventory, "USD");
+                // 1. CreditSaleWindow across every visual state in Light & Dark themes (including 4 real Lote 4 captures).
+                var saleVm = new CreditSaleFormViewModel(creditService, catalog, inventory, "USD", creditService.GetComboProductIds());
                 var saleWindow = new CreditSaleWindow(saleVm);
                 try
                 {
@@ -517,39 +529,67 @@ public sealed class WpfVisualRegressionTests : IDisposable
                     {
                         ThemeService.ApplyPalette(appResources, isDark);
 
+                        // State A: Initial clean state (CC selected, no auto-selected product, neutral $0).
+                        var cleanVm = new CreditSaleFormViewModel(creditService, catalog, inventory, "USD", creditService.GetComboProductIds());
+                        var cleanWindow = new CreditSaleWindow(cleanVm);
+                        try
+                        {
+                            Assert.Equal(CustomerDocumentType.Cc, cleanVm.SelectedDocumentType);
+                            Assert.Null(cleanVm.SelectedCatalogProduct);
+                            Assert.Equal("Neutral", cleanVm.RemainingLimitTone);
+                            MeasureAndLayout(cleanWindow, width: 940, height: 668);
+                            SaveVisualSnapshotIfRequested(cleanWindow, 940, 668, isDark ? "lote4_venta_inicial_dark.png" : "lote4_venta_inicial_light.png", appResources, isWindow: true);
+                        }
+                        finally
+                        {
+                            cleanWindow.Close();
+                        }
+
                         // Not found state -> inline registration panel
                         saleVm.SelectedDocumentType = CustomerDocumentType.Cc;
                         saleVm.DocumentNumberText = "10999999";
                         saleVm.LookupCustomerCommand.Execute(null);
                         Assert.True(saleVm.ShowNewCustomerForm);
-                        MeasureAndLayout(saleWindow, width: 740, height: 760);
+                        MeasureAndLayout(saleWindow, width: 940, height: 668);
 
                         // No line + open request form
                         saleVm.DocumentNumberText = noLineCustomer.DocumentNumber;
                         saleVm.LookupCustomerCommand.Execute(null);
                         saleVm.ToggleRequestFormCommand.Execute(null);
                         Assert.True(saleVm.ShowRequestForm);
-                        MeasureAndLayout(saleWindow, width: 740, height: 760);
+                        MeasureAndLayout(saleWindow, width: 940, height: 668);
 
                         // Pending request
                         saleVm.DocumentNumberText = pendingCustomer.DocumentNumber;
                         saleVm.LookupCustomerCommand.Execute(null);
                         Assert.True(saleVm.FoundCustomer!.HasPendingRequest);
-                        MeasureAndLayout(saleWindow, width: 740, height: 760);
+                        MeasureAndLayout(saleWindow, width: 940, height: 668);
 
                         // Suspended
                         saleVm.DocumentNumberText = suspendedCustomer.DocumentNumber;
                         saleVm.LookupCustomerCommand.Execute(null);
                         Assert.Equal("Danger", saleVm.CustomerStatusTone);
-                        MeasureAndLayout(saleWindow, width: 740, height: 760);
+                        MeasureAndLayout(saleWindow, width: 940, height: 668);
 
-                        // Delinquent
+                        // State C: Blocked state (Delinquent customer -> explicit red block reason, Confirm disabled).
                         saleVm.DocumentNumberText = delinquentCustomer.DocumentNumber;
                         saleVm.LookupCustomerCommand.Execute(null);
                         Assert.True(saleVm.FoundCustomer!.IsDelinquent);
-                        MeasureAndLayout(saleWindow, width: 740, height: 760);
+                        Assert.True(saleVm.HasEffectiveBlock);
+                        Assert.False(saleVm.CanConfirmSale);
+                        MeasureAndLayout(saleWindow, width: 940, height: 668);
+                        SaveVisualSnapshotIfRequested(saleWindow, 940, 668, isDark ? "lote4_venta_bloqueado_dark.png" : "lote4_venta_bloqueado_light.png", appResources, isWindow: true);
 
-                        // Authorized with cart exceeding limit, then within limit
+                        // State B: Authorized customer with live catalog search visible (no auto-selected item).
+                        saleVm.CartItems.Clear();
+                        saleVm.DocumentNumberText = "1020304050";
+                        saleVm.LookupCustomerCommand.Execute(null);
+                        saleVm.ToggleCatalogBrowseCommand.Execute(null);
+                        Assert.True(saleVm.ShowCatalogSuggestions);
+                        MeasureAndLayout(saleWindow, width: 940, height: 668);
+                        SaveVisualSnapshotIfRequested(saleWindow, 940, 668, isDark ? "lote4_venta_autorizado_dark.png" : "lote4_venta_autorizado_light.png", appResources, isWindow: true);
+
+                        // Cart exceeding limit on tight-limit customer
                         saleVm.DocumentNumberText = tightLimitCustomer.DocumentNumber;
                         saleVm.LookupCustomerCommand.Execute(null);
                         saleVm.CartItems.Clear();
@@ -557,13 +597,23 @@ public sealed class WpfVisualRegressionTests : IDisposable
                         saleVm.QuantityToAddText = "5";
                         saleVm.AddItemCommand.Execute(null);
                         Assert.True(saleVm.ExceedsAvailableCredit);
+                        Assert.Equal("Danger", saleVm.RemainingLimitTone);
                         Assert.False(saleVm.CanConfirmSale);
-                        MeasureAndLayout(saleWindow, width: 740, height: 760);
+                        MeasureAndLayout(saleWindow, width: 940, height: 668);
 
+                        // State D: Prepared valid credit sale with multi-item cart, schedule dates, and Confirm enabled (1280x800 & 960x700 fit).
                         saleVm.DocumentNumberText = "1020304050";
                         saleVm.LookupCustomerCommand.Execute(null);
+                        saleVm.SelectedInstallmentCount = 3;
+                        if (saleVm.AvailableCatalogProducts.Count > 1)
+                            saleVm.SelectAndAddCatalogOptionCommand.Execute(saleVm.AvailableCatalogProducts[1]);
+                        saleVm.ShowInstallmentSchedule = true;
                         Assert.True(saleVm.CanConfirmSale);
-                        MeasureAndLayout(saleWindow, width: 740, height: 760);
+                        Assert.Equal("Success", saleVm.RemainingLimitTone);
+                        MeasureAndLayout(saleWindow, width: 940, height: 668);
+                        SaveVisualSnapshotIfRequested(saleWindow, 940, 668, isDark ? "lote4_venta_preparada_dark.png" : "lote4_venta_preparada_light.png", appResources, isWindow: true);
+                        MeasureAndLayout(saleWindow, width: 920, height: 640);
+                        saleVm.ShowInstallmentSchedule = false;
                     }
                 }
                 finally
@@ -571,10 +621,32 @@ public sealed class WpfVisualRegressionTests : IDisposable
                     saleWindow.Close();
                 }
 
-                // 2. StoreCreditsView across all 3 governance tabs in Light & Dark themes (1280x800 and 960x700).
+                // 1b. Standalone CustomerFormWindow in clean and validation-error states (Light & Dark).
+                var customerFormVm = new CustomerFormViewModel(creditService);
+                var customerFormWindow = new CustomerFormWindow(customerFormVm);
+                try
+                {
+                    foreach (var isDark in new[] { false, true })
+                    {
+                        ThemeService.ApplyPalette(appResources, isDark);
+                        MeasureAndLayout(customerFormWindow, width: 500, height: 480);
+                        SaveVisualSnapshotIfRequested(customerFormWindow, 500, 460, isDark ? "lote2_customer_modal_dark.png" : "lote2_customer_modal_light.png", appResources, isWindow: true);
+                        customerFormVm.SaveCommand.Execute(null);
+                        Assert.False(string.IsNullOrEmpty(customerFormVm.FullNameError));
+                        MeasureAndLayout(customerFormWindow, width: 500, height: 520);
+                    }
+                }
+                finally
+                {
+                    customerFormWindow.Close();
+                }
+
+                // 2. StoreCreditsView across all 3 governance tabs in Owner mode AND Employee mode (Light & Dark, 1280x800 and 960x700).
                 var storeCreditsVm = provider.GetRequiredService<StoreCreditsViewModel>();
                 storeCreditsVm.LoadData();
                 Assert.True(storeCreditsVm.IsOwner);
+                Assert.True(storeCreditsVm.ShowOwnerFinancialKpis);
+                Assert.False(storeCreditsVm.CanSubmitCustomerRequest);
                 var storeCreditsView = new StoreCreditsView { DataContext = storeCreditsVm };
 
                 foreach (var isDark in new[] { false, true })
@@ -586,9 +658,40 @@ public sealed class WpfVisualRegressionTests : IDisposable
                         MeasureAndLayout(storeCreditsView, width: 1280, height: 800);
                         MeasureAndLayout(storeCreditsView, width: 960, height: 700);
                     }
+
+                    // Exercise Clientes y líneas state filters in both themes.
+                    storeCreditsVm.SelectSectionCommand.Execute("1");
+                    storeCreditsVm.SelectedCustomerProfile = storeCreditsVm.CustomerProfiles.First(p => p.CustomerId == scheduledCustomer.CustomerId);
+                    SaveVisualSnapshotIfRequested(storeCreditsView, 1280, 800, isDark ? "lote2_clientes_owner_dark_1280.png" : "lote2_clientes_owner_light_1280.png", appResources);
+                    SaveVisualSnapshotIfRequested(storeCreditsView, 960, 700, isDark ? "lote2_clientes_owner_dark_960.png" : "lote2_clientes_owner_light_960.png", appResources);
+                    foreach (var filter in new[] { "All", "NotAuthorized", "Pending", "Authorized", "Delinquent", "Suspended", "Rejected" })
+                    {
+                        storeCreditsVm.SelectCustomerStatusFilterCommand.Execute(filter);
+                        MeasureAndLayout(storeCreditsView, width: 1280, height: 800);
+                    }
+
+                    storeCreditsVm.ClearCustomerFiltersCommand.Execute(null);
+
+                    // Exercise Solicitudes de crédito filters (Lote 3) in Light & Dark at 1280x800 and 960x700.
+                    storeCreditsVm.SelectSectionCommand.Execute("2");
+                    storeCreditsVm.SelectRequestStatusFilterCommand.Execute("Pending");
+                    storeCreditsVm.SelectedAuthorizationRequest = storeCreditsVm.AuthorizationRequests.First(r => r.Id == pendingIncreaseReq.Id);
+                    MeasureAndLayout(storeCreditsView, width: 1280, height: 800);
+                    SaveVisualSnapshotIfRequested(storeCreditsView, 1280, 800, isDark ? "lote3_solicitudes_owner_dark_1280.png" : "lote3_solicitudes_owner_light_1280.png", appResources);
+                    MeasureAndLayout(storeCreditsView, width: 960, height: 700);
+                    SaveVisualSnapshotIfRequested(storeCreditsView, 960, 700, isDark ? "lote3_solicitudes_owner_dark_960.png" : "lote3_solicitudes_owner_light_960.png", appResources);
+
+                    foreach (var reqFilter in new[] { "Pending", "Approved", "Rejected", "All" })
+                    {
+                        storeCreditsVm.SelectRequestStatusFilterCommand.Execute(reqFilter);
+                        MeasureAndLayout(storeCreditsView, width: 1280, height: 800);
+                    }
+
+                    storeCreditsVm.SelectRequestStatusFilterCommand.Execute("Pending");
                 }
 
-                // 3. SettingsView Owner financing card visible for Owner and hidden for Seller.
+                // 3. SettingsView Owner financing card visible for Owner and hidden for Seller,
+                // plus StoreCreditsView operational 3-KPI mode for Seller in Light & Dark.
                 var settingsVm = provider.GetRequiredService<SettingsViewModel>();
                 settingsVm.LoadData();
                 Assert.True(settingsVm.ShowCreditFinancingSettings);
@@ -612,6 +715,29 @@ public sealed class WpfVisualRegressionTests : IDisposable
                 settingsVm.LoadData();
                 Assert.False(settingsVm.ShowCreditFinancingSettings);
                 MeasureAndLayout(settingsView, width: 1280, height: 800);
+
+                storeCreditsVm.LoadData();
+                Assert.False(storeCreditsVm.IsOwner);
+                Assert.True(storeCreditsVm.ShowOperationalKpis);
+                Assert.Equal(0m, storeCreditsVm.TotalReceivableBalance);
+                foreach (var isDark in new[] { false, true })
+                {
+                    ThemeService.ApplyPalette(appResources, isDark);
+                    storeCreditsVm.SelectSectionCommand.Execute("0");
+                    MeasureAndLayout(storeCreditsView, width: 1280, height: 800);
+                    MeasureAndLayout(storeCreditsView, width: 960, height: 700);
+
+                    storeCreditsVm.SelectSectionCommand.Execute("1");
+                    storeCreditsVm.SelectedCustomerProfile = storeCreditsVm.CustomerProfiles.First(p => p.CustomerId == noLineCustomer.CustomerId);
+                    MeasureAndLayout(storeCreditsView, width: 1280, height: 800);
+                    SaveVisualSnapshotIfRequested(storeCreditsView, 1280, 800, isDark ? "lote2_clientes_employee_dark_1280.png" : "lote2_clientes_employee_light_1280.png", appResources);
+
+                    storeCreditsVm.SelectSectionCommand.Execute("2");
+                    storeCreditsVm.SelectRequestStatusFilterCommand.Execute("All");
+                    storeCreditsVm.SelectedAuthorizationRequest = storeCreditsVm.AuthorizationRequests.First(r => r.Id == pendingIncreaseReq.Id);
+                    MeasureAndLayout(storeCreditsView, width: 1280, height: 800);
+                    SaveVisualSnapshotIfRequested(storeCreditsView, 1280, 800, isDark ? "lote3_solicitudes_employee_dark_1280.png" : "lote3_solicitudes_employee_light_1280.png", appResources);
+                }
             }
             finally
             {
@@ -803,6 +929,83 @@ public sealed class WpfVisualRegressionTests : IDisposable
             var childCount = VisualTreeHelper.GetChildrenCount(current);
             for (var i = 0; i < childCount; i++)
                 queue.Enqueue(VisualTreeHelper.GetChild(current, i));
+        }
+    }
+
+    private static void SaveVisualSnapshotIfRequested(
+        FrameworkElement element,
+        int width,
+        int height,
+        string fileName,
+        ResourceDictionary resources,
+        bool isWindow = false)
+    {
+        var outputDir = Environment.GetEnvironmentVariable("STOCKFLOW_VISUAL_SNAPSHOT_DIR");
+        if (string.IsNullOrWhiteSpace(outputDir))
+            return;
+
+        Directory.CreateDirectory(outputDir);
+        var bg = resources["AppBackgroundBrush"] as Brush ?? Brushes.White;
+
+        FrameworkElement target;
+        Window? sourceWindow = null;
+        object? originalContent = null;
+        if (isWindow && element is Window win && win.Content is FrameworkElement winChild)
+        {
+            sourceWindow = win;
+            originalContent = win.Content;
+            win.Content = null;
+            target = new Border
+            {
+                Width = width,
+                Background = bg,
+                DataContext = win.DataContext,
+                Child = winChild
+            };
+            if (win.SizeToContent == SizeToContent.Height)
+            {
+                target.Measure(new Size(width, double.PositiveInfinity));
+                height = (int)Math.Ceiling(Math.Max(height, target.DesiredSize.Height));
+            }
+            else
+            {
+                target.Height = height;
+                target.Measure(new Size(width, height));
+            }
+
+            target.Arrange(new Rect(0, 0, width, height));
+            target.UpdateLayout();
+        }
+        else
+        {
+            target = new Border
+            {
+                Width = width,
+                Height = height,
+                Background = bg,
+                Padding = new Thickness(24, 20, 24, 20),
+                Child = element
+            };
+            target.Measure(new Size(width, height));
+            target.Arrange(new Rect(0, 0, width, height));
+            target.UpdateLayout();
+        }
+
+        try
+        {
+            var rtb = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            rtb.Render(target);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(rtb));
+            using var fs = File.Create(Path.Combine(outputDir, fileName));
+            encoder.Save(fs);
+        }
+        finally
+        {
+            if (target is Border host)
+                host.Child = null;
+            if (sourceWindow != null)
+                sourceWindow.Content = originalContent;
         }
     }
 

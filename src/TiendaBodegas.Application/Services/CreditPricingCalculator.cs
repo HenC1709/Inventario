@@ -114,6 +114,52 @@ public static class CreditPricingCalculator
     }
 
     /// <summary>
+    /// Builds the installment payment schedule dates and per-installment amounts from <paramref name="businessStartDate"/>
+    /// using <see cref="InstallmentScheduleCatalog.CalculateDueDate"/> so the UI never duplicates financial math.
+    /// </summary>
+    public static IReadOnlyList<DTOs.CreditSaleInstallmentDto> BuildInstallmentSchedule(
+        DateTime businessStartDate,
+        decimal totalFinanced,
+        int installmentCount,
+        InstallmentFrequency frequency,
+        string currencyCode)
+    {
+        InstallmentScheduleCatalog.Validate(installmentCount, frequency);
+
+        var normalizedCurrency = CurrencyFormatter.NormalizeCurrencyCode(currencyCode);
+        var normalizedTotal = PaymentMethodCatalog.NormalizeMonetaryAmount(Math.Max(0m, totalFinanced), normalizedCurrency);
+        var baseInstallment = installmentCount > 0
+            ? PaymentMethodCatalog.NormalizeMonetaryAmount(normalizedTotal / installmentCount, normalizedCurrency)
+            : normalizedTotal;
+
+        var schedule = new List<DTOs.CreditSaleInstallmentDto>(installmentCount);
+        var accumulated = 0m;
+
+        for (var i = 1; i <= installmentCount; i++)
+        {
+            var dueDate = InstallmentScheduleCatalog.CalculateDueDate(businessStartDate, i, frequency);
+            decimal amount;
+            if (normalizedTotal <= 0m)
+            {
+                amount = 0m;
+            }
+            else if (i == installmentCount)
+            {
+                amount = Math.Max(0m, normalizedTotal - accumulated);
+            }
+            else
+            {
+                amount = baseInstallment;
+                accumulated += amount;
+            }
+
+            schedule.Add(new DTOs.CreditSaleInstallmentDto(i, dueDate, amount, normalizedCurrency));
+        }
+
+        return schedule;
+    }
+
+    /// <summary>
     /// Resolves the current calendar date in the business's configured time zone (with Windows/IANA fallback).
     /// </summary>
     public static DateTime ResolveBusinessDate(string? businessTimeZoneId, DateTime utcNow)

@@ -859,6 +859,24 @@ public class StoreCreditManager : IStoreCreditService
         var paidCount = accounts.Count(a => a.Status == StoreCreditStatus.Paid);
         var cancelledCount = accounts.Count(a => a.Status == StoreCreditStatus.Cancelled);
 
+        // Global portfolio financial totals are reserved exclusively for the business owner (never exposed to sellers or delegated admins).
+        var includeFinancials = RolePermissions.CanViewGlobalCreditFinancials(_authService);
+        if (!includeFinancials)
+        {
+            return new StoreCreditSummaryDto(
+                OpenAccountsCount: openAccounts.Count,
+                OverdueAccountsCount: overdueCount,
+                PaidAccountsCount: paidCount,
+                TotalReceivableBalance: 0m,
+                TotalCollectedAmount: 0m,
+                PartiallyPaidAccountsCount: partiallyPaidCount,
+                CancelledAccountsCount: cancelledCount,
+                TotalHistoricalGrantedAmount: 0m,
+                TotalHistoricalRecoveredAmount: 0m,
+                TotalCustomerCreditBalance: 0m,
+                IncludesFinancialTotals: false);
+        }
+
         // Active receivables only sum Open accounts so liquidated credits never inflate active debt.
         var receivable = openAccounts.Sum(a => a.RemainingBalance);
         var nonCancelledAccounts = accounts.Where(a => a.Status != StoreCreditStatus.Cancelled).ToList();
@@ -876,7 +894,8 @@ public class StoreCreditManager : IStoreCreditService
             CancelledAccountsCount: cancelledCount,
             TotalHistoricalGrantedAmount: historicalGranted,
             TotalHistoricalRecoveredAmount: historicalRecovered,
-            TotalCustomerCreditBalance: customerCreditBalance);
+            TotalCustomerCreditBalance: customerCreditBalance,
+            IncludesFinancialTotals: true);
     }
 
     /// <inheritdoc />

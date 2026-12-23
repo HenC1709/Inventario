@@ -147,8 +147,8 @@ public class AuthSessionAndUsersTests : IDisposable
         var main = provider.GetRequiredService<MainViewModel>();
         main.StartSession();
         Assert.Equal("Administrador", main.CurrentUserName);
-        Assert.Equal("Administrador", main.CurrentUserRole);
-        Assert.False(main.HasDistinctUserRole);
+        Assert.Equal("Propietario titular", main.CurrentUserRole);
+        Assert.True(main.HasDistinctUserRole);
         Assert.Contains("Abrir ajustes", main.UserHeaderTooltip);
         Assert.True(main.CanAccessSettings);
 

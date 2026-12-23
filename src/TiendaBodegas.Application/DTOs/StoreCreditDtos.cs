@@ -461,4 +461,5 @@ public sealed record StoreCreditSummaryDto(
     int CancelledAccountsCount = 0,
     decimal TotalHistoricalGrantedAmount = 0m,
     decimal TotalHistoricalRecoveredAmount = 0m,
-    decimal TotalCustomerCreditBalance = 0m);
+    decimal TotalCustomerCreditBalance = 0m,
+    bool IncludesFinancialTotals = true);

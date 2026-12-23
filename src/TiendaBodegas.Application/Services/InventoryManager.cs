@@ -128,14 +128,6 @@ public class InventoryManager : IInventoryService
                         "No se puede registrar una venta a Crédito propio para un producto con precio de venta cero o negativo.");
                 }
 
-                if (string.Equals(activeCurrency, "COP", StringComparison.OrdinalIgnoreCase)
-                    && grossAmount < StoreCreditAccount.MinimumCopAmount)
-                {
-                    throw new ArgumentOutOfRangeException(
-                        nameof(request),
-                        "El monto mínimo para crédito propio es de $300.000 COP.");
-                }
-
                 InstallmentScheduleCatalog.Validate(request.CreditInstallmentCount, request.CreditInstallmentFrequency);
 
                 if (_customerCreditService != null)

@@ -185,14 +185,6 @@ public class DispatchManager : IDispatchService
             {
                 var parsedDoc = CustomerDocumentId.Parse(request.CustomerDocument, nameof(request));
 
-                if (string.Equals(settings.CurrencyCode, "COP", StringComparison.OrdinalIgnoreCase)
-                    && storeBillableBaseAmount < StoreCreditAccount.MinimumCopAmount)
-                {
-                    throw new ArgumentOutOfRangeException(
-                        nameof(request),
-                        "El monto mínimo para crédito propio es de $300.000 COP.");
-                }
-
                 InstallmentScheduleCatalog.Validate(request.CreditInstallmentCount, request.CreditInstallmentFrequency);
 
                 if (_customerCreditService != null)

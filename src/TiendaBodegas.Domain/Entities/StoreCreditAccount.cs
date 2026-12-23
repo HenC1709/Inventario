@@ -17,8 +17,8 @@ public readonly record struct StoreCreditPaymentApplicationResult(
 /// </summary>
 public class StoreCreditAccount
 {
-    /// <summary>Minimum allowed credit principal when operating in Colombian Pesos (COP).</summary>
-    public const decimal MinimumCopAmount = 300_000m;
+    /// <summary>Minimum allowed credit principal in COP (0 = no fixed floor; governed by each customer's authorized credit limit).</summary>
+    public const decimal MinimumCopAmount = 0m;
 
     public int Id { get; private set; }
     public string CustomerName { get; private set; } = string.Empty;
@@ -96,17 +96,6 @@ public class StoreCreditAccount
         var normalizedOriginalAmount = PaymentMethodCatalog.NormalizeMonetaryAmount(originalAmount, normalizedCurrency);
         if (normalizedOriginalAmount <= 0m)
             throw new ArgumentOutOfRangeException(nameof(originalAmount), "El monto del crédito debe ser mayor a cero.");
-
-        var minimumCheckAmount = subtotalAmount.HasValue
-            ? PaymentMethodCatalog.NormalizeMonetaryAmount(subtotalAmount.Value, normalizedCurrency)
-            : normalizedOriginalAmount;
-        if (string.Equals(normalizedCurrency, "COP", StringComparison.OrdinalIgnoreCase)
-            && minimumCheckAmount < MinimumCopAmount)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(originalAmount),
-                "El monto mínimo para crédito propio es de $300.000 COP.");
-        }
 
         InstallmentScheduleCatalog.Validate(installmentCount, installmentFrequency);
 

@@ -125,6 +125,7 @@ public partial class StoreCreditsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasOverdueAccounts))]
     [NotifyPropertyChangedFor(nameof(OverdueBadgeText))]
+    [NotifyPropertyChangedFor(nameof(OverdueKpiSubtitle))]
     private int _overdueAccountsCount;
 
     [ObservableProperty]
@@ -386,6 +387,7 @@ public partial class StoreCreditsViewModel : ObservableObject, IDisposable
         }
 
         CanCancelCredits = RolePermissions.IsAuthorized(_authService, RolePermissions.CanCancelStoreCredit);
+        IsOwner = RolePermissions.CanViewGlobalCreditFinancials(_authService);
         _hasLoadedSessionData = true;
 
         var all = _storeCreditService.GetAccounts();
@@ -400,10 +402,22 @@ public partial class StoreCreditsViewModel : ObservableObject, IDisposable
         PartiallyPaidAccountsCount = openAccounts.Count(a => a.PaidAmount > 0m && a.RemainingBalance > 0m);
         PaidAccountsCount = _allAccounts.Count(a => a.Status == StoreCreditStatus.Paid);
         CancelledAccountsCount = _allAccounts.Count(a => a.Status == StoreCreditStatus.Cancelled);
-        TotalReceivableBalance = openAccounts.Sum(a => a.RemainingBalance);
-        TotalCollectedAmount = nonCancelledAccounts.Sum(a => a.PaidAmount);
-        TotalHistoricalGrantedAmount = nonCancelledAccounts.Sum(a => a.OriginalAmount);
-        TotalCustomerCreditBalance = nonCancelledAccounts.Sum(a => a.CustomerCreditBalance);
+
+        // Enforce owner-exclusive visibility of store-wide financial totals in state, not merely in XAML.
+        if (IsOwner)
+        {
+            TotalReceivableBalance = openAccounts.Sum(a => a.RemainingBalance);
+            TotalCollectedAmount = nonCancelledAccounts.Sum(a => a.PaidAmount);
+            TotalHistoricalGrantedAmount = nonCancelledAccounts.Sum(a => a.OriginalAmount);
+            TotalCustomerCreditBalance = nonCancelledAccounts.Sum(a => a.CustomerCreditBalance);
+        }
+        else
+        {
+            TotalReceivableBalance = 0m;
+            TotalCollectedAmount = 0m;
+            TotalHistoricalGrantedAmount = 0m;
+            TotalCustomerCreditBalance = 0m;
+        }
 
         ApplyFilters();
         LoadGovernanceData();

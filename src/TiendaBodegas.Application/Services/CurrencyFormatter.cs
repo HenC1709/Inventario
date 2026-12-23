@@ -8,6 +8,12 @@ namespace TiendaBodegas.Application.Services;
 public static class CurrencyFormatter
 {
     private static readonly CultureInfo NumberCulture = CultureInfo.GetCultureInfo("en-US");
+    private static readonly NumberFormatInfo CopNumberFormat = new()
+    {
+        NumberGroupSeparator = ".",
+        NumberDecimalSeparator = ",",
+        NumberGroupSizes = [3]
+    };
 
     private const decimal MaxRateDeviationFactor = 3m;
 
@@ -21,25 +27,28 @@ public static class CurrencyFormatter
 
     /// <summary>
     /// Formats a decimal monetary amount according to the active ISO currency code or symbol.
+    /// COP uses Colombian regional grouping (<c>$300.000</c>, <c>$1.250.000</c>, <c>$0</c>).
     /// </summary>
     /// <param name="amount">Monetary value to format.</param>
     /// <param name="currencyCodeOrSymbol">Active currency code (<c>USD</c>, <c>COP</c>, <c>EUR</c>) or symbol.</param>
-    /// <param name="includeCodePrefix">Whether to prepend <c>COP </c> when formatting Colombian pesos.</param>
-    public static string Format(decimal amount, string? currencyCodeOrSymbol, bool includeCodePrefix = true)
+    /// <param name="includeCodePrefix">Whether to prepend <c>COP </c> when formatting Colombian pesos (defaults to <c>false</c>).</param>
+    public static string Format(decimal amount, string? currencyCodeOrSymbol, bool includeCodePrefix = false)
     {
         var token = (currencyCodeOrSymbol ?? "USD").Trim().ToUpperInvariant();
+        var sign = amount < 0m ? "-" : string.Empty;
+        var absAmount = Math.Abs(amount);
 
         if (token is "EUR" or "€")
-            return "€" + amount.ToString("#,##0.00", NumberCulture);
+            return $"{sign}€{absAmount.ToString("#,##0.00", NumberCulture)}";
 
         if (token == "COP")
         {
-            var hasFraction = amount != Math.Truncate(amount);
-            var numberText = amount.ToString(hasFraction ? "#,##0.00" : "#,##0", NumberCulture);
-            return includeCodePrefix ? $"COP ${numberText}" : $"${numberText}";
+            var hasFraction = absAmount != Math.Truncate(absAmount);
+            var numberText = absAmount.ToString(hasFraction ? "#,##0.00" : "#,##0", CopNumberFormat);
+            return includeCodePrefix ? $"{sign}COP ${numberText}" : $"{sign}${numberText}";
         }
 
-        return "$" + amount.ToString("#,##0.00", NumberCulture);
+        return $"{sign}${absAmount.ToString("#,##0.00", NumberCulture)}";
     }
 
     /// <summary>

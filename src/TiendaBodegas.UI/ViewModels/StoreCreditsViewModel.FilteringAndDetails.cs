@@ -46,22 +46,46 @@ public partial class StoreCreditsViewModel
         : CurrencyFormatter.Format(SelectedAccount.CustomerCreditBalance, CurrencyCode);
 
     [RelayCommand]
-    public void ShowActivePortfolio() => SelectedStatusFilter = StatusFilters[0];
+    public void ShowActivePortfolio()
+    {
+        SelectedSectionIndex = 0;
+        SelectedStatusFilter = StatusFilters[0];
+    }
 
     [RelayCommand]
-    public void ShowPartiallyPaid() => SelectedStatusFilter = StatusFilters[1];
+    public void ShowPartiallyPaid()
+    {
+        SelectedSectionIndex = 0;
+        SelectedStatusFilter = StatusFilters[1];
+    }
 
     [RelayCommand]
-    public void ShowOverdueCredits() => SelectedStatusFilter = StatusFilters[2];
+    public void ShowOverdueCredits()
+    {
+        SelectedSectionIndex = 0;
+        SelectedStatusFilter = StatusFilters[2];
+    }
 
     [RelayCommand]
-    public void ShowSettledHistory() => SelectedStatusFilter = StatusFilters[3];
+    public void ShowSettledHistory()
+    {
+        SelectedSectionIndex = 0;
+        SelectedStatusFilter = StatusFilters[3];
+    }
 
     [RelayCommand]
-    public void ShowCancelledHistory() => SelectedStatusFilter = StatusFilters[4];
+    public void ShowCancelledHistory()
+    {
+        SelectedSectionIndex = 0;
+        SelectedStatusFilter = StatusFilters[4];
+    }
 
     [RelayCommand]
-    public void ShowFullHistory() => SelectedStatusFilter = StatusFilters[5];
+    public void ShowFullHistory()
+    {
+        SelectedSectionIndex = 0;
+        SelectedStatusFilter = StatusFilters[5];
+    }
 
     /// <summary>Resets search text and returns to the active portfolio view.</summary>
     [RelayCommand]

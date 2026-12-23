@@ -115,6 +115,11 @@ public sealed record CustomerCreditProfileDto(
     public bool HasPendingRequest => PendingRequest != null;
     public bool HasScheduledIncrease => ScheduledLimit.HasValue && ScheduledEffectiveDate.HasValue;
     public bool CanPurchaseOnCredit => HasActiveLine && !IsDelinquent && AvailableCredit > 0m;
+    public bool HasPhone => !string.IsNullOrWhiteSpace(Phone);
+    public bool HasSuspensionReason => LineStatus == CreditLineStatus.Suspended && !string.IsNullOrWhiteSpace(SuspensionReason);
+    public bool HasPositiveApprovedLimit => ApprovedLimit > 0m;
+    public bool HasPositiveUsedCredit => UsedCredit > 0m;
+    public bool HasPositiveAvailableCredit => HasActiveLine && !IsDelinquent && AvailableCredit > 0m;
 
     public string LineStatusLabel => LineStatus switch
     {
@@ -126,12 +131,33 @@ public sealed record CustomerCreditProfileDto(
         _ => "Sin autorización"
     };
 
+    public string LineStatusTone => LineStatus switch
+    {
+        CreditLineStatus.Active when IsDelinquent => "Danger",
+        CreditLineStatus.Active => "Success",
+        CreditLineStatus.Suspended => "Danger",
+        CreditLineStatus.Rejected => "Danger",
+        _ when HasPendingRequest => "Warning",
+        _ => "Neutral"
+    };
+
     public string ApprovedLimitFormatted => CurrencyFormatter.Format(ApprovedLimit, CurrencyCode);
     public string UsedCreditFormatted => CurrencyFormatter.Format(UsedCredit, CurrencyCode);
     public string AvailableCreditFormatted => CurrencyFormatter.Format(AvailableCredit, CurrencyCode);
+    public string ScheduledLimitFormatted => ScheduledLimit.HasValue
+        ? CurrencyFormatter.Format(ScheduledLimit.Value, CurrencyCode)
+        : string.Empty;
+    public string ScheduledEffectiveDateLabel => ScheduledEffectiveDate.HasValue
+        ? ScheduledEffectiveDate.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)
+        : string.Empty;
+    public string DelinquencySummary => IsDelinquent
+        ? (OverdueAccountsCount == 1
+            ? "Tiene 1 crédito vencido. Regularice el saldo para habilitar nuevas ventas a crédito."
+            : $"Tiene {OverdueAccountsCount} créditos vencidos. Regularice el saldo para habilitar nuevas ventas a crédito.")
+        : string.Empty;
 
     public string ScheduledIncreaseSummary => HasScheduledIncrease
-        ? $"Aumento programado a {CurrencyFormatter.Format(ScheduledLimit!.Value, CurrencyCode)} desde {ScheduledEffectiveDate!.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}"
+        ? $"Aumento programado a {ScheduledLimitFormatted} desde {ScheduledEffectiveDateLabel}"
         : string.Empty;
 }
 
@@ -156,7 +182,13 @@ public sealed record CreditAuthorizationRequestDto(
     string ReviewNotes)
 {
     public string FolioCode => $"#SOL-{Id:0000}";
-    public string RequestKindLabel => RequestKind == CreditRequestKind.LimitIncrease ? "Aumento de cupo" : "Autorización inicial";
+    public bool IsLimitIncrease => RequestKind == CreditRequestKind.LimitIncrease;
+    public bool IsPending => Status == CreditRequestStatus.Pending;
+    public bool IsResolved => Status != CreditRequestStatus.Pending;
+    public bool HasJustification => !string.IsNullOrWhiteSpace(Justification);
+    public bool HasApprovedLimit => ApprovedLimit.HasValue;
+    public bool HasReviewNotes => !string.IsNullOrWhiteSpace(ReviewNotes);
+    public string RequestKindLabel => IsLimitIncrease ? "Aumento de cupo" : "Autorización inicial";
     public string StatusLabel => Status switch
     {
         CreditRequestStatus.Pending => "Pendiente",
@@ -166,8 +198,23 @@ public sealed record CreditAuthorizationRequestDto(
         _ => Status.ToString()
     };
 
+    public string StatusTone => Status switch
+    {
+        CreditRequestStatus.Pending => "Warning",
+        CreditRequestStatus.Approved => "Success",
+        CreditRequestStatus.Rejected => "Danger",
+        _ => "Neutral"
+    };
+
     public string RequestedLimitFormatted => CurrencyFormatter.Format(RequestedLimit, CurrencyCode);
+    public string ApprovedLimitFormatted => ApprovedLimit.HasValue
+        ? CurrencyFormatter.Format(ApprovedLimit.Value, CurrencyCode)
+        : string.Empty;
+    public string RequestedDateShortLabel => RequestedAtUtc.ToLocalTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
     public string RequestedAtLocalLabel => RequestedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+    public string ReviewedAtLocalLabel => ReviewedAtUtc.HasValue
+        ? ReviewedAtUtc.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)
+        : string.Empty;
 }
 
 /// <summary>Resolved line item in a credit sale preview sourced directly from the real catalog.</summary>
@@ -186,6 +233,18 @@ public sealed record CreditSalePreviewLineDto(
     public string LineSubtotalFormatted => CurrencyFormatter.Format(LineSubtotal, CurrencyCode);
 }
 
+/// <summary>Single scheduled installment entry produced by the credit pricing engine.</summary>
+public sealed record CreditSaleInstallmentDto(
+    int Number,
+    DateTime DueDate,
+    decimal Amount,
+    string CurrencyCode)
+{
+    public string NumberLabel => $"Cuota {Number}";
+    public string DueDateLabel => DueDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+    public string AmountFormatted => CurrencyFormatter.Format(Amount, CurrencyCode);
+}
+
 /// <summary>Live read-only financial breakdown for an authorized credit sale before confirmation.</summary>
 public sealed record CreditSalePreviewDto(
     CustomerCreditProfileDto Customer,
@@ -202,16 +261,31 @@ public sealed record CreditSalePreviewDto(
     decimal EquivalentAnnualRatePercent,
     decimal RemainingCreditAfterSale,
     bool CanConfirm,
-    string BlockReason)
+    string BlockReason,
+    DateTime? FirstDueDate = null,
+    DateTime? FinalDueDate = null,
+    decimal? MinimumSubtotalRequired = null,
+    IReadOnlyList<CreditSaleInstallmentDto>? InstallmentSchedule = null)
 {
     public string SubtotalFormatted => CurrencyFormatter.Format(Subtotal, CurrencyCode);
     public string FinancingAmountFormatted => CurrencyFormatter.Format(FinancingAmount, CurrencyCode);
     public string TotalFinancedFormatted => CurrencyFormatter.Format(TotalFinanced, CurrencyCode);
     public string EstimatedInstallmentFormatted => CurrencyFormatter.Format(EstimatedInstallmentAmount, CurrencyCode);
     public string RemainingCreditAfterSaleFormatted => CurrencyFormatter.Format(Math.Max(0m, RemainingCreditAfterSale), CurrencyCode);
+    public string RemainingCreditSignedFormatted => CurrencyFormatter.Format(RemainingCreditAfterSale, CurrencyCode);
     public string FinancingLabel => AppliedFinancingPercent > 0m
         ? $"Financiación ({AppliedFinancingPercent.ToString("0.##", CultureInfo.InvariantCulture)}%)"
         : "Financiación (0%)";
+    public string FirstDueDateLabel => FirstDueDate.HasValue
+        ? FirstDueDate.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)
+        : "-";
+    public string FinalDueDateLabel => FinalDueDate.HasValue
+        ? FinalDueDate.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)
+        : "-";
+    public bool HasMinimumSubtotalRequired => MinimumSubtotalRequired.HasValue && MinimumSubtotalRequired.Value > 0m;
+    public string MinimumSubtotalFormatted => MinimumSubtotalRequired.HasValue
+        ? CurrencyFormatter.Format(MinimumSubtotalRequired.Value, CurrencyCode)
+        : string.Empty;
 }
 
 /// <summary>Governance audit log entry projection for display in Cartera and Audit views.</summary>

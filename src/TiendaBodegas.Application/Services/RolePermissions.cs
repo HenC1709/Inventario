@@ -160,6 +160,12 @@ public static class RolePermissions
     /// <summary>Returns whether <paramref name="user"/> may modify store credit financing percentages and legal rate caps.</summary>
     public static bool CanConfigureCreditFinancing(User? user) => IsOwner(user);
 
+    /// <summary>Returns whether <paramref name="user"/> may view global store-wide credit portfolio financial totals.</summary>
+    public static bool CanViewGlobalCreditFinancials(User? user) => IsOwner(user);
+
+    /// <summary>Returns whether the active session may view global store-wide credit portfolio financial totals, fail-closed.</summary>
+    public static bool CanViewGlobalCreditFinancials(IAuthService? authService) => IsOwnerAuthorized(authService);
+
     /// <summary>Returns whether the active session holds exclusive owner permissions, fail-closed once users exist.</summary>
     public static bool IsOwnerAuthorized(IAuthService? authService)
     {
@@ -201,4 +207,19 @@ public static class RolePermissions
         UserRole.Seller => "Empleado",
         _ => role.ToString()
     };
+
+    /// <summary>
+    /// Returns the Spanish display label for a specific user, distinguishing the active business owner
+    /// (<c>Propietario titular</c>) from a delegated non-owner administrator (<c>Administrador</c>) and employees.
+    /// </summary>
+    public static string GetDisplayLabel(User? user)
+    {
+        if (user == null)
+            return string.Empty;
+
+        if (IsOwner(user))
+            return "Propietario titular";
+
+        return GetLabel(user.Role);
+    }
 }

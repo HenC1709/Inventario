@@ -360,14 +360,6 @@ public partial class MovementFormViewModel : ValidatableViewModel
         if (HasErrors || SelectedProduct == null || !TryParsePositiveQuantity(QuantityText, out var quantity))
             return;
 
-        if (ShowStoreCreditFields
-            && string.Equals(_currencyCode, "COP", StringComparison.OrdinalIgnoreCase)
-            && SelectedProduct.SalePrice * quantity < StoreCreditAccount.MinimumCopAmount)
-        {
-            FormError = "El monto mínimo para crédito propio es de $300.000 COP.";
-            return;
-        }
-
         var canonicalCreditDocument = string.Empty;
         if (ShowStoreCreditFields)
         {

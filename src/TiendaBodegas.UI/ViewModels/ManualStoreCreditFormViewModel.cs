@@ -126,9 +126,7 @@ public partial class ManualStoreCreditFormViewModel : ValidatableViewModel
 
     public string DocumentPlaceholder => CustomerDocumentPickerHelper.GetPlaceholder(SelectedDocumentType);
 
-    public string AmountPlaceholder => string.Equals(_currencyCode, "COP", StringComparison.OrdinalIgnoreCase)
-        ? "Mín. 300.000"
-        : "Ej. 300.000";
+    public string AmountPlaceholder => "Monto del crédito";
 
     public bool HasGeneralError => !string.IsNullOrWhiteSpace(GeneralError);
 
@@ -783,11 +781,6 @@ public partial class ManualStoreCreditFormViewModel : ValidatableViewModel
         if (!MonetaryInputParser.TryParsePositive(AmountText, _currencyCode, out amount))
         {
             error = "Ingrese un monto numérico mayor a 0.";
-        }
-        else if (string.Equals(_currencyCode, "COP", StringComparison.OrdinalIgnoreCase)
-                 && amount < StoreCreditAccount.MinimumCopAmount)
-        {
-            error = "El monto mínimo para crédito propio es de $300.000 COP.";
         }
         else
         {

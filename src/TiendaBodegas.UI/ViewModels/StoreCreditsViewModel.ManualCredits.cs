@@ -11,9 +11,7 @@ public partial class StoreCreditsViewModel
     public int ManualDocumentMaxLength => CustomerDocumentId.GetMaxDigits(SelectedManualDocumentType);
     public string ManualDocumentPlaceholder => CustomerDocumentPickerHelper.GetPlaceholder(SelectedManualDocumentType);
 
-    public string ManualAmountPlaceholder => string.Equals(CurrencyCode, "COP", StringComparison.OrdinalIgnoreCase)
-        ? "Mín. 300.000"
-        : "Ej. 300.000";
+    public string ManualAmountPlaceholder => "Monto del crédito";
 
     public string ManualInstallmentPreviewText
     {
@@ -32,11 +30,17 @@ public partial class StoreCreditsViewModel
 
     public string ToggleManualFormButtonText => IsManualCreditFormOpen ? "Ocultar formulario" : "+ Registrar crédito manual";
 
-    /// <summary>Opens the dedicated modal window for registering a standalone manual store credit.</summary>
+    /// <summary>Opens the legacy manual store credit window (restricted exclusively to the business owner).</summary>
     [RelayCommand]
     public void OpenManualCreditWindow()
     {
         ClearStatus();
+        if (!RolePermissions.IsOwnerAuthorized(_authService))
+        {
+            SetErrorStatus("Solo el propietario titular del negocio puede usar el registro manual de saldos históricos.");
+            return;
+        }
+
         var catalogProducts = _catalogService?.GetAllProducts();
         var stockByProductId = _inventoryService?
             .GetProductStockSummary()
@@ -80,13 +84,6 @@ public partial class StoreCreditsViewModel
         if (!MonetaryInputParser.TryParsePositive(ManualAmountText, CurrencyCode, out var amount))
         {
             SetErrorStatus("Ingrese un monto numérico mayor a 0.");
-            return;
-        }
-
-        if (string.Equals(CurrencyCode, "COP", StringComparison.OrdinalIgnoreCase)
-            && amount < StoreCreditAccount.MinimumCopAmount)
-        {
-            SetErrorStatus("El monto mínimo para crédito propio es de $300.000 COP.");
             return;
         }
 

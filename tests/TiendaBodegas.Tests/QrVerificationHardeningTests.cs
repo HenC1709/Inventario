@@ -193,11 +193,13 @@ public sealed class QrVerificationHardeningTests : IDisposable
     {
         var converter = new CurrencyAmountConverter();
 
-        var withPrefix = converter.Convert(new object[] { 1250000m, "COP" }, typeof(string), null, CultureInfo.InvariantCulture);
+        var defaultCop = converter.Convert(new object[] { 1250000m, "COP" }, typeof(string), null, CultureInfo.InvariantCulture);
         var withoutPrefix = converter.Convert(new object[] { 1250000m, "COP" }, typeof(string), "NoPrefix", CultureInfo.InvariantCulture);
+        var withPrefix = converter.Convert(new object[] { 1250000m, "COP" }, typeof(string), "WithPrefix", CultureInfo.InvariantCulture);
 
-        Assert.Equal("COP $1,250,000", withPrefix);
-        Assert.Equal("$1,250,000", withoutPrefix);
+        Assert.Equal("$1.250.000", defaultCop);
+        Assert.Equal("$1.250.000", withoutPrefix);
+        Assert.Equal("COP $1.250.000", withPrefix);
     }
 
     [Fact]

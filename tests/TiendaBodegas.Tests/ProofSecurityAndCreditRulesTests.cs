@@ -141,9 +141,13 @@ public class ProofSecurityAndCreditRulesTests : IDisposable
         var inventory = provider.GetRequiredService<IInventoryService>();
         var dispatchService = provider.GetRequiredService<IDispatchService>();
         var creditService = provider.GetRequiredService<IStoreCreditService>();
+        var customerCreditService = provider.GetRequiredService<ICustomerCreditService>();
 
         auth.RegisterInitialAdministrator("admin", "Admin", "clave123");
         settingsRepo.Save(new AppSettings("Tienda Colombia", "COP", 5));
+
+        var ana = customerCreditService.RegisterOrUpdateCustomer(new RegisterCustomerRequest("Ana Gómez", CustomerDocumentType.Cc, "1020304050"));
+        customerCreditService.OwnerSetCreditLimit(new OwnerSetCreditLimitCommand(ana.CustomerId, 1_000_000m));
 
         var product = catalog.CreateProduct("Televisor 43\"", "SKU-TV-43", "Electro", null, 200_000m, 150_000m, 2);
         inventory.RegisterEntry(product.Id, 10, "Stock inicial");
@@ -173,23 +177,31 @@ public class ProofSecurityAndCreditRulesTests : IDisposable
             SalePaymentMethod: PaymentMethodType.StoreCredit,
             CustomerDocument: "")));
 
-        // 2. Amounts below $300.000 COP rejected in manual credit, POS sale (1 x 150.000), and Dispatch.
+        // 2. Non-positive amounts rejected; any positive COP amount within authorized limits is accepted (no $300.000 floor).
         Assert.Throws<ArgumentOutOfRangeException>(() => creditService.CreateManualCredit(new CreateStoreCreditRequest(
             "Ana Gómez",
-            299_999m,
-            "Crédito bajo",
+            0m,
+            "Crédito en cero",
             CustomerDocument: "1020304050")));
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => inventory.RegisterMovement(new StockMovementRequest(
+        var smallManualCredit = creditService.CreateManualCredit(new CreateStoreCreditRequest(
+            "Ana Gómez",
+            150_000m,
+            "Crédito menor a 300k",
+            CustomerDocument: "1020304050"));
+        Assert.Equal(150_000m, smallManualCredit.OriginalAmount);
+
+        inventory.RegisterMovement(new StockMovementRequest(
             product.Id,
             MovementType.Exit,
             1,
-            "Venta menor al mínimo",
+            "Venta pequeña a crédito",
             PaymentMethodType.StoreCredit,
             CustomerName: "Ana Gómez",
-            CustomerDocument: "1020304050")));
+            CustomerDocument: "1020304050"));
+        Assert.Equal(9, inventory.GetTotalStockByProduct(product.Id));
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => dispatchService.CreatePendingDispatch(new CreateDispatchRequest(
+        var smallDispatch = dispatchService.CreatePendingDispatch(new CreateDispatchRequest(
             product.Id,
             1,
             "Ana Gómez",
@@ -197,7 +209,8 @@ public class ProofSecurityAndCreditRulesTests : IDisposable
             DispatchPaymentMethod.Prepaid,
             CustomShippingFee: 10_000m,
             SalePaymentMethod: PaymentMethodType.StoreCredit,
-            CustomerDocument: "1020304050")));
+            CustomerDocument: "1020304050"));
+        Assert.True(smallDispatch.Id > 0);
 
         // 3. Installment limits: Monthly max 12, Biweekly max 24.
         Assert.Throws<ArgumentOutOfRangeException>(() => creditService.CreateManualCredit(new CreateStoreCreditRequest(
@@ -334,12 +347,12 @@ public class ProofSecurityAndCreditRulesTests : IDisposable
         Assert.True(vm.IsErrorMessage);
         Assert.Contains("6 y 9 dígitos", vm.StatusMessage);
 
-        // Below $300.000 COP blocked in ViewModel.
+        // Zero or non-numeric amount blocked in ViewModel.
         vm.ManualCustomerDocument = "7654321";
-        vm.ManualAmountText = "250.000";
+        vm.ManualAmountText = "0";
         vm.CreateManualCredit();
         Assert.True(vm.IsErrorMessage);
-        Assert.Contains("300.000", vm.StatusMessage);
+        Assert.Contains("mayor a 0", vm.StatusMessage);
 
         // Valid grouped amount "$350.000" succeeds and stores canonical "PPT 7654321" + 350000 (not 350!).
         vm.ManualAmountText = "350.000";

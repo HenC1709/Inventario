@@ -5,7 +5,7 @@ using TiendaBodegas.UI.ViewModels;
 namespace TiendaBodegas.UI.Views;
 
 /// <summary>
-/// Modal window for catalog-backed store credit sales governed by owner-authorized credit lines.
+/// Compact commercial modal window for catalog-backed store credit sales governed by owner-authorized credit lines.
 /// </summary>
 public partial class CreditSaleWindow : Window
 {
@@ -17,13 +17,25 @@ public partial class CreditSaleWindow : Window
         _viewModel = viewModel;
         DataContext = viewModel;
         _viewModel.RequestClose += OnRequestClose;
-        Closed += (_, _) => _viewModel.RequestClose -= OnRequestClose;
+        _viewModel.RequestProductSearchFocus += OnRequestProductSearchFocus;
+        Closed += OnClosed;
+    }
+
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        _viewModel.RequestClose -= OnRequestClose;
+        _viewModel.RequestProductSearchFocus -= OnRequestProductSearchFocus;
     }
 
     private void OnRequestClose(bool confirmed)
     {
         DialogResult = confirmed;
         Close();
+    }
+
+    private void OnRequestProductSearchFocus()
+    {
+        ProductSearchTextBox.Focus();
     }
 
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -37,6 +49,15 @@ public partial class CreditSaleWindow : Window
         if (e.Key == Key.Enter)
         {
             _viewModel.LookupCustomerCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    private void ProductSearchTextBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            _viewModel.SubmitProductSearchCommand.Execute(null);
             e.Handled = true;
         }
     }

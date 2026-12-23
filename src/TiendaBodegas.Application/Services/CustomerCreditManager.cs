@@ -665,6 +665,14 @@ public sealed class CustomerCreditManager : ICustomerCreditService
 
         var remainingAfter = profile.AvailableCredit - calc.TotalFinanced;
         var blockReason = EvaluateSaleEligibility(settings, profile, lines.Count, subtotal, calc.TotalFinanced, stockError, currency);
+        var businessToday = CreditPricingCalculator.ResolveBusinessDate(settings.BusinessTimeZoneId, _utcNow());
+        var schedule = CreditPricingCalculator.BuildInstallmentSchedule(
+            businessToday,
+            calc.TotalFinanced,
+            request.InstallmentCount,
+            request.InstallmentFrequency,
+            currency);
+        decimal? minSubtotal = null;
 
         return new CreditSalePreviewDto(
             Customer: profile,
@@ -681,7 +689,11 @@ public sealed class CustomerCreditManager : ICustomerCreditService
             EquivalentAnnualRatePercent: calc.EquivalentAnnualRatePercent,
             RemainingCreditAfterSale: remainingAfter,
             CanConfirm: string.IsNullOrEmpty(blockReason),
-            BlockReason: blockReason);
+            BlockReason: blockReason,
+            FirstDueDate: schedule.Count > 0 ? schedule[0].DueDate : null,
+            FinalDueDate: schedule.Count > 0 ? schedule[^1].DueDate : null,
+            MinimumSubtotalRequired: minSubtotal,
+            InstallmentSchedule: schedule);
     }
 
     /// <inheritdoc />
@@ -701,6 +713,8 @@ public sealed class CustomerCreditManager : ICustomerCreditService
                 var nowUtc = _utcNow();
                 var nowLocal = DateTime.Now;
                 var settings = GetCurrentSettings();
+                var businessTimeZone = CreditPricingCalculator.ResolveTimeZone(settings.BusinessTimeZoneId);
+                var businessNow = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, businessTimeZone);
                 var currency = CurrencyFormatter.NormalizeCurrencyCode(settings.CurrencyCode);
                 var (actorGuid, actorName, actorRole) = ResolveCurrentActor();
                 EnsureActiveSessionActorInDb(actorGuid);
@@ -753,7 +767,7 @@ public sealed class CustomerCreditManager : ICustomerCreditService
                     notes: request.Notes,
                     createdByGuid: actorGuid,
                     createdByName: actorName,
-                    createdAt: nowLocal,
+                    createdAt: businessNow,
                     currencyCode: currency,
                     installmentCount: request.InstallmentCount,
                     installmentFrequency: request.InstallmentFrequency,
@@ -1127,9 +1141,6 @@ public sealed class CustomerCreditManager : ICustomerCreditService
 
         if (subtotal <= 0m)
             return "El subtotal de los productos seleccionados debe ser mayor a cero.";
-
-        if (string.Equals(currency, "COP", StringComparison.OrdinalIgnoreCase) && subtotal < StoreCreditAccount.MinimumCopAmount)
-            return "El monto mínimo de compra para crédito propio es de $300.000 COP.";
 
         if (totalFinanced > profile.AvailableCredit)
         {
