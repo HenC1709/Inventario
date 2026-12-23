@@ -29,6 +29,7 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
     private readonly ISettingsService? _settingsService;
     private readonly IAuthService? _authService;
     private readonly IStoreCreditRepository? _storeCreditRepository;
+    private readonly ICustomerCreditRepository? _customerCreditRepository;
 
     /// <summary>
     /// Initializes a new instance of <see cref="EmployeeAuditManager"/>.
@@ -41,7 +42,8 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
         IDispatchRepository? dispatchRepository = null,
         ISettingsService? settingsService = null,
         IAuthService? authService = null,
-        IStoreCreditRepository? storeCreditRepository = null)
+        IStoreCreditRepository? storeCreditRepository = null,
+        ICustomerCreditRepository? customerCreditRepository = null)
     {
         _userRepository = userRepository ?? throw new ArgumentNullException(nameof(userRepository));
         _movementRepository = movementRepository ?? throw new ArgumentNullException(nameof(movementRepository));
@@ -51,6 +53,7 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
         _settingsService = settingsService;
         _authService = authService;
         _storeCreditRepository = storeCreditRepository;
+        _customerCreditRepository = customerCreditRepository;
     }
 
     /// <inheritdoc />
@@ -356,6 +359,71 @@ public sealed class EmployeeAuditManager : IEmployeeAuditService
                 PreviousStock = mod.PreviousStock,
                 NewStock = mod.NewStock
             });
+        }
+
+        if (_customerCreditRepository != null)
+        {
+            var customersById = _customerCreditRepository.GetAllCustomers().ToDictionary(c => c.Id);
+            var govLogs = FilterByDate(
+                _customerCreditRepository.GetGovernanceAuditLogs(),
+                l => l.OccurredAtUtc.ToLocalTime(),
+                fromDate,
+                toDate);
+
+            foreach (var log in govLogs)
+            {
+                if (employeeGuid.HasValue && log.ActorGuid != employeeGuid.Value)
+                    continue;
+
+                var customerName = log.CustomerId.HasValue && customersById.TryGetValue(log.CustomerId.Value, out var cust)
+                    ? $"{cust.FullName} ({cust.CanonicalDocument})"
+                    : "Configuración de crédito";
+                var sku = log.StoreCreditAccountId.HasValue
+                    ? $"#CR-{log.StoreCreditAccountId.Value:0000}"
+                    : (log.RequestId.HasValue ? $"#SOL-{log.RequestId.Value:0000}" : "CR-GOV");
+
+                var actionLabel = log.EventType switch
+                {
+                    "CustomerCreated" => "Registro de cliente",
+                    "CustomerUpdated" => "Actualización de cliente",
+                    "RequestCreated" => "Solicitud de cupo creada",
+                    "RequestApproved" => "Autorización de crédito aprobada",
+                    "RequestRejected" => "Solicitud de crédito rechazada",
+                    "LineAuthorized" => "Línea de crédito autorizada",
+                    "LimitIncreaseScheduled" => "Aumento de cupo programado",
+                    "LimitIncreaseApplied" => "Aumento de cupo aplicado",
+                    "LimitReduced" => "Reducción de cupo aplicada",
+                    "LineSuspended" => "Línea de crédito suspendida",
+                    "LineReactivated" => "Línea de crédito reactivada",
+                    "FinancingConfigChanged" => "Cambio de tasa de financiación",
+                    "CreditSaleAuthorized" => "Venta a crédito autorizada",
+                    "UnauthorizedAttempt" => "Intento no autorizado bloqueado",
+                    "DelinquencyBlocked" => "Venta bloqueada por morosidad",
+                    "LimitExceededBlocked" => "Venta bloqueada por cupo insuficiente",
+                    _ => log.EventType
+                };
+
+                events.Add(new EmployeeAuditEventDto(
+                    Date: log.OccurredAtUtc.ToLocalTime(),
+                    ActorGuid: log.ActorGuid,
+                    ActorName: log.ActorName,
+                    Category: "Cartera",
+                    ActionLabel: actionLabel,
+                    ProductSku: sku,
+                    ProductName: customerName,
+                    QuantityDelta: 0,
+                    MonetaryAmount: null,
+                    Reference: $"#GOV-{log.Id:0000}",
+                    Notes: log.Notes)
+                {
+                    EventType = log.EventType,
+                    TransactionId = log.EventGuid.ToString("D"),
+                    CustomerName = customerName,
+                    CurrencyCode = string.IsNullOrWhiteSpace(log.CurrencyCode) ? null : log.CurrencyCode,
+                    RawNotes = log.Notes,
+                    StoreCreditAccountId = log.StoreCreditAccountId
+                });
+            }
         }
 
         IEnumerable<EmployeeAuditEventDto> filtered = events;

@@ -36,6 +36,7 @@ public sealed class DispatchStoreCreditSyncTests : IDisposable
         auth.RegisterInitialAdministrator("admin", "Admin", "admin123");
         var product = catalog.GetAllProducts().First();
 
+        CreditLineTestHelper.AuthorizeCustomerCredit(provider, "CC 1020304050", "Cliente Parcial", 10_000m);
         var order = dispatches.CreatePendingDispatch(new CreateDispatchRequest(
             product.Id,
             2,
@@ -97,6 +98,7 @@ public sealed class DispatchStoreCreditSyncTests : IDisposable
         var product = catalog.GetAllProducts().First();
         var initialStock = inventory.GetTotalStockByProduct(product.Id);
 
+        CreditLineTestHelper.AuthorizeCustomerCredit(provider, "PPT 7654321", "Cliente Pagado", 10_000m);
         var order = dispatches.CreatePendingDispatch(new CreateDispatchRequest(
             product.Id,
             1,
@@ -143,6 +145,7 @@ public sealed class DispatchStoreCreditSyncTests : IDisposable
         var product = catalog.GetAllProducts().First();
 
         // 1. Cannot manually cancel a credit linked to an active (non-stopped/non-returned) dispatch.
+        CreditLineTestHelper.AuthorizeCustomerCredit(provider, "CC 1020304050", "Cliente Envío Activo", 10_000m);
         var order = dispatches.CreatePendingDispatch(new CreateDispatchRequest(
             product.Id,
             1,

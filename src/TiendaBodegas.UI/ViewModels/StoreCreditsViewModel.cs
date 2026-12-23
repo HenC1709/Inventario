@@ -51,6 +51,7 @@ public partial class StoreCreditsViewModel : ObservableObject, IDisposable
     private readonly IPrinterService? _printerService;
     private readonly ICatalogService? _catalogService;
     private readonly IInventoryService? _inventoryService;
+    private readonly ICustomerCreditService? _customerCreditService;
     private readonly List<StoreCreditAccountDto> _allAccounts = new();
     private bool _isUpdatingFilters;
     private bool _hasLoadedSessionData;
@@ -80,6 +81,9 @@ public partial class StoreCreditsViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(SelectedOriginalFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedPaidFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedRemainingFormatted))]
+    [NotifyPropertyChangedFor(nameof(SelectedSubtotalFormatted))]
+    [NotifyPropertyChangedFor(nameof(SelectedFinancingLabel))]
+    [NotifyPropertyChangedFor(nameof(SelectedFinancingAmountFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedCustomerCreditBalanceFormatted))]
     [NotifyPropertyChangedFor(nameof(HasSelectedCustomerCreditBalance))]
     private StoreCreditAccountDto? _selectedAccount;
@@ -106,6 +110,9 @@ public partial class StoreCreditsViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(SelectedOriginalFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedPaidFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedRemainingFormatted))]
+    [NotifyPropertyChangedFor(nameof(SelectedSubtotalFormatted))]
+    [NotifyPropertyChangedFor(nameof(SelectedFinancingLabel))]
+    [NotifyPropertyChangedFor(nameof(SelectedFinancingAmountFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedCustomerCreditBalanceFormatted))]
     [NotifyPropertyChangedFor(nameof(ManualInstallmentPreviewText))]
     [NotifyPropertyChangedFor(nameof(ManualAmountPlaceholder))]
@@ -304,7 +311,8 @@ public partial class StoreCreditsViewModel : ObservableObject, IDisposable
         IAuthService? authService = null,
         IPrinterService? printerService = null,
         ICatalogService? catalogService = null,
-        IInventoryService? inventoryService = null)
+        IInventoryService? inventoryService = null,
+        ICustomerCreditService? customerCreditService = null)
     {
         _storeCreditService = storeCreditService;
         _dialogService = dialogService;
@@ -313,6 +321,7 @@ public partial class StoreCreditsViewModel : ObservableObject, IDisposable
         _printerService = printerService;
         _catalogService = catalogService;
         _inventoryService = inventoryService;
+        _customerCreditService = customerCreditService;
         _selectedStatusFilter = StatusFilters[0];
         _selectedManualInstallmentCount = InstallmentPickerHelper.RefreshCountOptions(
             ManualInstallmentCountOptions,
@@ -370,7 +379,9 @@ public partial class StoreCreditsViewModel : ObservableObject, IDisposable
         {
             _hasLoadedSessionData = false;
             CanCancelCredits = false;
+            IsOwner = false;
             ClearLoadedPortfolioData();
+            ClearGovernanceCollections();
             return;
         }
 
@@ -395,6 +406,7 @@ public partial class StoreCreditsViewModel : ObservableObject, IDisposable
         TotalCustomerCreditBalance = nonCancelledAccounts.Sum(a => a.CustomerCreditBalance);
 
         ApplyFilters();
+        LoadGovernanceData();
     }
 
     /// <summary>Clears cached credit accounts, KPIs, active forms, filters, permissions, and banners between user sessions.</summary>
@@ -438,6 +450,7 @@ public partial class StoreCreditsViewModel : ObservableObject, IDisposable
         SelectedManualFrequency = InstallmentFrequency.Monthly;
         SelectedManualInstallmentCount = 1;
         ManualNotes = string.Empty;
+        ResetGovernanceState();
     }
 
     private bool IsSessionAuthorized() =>

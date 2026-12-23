@@ -1,4 +1,5 @@
 using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Domain.Entities;
 using TiendaBodegas.Domain.Enums;
 
 namespace TiendaBodegas.Application.Services;
@@ -145,6 +146,50 @@ public static class RolePermissions
     {
         if (authService != null && authService.CurrentUser == null && authService.HasAnyUser())
             throw new InvalidOperationException($"Debe iniciar sesión para {actionDescription}.");
+    }
+
+    /// <summary>
+    /// Returns whether <paramref name="user"/> is the active business owner with exclusive credit governance authority.
+    /// Does not grant owner privileges merely for holding <see cref="UserRole.Administrator"/>.
+    /// </summary>
+    public static bool IsOwner(User? user) => user is { IsOwner: true, IsActive: true };
+
+    /// <summary>Returns whether <paramref name="user"/> may approve, reject, suspend, reactivate, or change customer credit limits.</summary>
+    public static bool CanAuthorizeCreditLines(User? user) => IsOwner(user);
+
+    /// <summary>Returns whether <paramref name="user"/> may modify store credit financing percentages and legal rate caps.</summary>
+    public static bool CanConfigureCreditFinancing(User? user) => IsOwner(user);
+
+    /// <summary>Returns whether the active session holds exclusive owner permissions, fail-closed once users exist.</summary>
+    public static bool IsOwnerAuthorized(IAuthService? authService)
+    {
+        if (authService == null)
+            return true;
+
+        if (authService.CurrentUser is { } user)
+            return IsOwner(user);
+
+        return !authService.HasAnyUser();
+    }
+
+    /// <summary>
+    /// Enforces exclusive business-owner authorization fail-closed.
+    /// Rejects sellers, non-owner administrators, inactive accounts, and unauthenticated callers.
+    /// </summary>
+    public static void EnsureOwner(IAuthService? authService, string actionDescription)
+    {
+        if (authService == null)
+            return;
+
+        if (authService.CurrentUser is { } user)
+        {
+            if (!IsOwner(user))
+                throw new InvalidOperationException($"Solo el propietario titular del negocio tiene permiso para {actionDescription}.");
+            return;
+        }
+
+        if (authService.HasAnyUser())
+            throw new InvalidOperationException($"Debe iniciar sesión como propietario titular del negocio para {actionDescription}.");
     }
 
     /// <summary>

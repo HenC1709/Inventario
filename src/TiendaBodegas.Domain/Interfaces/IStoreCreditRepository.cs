@@ -20,6 +20,21 @@ public interface IStoreCreditRepository
     /// <summary>Finds a store credit account linked to a specific dispatch order, if any.</summary>
     StoreCreditAccount? GetAccountByDispatchId(int dispatchId);
 
+    /// <summary>Finds an existing store credit account by its unique idempotency operation identifier.</summary>
+    StoreCreditAccount? GetAccountByOperationId(string operationId) =>
+        string.IsNullOrWhiteSpace(operationId)
+            ? null
+            : GetAllAccounts().FirstOrDefault(a => string.Equals(a.OperationId, operationId.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Returns all open store credit accounts belonging to the specified customer identity or canonical document.</summary>
+    IReadOnlyList<StoreCreditAccount> GetOpenAccountsByCustomer(int customerId, string canonicalDocument) =>
+        GetAllAccounts()
+            .Where(a => a.Status == StoreCreditStatus.Open
+                && ((customerId > 0 && a.CustomerId == customerId)
+                    || (!string.IsNullOrWhiteSpace(canonicalDocument)
+                        && string.Equals(a.CustomerDocument, canonicalDocument, StringComparison.OrdinalIgnoreCase))))
+            .ToList();
+
     /// <summary>Returns whether any store credit account references the specified stock movement identifier.</summary>
     bool ExistsAccountByMovementId(int movementId) =>
         GetAllAccounts().Any(a => a.MovementId == movementId);

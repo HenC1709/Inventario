@@ -21,6 +21,7 @@ public class DispatchManager : IDispatchService
     private readonly IStoreCreditRepository? _storeCreditRepository;
     private readonly IUnitOfWork? _unitOfWork;
     private readonly IProofStorageService? _proofStorageService;
+    private readonly ICustomerCreditService? _customerCreditService;
 
     /// <summary>
     /// Initializes a new instance of <see cref="DispatchManager"/>.
@@ -34,7 +35,8 @@ public class DispatchManager : IDispatchService
         IAuthService? authService = null,
         IStoreCreditRepository? storeCreditRepository = null,
         IUnitOfWork? unitOfWork = null,
-        IProofStorageService? proofStorageService = null)
+        IProofStorageService? proofStorageService = null,
+        ICustomerCreditService? customerCreditService = null)
     {
         _dispatchRepository = dispatchRepository ?? throw new ArgumentNullException(nameof(dispatchRepository));
         _productRepository = productRepository ?? throw new ArgumentNullException(nameof(productRepository));
@@ -45,6 +47,7 @@ public class DispatchManager : IDispatchService
         _storeCreditRepository = storeCreditRepository;
         _unitOfWork = unitOfWork;
         _proofStorageService = proofStorageService;
+        _customerCreditService = customerCreditService;
     }
 
     /// <inheritdoc />
@@ -177,9 +180,10 @@ public class DispatchManager : IDispatchService
                 ? subtotalAmount
                 : subtotalAmount + shippingFee;
 
+            AuthorizedCreditValidationResult? authorizedCredit = null;
             if (salePaymentMethod == PaymentMethodType.StoreCredit)
             {
-                _ = CustomerDocumentId.Parse(request.CustomerDocument, nameof(request));
+                var parsedDoc = CustomerDocumentId.Parse(request.CustomerDocument, nameof(request));
 
                 if (string.Equals(settings.CurrencyCode, "COP", StringComparison.OrdinalIgnoreCase)
                     && storeBillableBaseAmount < StoreCreditAccount.MinimumCopAmount)
@@ -190,6 +194,17 @@ public class DispatchManager : IDispatchService
                 }
 
                 InstallmentScheduleCatalog.Validate(request.CreditInstallmentCount, request.CreditInstallmentFrequency);
+
+                if (_customerCreditService != null)
+                {
+                    authorizedCredit = _customerCreditService.ValidateAndReserveForExternalCredit(
+                        parsedDoc.CanonicalValue,
+                        storeBillableBaseAmount,
+                        request.CreditInstallmentCount,
+                        request.CreditInstallmentFrequency,
+                        settings.CurrencyCode,
+                        "Dispatch");
+                }
             }
             var commissionPercent = settings.GetCommissionPercent(salePaymentMethod);
             var breakdown = PaymentMethodCatalog.CalculateFeeBreakdown(
@@ -277,13 +292,15 @@ public class DispatchManager : IDispatchService
             if (salePaymentMethod == PaymentMethodType.StoreCredit && _storeCreditRepository != null)
             {
                 var creditAccount = new StoreCreditAccount(
-                    customerName: recipient,
-                    originalAmount: order.TotalAmount,
+                    customerName: authorizedCredit?.CustomerName ?? recipient,
+                    originalAmount: authorizedCredit?.TotalFinancedAmount ?? order.TotalAmount,
                     productSummary: $"{order.Quantity} x {order.ProductName} (Envío #ENV-{order.Id:0000})",
                     movementId: movement.Id,
                     dispatchId: order.Id,
-                    customerDocument: request.CustomerDocument,
-                    customerPhone: request.CustomerPhone,
+                    customerDocument: authorizedCredit?.CanonicalDocument ?? request.CustomerDocument,
+                    customerPhone: !string.IsNullOrWhiteSpace(request.CustomerPhone)
+                        ? request.CustomerPhone
+                        : (authorizedCredit?.CustomerPhone ?? string.Empty),
                     dueDate: null,
                     notes: request.Notes,
                     createdByGuid: actorGuid,
@@ -291,7 +308,11 @@ public class DispatchManager : IDispatchService
                     createdAt: order.CreatedAt,
                     currencyCode: settings.CurrencyCode,
                     installmentCount: request.CreditInstallmentCount,
-                    installmentFrequency: request.CreditInstallmentFrequency);
+                    installmentFrequency: request.CreditInstallmentFrequency,
+                    customerId: authorizedCredit?.CustomerId,
+                    subtotalAmount: authorizedCredit?.SubtotalAmount,
+                    financingPercent: authorizedCredit?.AppliedFinancingPercent ?? 0m,
+                    financingAmount: authorizedCredit?.FinancingAmount ?? 0m);
                 _storeCreditRepository.AddAccount(creditAccount);
             }
 

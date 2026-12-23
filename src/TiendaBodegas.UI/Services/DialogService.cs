@@ -176,6 +176,19 @@ public class DialogService : IDialogService
     }
 
     /// <summary>
+    /// Opens <see cref="CreditSaleWindow"/> modally over the main window.
+    /// </summary>
+    public bool ShowCreditSaleForm(CreditSaleFormViewModel viewModel)
+    {
+        var window = new CreditSaleWindow(viewModel)
+        {
+            Owner = System.Windows.Application.Current?.MainWindow
+        };
+
+        return window.ShowDialog() == true;
+    }
+
+    /// <summary>
     /// Opens <see cref="ManualStoreCreditWindow"/> modally over the main window.
     /// </summary>
     public bool ShowManualStoreCreditForm(ManualStoreCreditFormViewModel viewModel)

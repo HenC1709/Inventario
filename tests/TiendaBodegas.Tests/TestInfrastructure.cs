@@ -4,6 +4,8 @@ using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Domain.Entities;
+using TiendaBodegas.Domain.Enums;
 using TiendaBodegas.UI;
 using TiendaBodegas.UI.Services;
 using Xunit;
@@ -172,5 +174,28 @@ internal static class TestServiceCollectionExtensions
     {
         services.AddSingleton<IExchangeRateService, StubExchangeRateService>();
         return services;
+    }
+}
+
+internal static class CreditLineTestHelper
+{
+    /// <summary>
+    /// Registers or updates a customer and authorizes an active credit line using the signed-in owner account.
+    /// </summary>
+    public static CustomerCreditProfileDto AuthorizeCustomerCredit(
+        IServiceProvider provider,
+        string document,
+        string fullName,
+        decimal limit = 5_000_000m,
+        string phone = "")
+    {
+        var creditService = provider.GetRequiredService<ICustomerCreditService>();
+        if (!CustomerDocumentId.TryParse(document, out var parsed, out var error))
+            throw new ArgumentException($"Documento inválido para helper de prueba: {document} ({error})", nameof(document));
+
+        var customer = creditService.RegisterOrUpdateCustomer(
+            new RegisterCustomerRequest(fullName, parsed.Type, parsed.Number, phone, string.Empty));
+        return creditService.OwnerSetCreditLimit(
+            new OwnerSetCreditLimitCommand(customer.CustomerId, limit, "Cupo autorizado en prueba"));
     }
 }

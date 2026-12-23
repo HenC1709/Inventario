@@ -41,11 +41,13 @@ public static class DependencyInjection
         services.AddSingleton<IMarketComboRepository, SqliteMarketComboRepository>();
         services.AddSingleton<IDispatchRepository, SqliteDispatchRepository>();
         services.AddSingleton<IStoreCreditRepository, SqliteStoreCreditRepository>();
+        services.AddSingleton<ICustomerCreditRepository, SqliteCustomerCreditRepository>();
         services.AddSingleton<ICashClosureRepository, SqliteCashClosureRepository>();
         services.AddSingleton<ISettingsRepository, SqliteSettingsRepository>();
         services.AddSingleton<IExchangeRateService, DailyExchangeRateService>();
         services.AddSingleton<IInventoryService, InventoryManager>();
         services.AddSingleton<IDispatchService, DispatchManager>();
+        services.AddSingleton<ICustomerCreditService, CustomerCreditManager>();
         services.AddSingleton<IStoreCreditService, StoreCreditManager>();
         services.AddSingleton<ICashClosureService, CashClosureManager>();
         services.AddSingleton<IEmployeeAuditService, EmployeeAuditManager>();

@@ -22,6 +22,7 @@ public class StoreCreditManager : IStoreCreditService
     private readonly IQrSigningKeyProvider? _signingKeyProvider;
     private readonly IProductRepository? _productRepository;
     private readonly IStockMovementRepository? _movementRepository;
+    private readonly ICustomerCreditService? _customerCreditService;
 
     /// <summary>Initializes a new instance of <see cref="StoreCreditManager"/>.</summary>
     public StoreCreditManager(
@@ -32,7 +33,8 @@ public class StoreCreditManager : IStoreCreditService
         IDispatchRepository? dispatchRepository = null,
         IQrSigningKeyProvider? signingKeyProvider = null,
         IProductRepository? productRepository = null,
-        IStockMovementRepository? movementRepository = null)
+        IStockMovementRepository? movementRepository = null,
+        ICustomerCreditService? customerCreditService = null)
     {
         _creditRepository = creditRepository ?? throw new ArgumentNullException(nameof(creditRepository));
         _authService = authService;
@@ -42,13 +44,24 @@ public class StoreCreditManager : IStoreCreditService
         _signingKeyProvider = signingKeyProvider;
         _productRepository = productRepository;
         _movementRepository = movementRepository;
+        _customerCreditService = customerCreditService;
     }
 
     /// <inheritdoc />
     public StoreCreditAccountDto CreateManualCredit(CreateStoreCreditRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        RolePermissions.EnsureAuthenticated(_authService, "registrar créditos propios");
+        try
+        {
+            RolePermissions.EnsureOwner(_authService, "registrar créditos manuales de saldo");
+        }
+        catch (InvalidOperationException)
+        {
+            _customerCreditService?.RecordUnauthorizedAttempt(
+                "registrar crédito manual de saldo",
+                notes: $"Cliente: {request.CustomerName} ({request.CustomerDocument}), monto: {request.OriginalAmount}");
+            throw;
+        }
 
         return ExecuteInTransaction(() =>
         {
@@ -74,7 +87,8 @@ public class StoreCreditManager : IStoreCreditService
                 createdByName: actorName,
                 currencyCode: activeCurrency,
                 installmentCount: request.InstallmentCount,
-                installmentFrequency: request.InstallmentFrequency);
+                installmentFrequency: request.InstallmentFrequency,
+                isLegacyManual: true);
 
             _creditRepository.AddAccount(account);
 
@@ -1079,7 +1093,12 @@ public class StoreCreditManager : IStoreCreditService
             account.InstallmentFrequency,
             account.SettledAt,
             account.CustomerCreditBalance,
-            account.CurrencyCode);
+            account.CurrencyCode,
+            account.CustomerId,
+            account.SubtotalAmount,
+            account.FinancingPercent,
+            account.FinancingAmount,
+            account.IsLegacyManual);
     }
 
     private static StoreCreditPaymentDto ToPaymentDto(StoreCreditPayment payment, bool isReversed)

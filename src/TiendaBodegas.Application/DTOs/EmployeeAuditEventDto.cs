@@ -137,6 +137,20 @@ public sealed record EmployeeAuditEventDto(
                         return "Liquidación";
                     case "CreditBalanceRefund":
                         return "Devolución saldo";
+                    case "UnauthorizedAttempt":
+                        return "Intento no autorizado";
+                    case "LineSuspended":
+                        return "Suspensión crédito";
+                    case "LimitReduced":
+                        return "Reducción cupo";
+                    case "FinancingConfigChanged":
+                        return "Cambio financiación";
+                    case "RequestRejected":
+                        return "Rechazo crédito";
+                    case "DelinquencyBlocked":
+                        return "Bloqueo mora";
+                    case "LimitExceededBlocked":
+                        return "Cupo excedido";
                 }
             }
 
@@ -184,7 +198,7 @@ public sealed record EmployeeAuditEventDto(
     {
         get
         {
-            if (EventType is "Cancellation" or "Refund"
+            if (EventType is "Cancellation" or "Refund" or "UnauthorizedAttempt" or "LineSuspended" or "RequestRejected" or "DelinquencyBlocked" or "LimitExceededBlocked"
                 || string.Equals(ActionLabel, "Envío detenido", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(ActionLabel, "Devolución de envío", StringComparison.OrdinalIgnoreCase)
                 || ActionLabel.Contains("Anulación", StringComparison.OrdinalIgnoreCase)
@@ -194,7 +208,7 @@ public sealed record EmployeeAuditEventDto(
                 return "Cancellation";
             }
 
-            if (EventType is "Reversal" or "Reactivation" or "CreditBalanceRefund"
+            if (EventType is "Reversal" or "Reactivation" or "CreditBalanceRefund" or "LimitReduced" or "FinancingConfigChanged"
                 || ActionLabel.Contains("Reversión", StringComparison.OrdinalIgnoreCase)
                 || ActionLabel.Contains("Reactivación", StringComparison.OrdinalIgnoreCase)
                 || ActionLabel.Contains("Devolución saldo a favor", StringComparison.OrdinalIgnoreCase))

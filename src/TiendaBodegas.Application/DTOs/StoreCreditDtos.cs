@@ -28,10 +28,18 @@ public sealed record StoreCreditAccountDto(
     InstallmentFrequency InstallmentFrequency = InstallmentFrequency.Monthly,
     DateTime? SettledAt = null,
     decimal CustomerCreditBalance = 0m,
-    string CurrencyCode = "")
+    string CurrencyCode = "",
+    int? CustomerId = null,
+    decimal? SubtotalAmount = null,
+    decimal FinancingPercent = 0m,
+    decimal FinancingAmount = 0m,
+    bool IsLegacyManual = false)
 {
     /// <summary>Gets the formatted account folio (for example, <c>#CR-0001</c>).</summary>
     public string FolioCode => $"#CR-{Id:0000}";
+
+    /// <summary>Gets whether this credit has an explicit subtotal + financing snapshot.</summary>
+    public bool HasFinancingBreakdown => SubtotalAmount.HasValue;
 
     /// <summary>Gets the formatted installment plan label (for example, <c>6 cuotas mensuales</c>).</summary>
     public string InstallmentPlanLabel => InstallmentScheduleCatalog.FormatPlan(InstallmentCount, InstallmentFrequency);
@@ -41,10 +49,12 @@ public sealed record StoreCreditAccountDto(
         ? Math.Round(OriginalAmount / InstallmentCount, 2, MidpointRounding.AwayFromZero)
         : OriginalAmount;
 
-    /// <summary>Gets the origin tag linking the credit to a sale, dispatch, or manual balance.</summary>
+    /// <summary>Gets the origin tag linking the credit to an authorized credit sale, dispatch, or legacy manual balance.</summary>
     public string OriginLabel => DispatchId.HasValue
         ? $"Envío #ENV-{DispatchId.Value:0000}"
-        : (MovementId.HasValue ? $"Venta #V-{MovementId.Value:0000}" : "Saldo manual");
+        : (MovementId.HasValue
+            ? $"Venta #V-{MovementId.Value:0000}"
+            : (IsLegacyManual ? "Saldo manual histórico" : "Venta a crédito"));
 
     /// <summary>Gets whether the account is still open and past its due date.</summary>
     public bool IsOverdue => Status == StoreCreditStatus.Open

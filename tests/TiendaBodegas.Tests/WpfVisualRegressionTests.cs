@@ -5,7 +5,9 @@ using System.Windows.Media;
 using Microsoft.Extensions.DependencyInjection;
 using TiendaBodegas.Application.DTOs;
 using TiendaBodegas.Application.Interfaces;
+using TiendaBodegas.Domain.Entities;
 using TiendaBodegas.Domain.Enums;
+using TiendaBodegas.Domain.Interfaces;
 using TiendaBodegas.UI;
 using TiendaBodegas.UI.Behaviors;
 using TiendaBodegas.UI.Services;
@@ -443,6 +445,183 @@ public sealed class WpfVisualRegressionTests : IDisposable
     }
 
     /// <summary>
+    /// Materializes <see cref="CreditSaleWindow"/> across every credit-line visual state (not found, no line, pending,
+    /// suspended, delinquent, active within limit, exceeding limit), <see cref="StoreCreditsView"/> across all 3 tabs,
+    /// and <see cref="SettingsView"/> owner-only financing card in both Light and Dark themes at 1280x800 and 960x700.
+    /// </summary>
+    [Fact]
+    public void CreditLinesAndCreditSaleModal_MaterializeAllVisualStates_InLightAndDarkThemes()
+    {
+        using var provider = BuildPopulatedProvider();
+        var auth = provider.GetRequiredService<IAuthService>();
+        var users = provider.GetRequiredService<IUserService>();
+        var catalog = provider.GetRequiredService<ICatalogService>();
+        var inventory = provider.GetRequiredService<IInventoryService>();
+        var settings = provider.GetRequiredService<ISettingsService>();
+        var creditService = provider.GetRequiredService<ICustomerCreditService>();
+        var storeCredits = provider.GetRequiredService<IStoreCreditService>();
+        var creditRepo = provider.GetRequiredService<IStoreCreditRepository>();
+
+        users.CreateUser("emp_visual", "Sofía Vendedora", "VendeSegura1!", UserRole.Seller);
+        creditService.UpdateCreditFinancingSettings(new UpdateCreditFinancingSettingsCommand(1.5m, 29.27m, 0, "America/Bogota"));
+
+        // Prepare diverse customer profiles for every UI state.
+        var noLineCustomer = creditService.RegisterOrUpdateCustomer(new RegisterCustomerRequest("Sin Cupo", CustomerDocumentType.Cc, "10100001"));
+        var pendingCustomer = creditService.RegisterOrUpdateCustomer(new RegisterCustomerRequest("Con Solicitud", CustomerDocumentType.Cc, "10100002"));
+        creditService.SubmitAuthorizationRequest(new SubmitCreditAuthorizationRequest(pendingCustomer.CustomerId, 500m, "Cliente frecuente"));
+
+        var suspendedCustomer = creditService.RegisterOrUpdateCustomer(new RegisterCustomerRequest("Cliente Suspendido", CustomerDocumentType.Cc, "10100003"));
+        creditService.OwnerSetCreditLimit(new OwnerSetCreditLimitCommand(suspendedCustomer.CustomerId, 500m));
+        creditService.SuspendCreditLine(new SuspendCreditLineCommand(suspendedCustomer.CustomerId, "Revisión de cartera"));
+
+        var delinquentCustomer = creditService.RegisterOrUpdateCustomer(new RegisterCustomerRequest("Cliente Mora", CustomerDocumentType.Cc, "10100004"));
+        creditService.OwnerSetCreditLimit(new OwnerSetCreditLimitCommand(delinquentCustomer.CustomerId, 500m));
+        creditRepo.AddAccount(new StoreCreditAccount(
+            customerName: "Cliente Mora",
+            originalAmount: 100m,
+            productSummary: "Saldo vencido",
+            customerDocument: "CC 10100004",
+            createdAt: DateTime.Today.AddMonths(-2),
+            currencyCode: "USD",
+            installmentCount: 1,
+            installmentFrequency: InstallmentFrequency.Monthly,
+            customerId: delinquentCustomer.CustomerId,
+            subtotalAmount: 100m));
+
+        var tightLimitCustomer = creditService.RegisterOrUpdateCustomer(new RegisterCustomerRequest("Cupo Ajustado", CustomerDocumentType.Cc, "10100005"));
+        creditService.OwnerSetCreditLimit(new OwnerSetCreditLimitCommand(tightLimitCustomer.CustomerId, 15m));
+
+        var firstProduct = catalog.GetAllProducts().First();
+        creditService.CreateAuthorizedCreditSale(new CreateAuthorizedCreditSaleRequest(
+            CustomerId: creditService.LookupCustomerByCanonicalDocument("CC 1020304050")!.CustomerId,
+            Items: [new CreditSaleItemRequest(firstProduct.Id, 1)],
+            InstallmentCount: 3,
+            InstallmentFrequency: InstallmentFrequency.Monthly,
+            Notes: "Venta financiada visual",
+            OperationId: "OP-VIS-1"));
+
+        WpfTestResources.RunOnAppSta(() =>
+        {
+            var previousReducedMotion = AnimationHelper.ReducedMotionOverride;
+            AnimationHelper.ReducedMotionOverride = true;
+            try
+            {
+                var appResources = System.Windows.Application.Current!.Resources;
+
+                // 1. CreditSaleWindow across every visual state in Light & Dark themes.
+                var saleVm = new CreditSaleFormViewModel(creditService, catalog, inventory, "USD");
+                var saleWindow = new CreditSaleWindow(saleVm);
+                try
+                {
+                    foreach (var isDark in new[] { false, true })
+                    {
+                        ThemeService.ApplyPalette(appResources, isDark);
+
+                        // Not found state -> inline registration panel
+                        saleVm.SelectedDocumentType = CustomerDocumentType.Cc;
+                        saleVm.DocumentNumberText = "10999999";
+                        saleVm.LookupCustomerCommand.Execute(null);
+                        Assert.True(saleVm.ShowNewCustomerForm);
+                        MeasureAndLayout(saleWindow, width: 740, height: 760);
+
+                        // No line + open request form
+                        saleVm.DocumentNumberText = noLineCustomer.DocumentNumber;
+                        saleVm.LookupCustomerCommand.Execute(null);
+                        saleVm.ToggleRequestFormCommand.Execute(null);
+                        Assert.True(saleVm.ShowRequestForm);
+                        MeasureAndLayout(saleWindow, width: 740, height: 760);
+
+                        // Pending request
+                        saleVm.DocumentNumberText = pendingCustomer.DocumentNumber;
+                        saleVm.LookupCustomerCommand.Execute(null);
+                        Assert.True(saleVm.FoundCustomer!.HasPendingRequest);
+                        MeasureAndLayout(saleWindow, width: 740, height: 760);
+
+                        // Suspended
+                        saleVm.DocumentNumberText = suspendedCustomer.DocumentNumber;
+                        saleVm.LookupCustomerCommand.Execute(null);
+                        Assert.Equal("Danger", saleVm.CustomerStatusTone);
+                        MeasureAndLayout(saleWindow, width: 740, height: 760);
+
+                        // Delinquent
+                        saleVm.DocumentNumberText = delinquentCustomer.DocumentNumber;
+                        saleVm.LookupCustomerCommand.Execute(null);
+                        Assert.True(saleVm.FoundCustomer!.IsDelinquent);
+                        MeasureAndLayout(saleWindow, width: 740, height: 760);
+
+                        // Authorized with cart exceeding limit, then within limit
+                        saleVm.DocumentNumberText = tightLimitCustomer.DocumentNumber;
+                        saleVm.LookupCustomerCommand.Execute(null);
+                        saleVm.CartItems.Clear();
+                        saleVm.SelectedCatalogProduct = saleVm.AvailableCatalogProducts.First();
+                        saleVm.QuantityToAddText = "5";
+                        saleVm.AddItemCommand.Execute(null);
+                        Assert.True(saleVm.ExceedsAvailableCredit);
+                        Assert.False(saleVm.CanConfirmSale);
+                        MeasureAndLayout(saleWindow, width: 740, height: 760);
+
+                        saleVm.DocumentNumberText = "1020304050";
+                        saleVm.LookupCustomerCommand.Execute(null);
+                        Assert.True(saleVm.CanConfirmSale);
+                        MeasureAndLayout(saleWindow, width: 740, height: 760);
+                    }
+                }
+                finally
+                {
+                    saleWindow.Close();
+                }
+
+                // 2. StoreCreditsView across all 3 governance tabs in Light & Dark themes (1280x800 and 960x700).
+                var storeCreditsVm = provider.GetRequiredService<StoreCreditsViewModel>();
+                storeCreditsVm.LoadData();
+                Assert.True(storeCreditsVm.IsOwner);
+                var storeCreditsView = new StoreCreditsView { DataContext = storeCreditsVm };
+
+                foreach (var isDark in new[] { false, true })
+                {
+                    ThemeService.ApplyPalette(appResources, isDark);
+                    foreach (var tab in new[] { "0", "1", "2" })
+                    {
+                        storeCreditsVm.SelectSectionCommand.Execute(tab);
+                        MeasureAndLayout(storeCreditsView, width: 1280, height: 800);
+                        MeasureAndLayout(storeCreditsView, width: 960, height: 700);
+                    }
+                }
+
+                // 3. SettingsView Owner financing card visible for Owner and hidden for Seller.
+                var settingsVm = provider.GetRequiredService<SettingsViewModel>();
+                settingsVm.LoadData();
+                Assert.True(settingsVm.ShowCreditFinancingSettings);
+                var settingsView = new SettingsView { DataContext = settingsVm };
+
+                foreach (var isDark in new[] { false, true })
+                {
+                    ThemeService.ApplyPalette(appResources, isDark);
+                    settingsVm.CreditMonthlyRateText = "1.5";
+                    Assert.False(settingsVm.IsCreditRateAboveLegalCap);
+                    MeasureAndLayout(settingsView, width: 1280, height: 800);
+                    MeasureAndLayout(settingsView, width: 960, height: 700);
+
+                    settingsVm.CreditMonthlyRateText = "3.0";
+                    Assert.True(settingsVm.IsCreditRateAboveLegalCap);
+                    MeasureAndLayout(settingsView, width: 1280, height: 800);
+                }
+
+                auth.Logout();
+                auth.Login("emp_visual", "VendeSegura1!");
+                settingsVm.LoadData();
+                Assert.False(settingsVm.ShowCreditFinancingSettings);
+                MeasureAndLayout(settingsView, width: 1280, height: 800);
+            }
+            finally
+            {
+                ThemeService.ApplyPalette(System.Windows.Application.Current!.Resources, isDark: false);
+                AnimationHelper.ReducedMotionOverride = previousReducedMotion;
+            }
+        });
+    }
+
+    /// <summary>
     /// Materializes <see cref="AuditView"/> across all three tabs (Activity Log, By Employee, Critical Operations),
     /// active filter chips, search clear button, and detail drawer in both Light and Dark themes,
     /// and verifies WCAG AA contrast ratios for the refined warm-stone Light palette.
@@ -647,6 +826,7 @@ public sealed class WpfVisualRegressionTests : IDisposable
         inventory.RegisterMovement(new StockMovementRequest(
             firstProduct.Id, MovementType.Exit, 2, "Venta efectivo de prueba",
             PaymentMethod: PaymentMethodType.Cash));
+        CreditLineTestHelper.AuthorizeCustomerCredit(provider, "CC 1020304050", "Cliente Prueba", 10_000m);
         inventory.RegisterMovement(new StockMovementRequest(
             firstProduct.Id, MovementType.Exit, 2, "Venta crédito de prueba",
             PaymentMethod: PaymentMethodType.StoreCredit,

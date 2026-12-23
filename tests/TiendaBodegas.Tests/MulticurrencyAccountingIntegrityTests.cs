@@ -120,6 +120,7 @@ public sealed class MulticurrencyAccountingIntegrityTests : IDisposable
             PaymentReference: "ADDI-100"));
 
         // 2. Store credit sale: 2 units @ $10 USD = $20 USD, with $5 USD partial payment -> $15 USD remaining.
+        CreditLineTestHelper.AuthorizeCustomerCredit(provider, "CC 1020304050", "Lucía Pérez", 10_000m);
         inventory.RegisterMovement(new StockMovementRequest(
             ProductId: product.Id,
             MovementType: MovementType.Exit,

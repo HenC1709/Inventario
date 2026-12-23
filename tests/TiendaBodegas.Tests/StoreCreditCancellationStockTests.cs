@@ -202,6 +202,7 @@ public class StoreCreditCancellationStockTests : IDisposable
         Assert.Equal(7, inventory.GetTotalStockByProduct(product.Id));
 
         // 3. Credit linked to an active dispatch cannot be cancelled from Cartera.
+        CreditLineTestHelper.AuthorizeCustomerCredit(provider, "CC 1055667788", "Cliente Envío", 10_000m);
         var dispatch = dispatches.CreatePendingDispatch(new CreateDispatchRequest(
             ProductId: product.Id,
             Quantity: 2,

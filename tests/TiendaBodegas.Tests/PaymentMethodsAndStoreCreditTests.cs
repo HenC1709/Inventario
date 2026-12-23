@@ -206,6 +206,8 @@ public class PaymentMethodsAndStoreCreditTests : IDisposable
                 PaymentMethodType.StoreCredit,
                 CustomerName: "")));
 
+        CreditLineTestHelper.AuthorizeCustomerCredit(provider, "CC 10203040", "Carlos Méndez", 10_000m, "3001112233");
+
         inventoryService.RegisterMovement(new StockMovementRequest(
             product.Id,
             MovementType.Exit,
@@ -274,13 +276,20 @@ public class PaymentMethodsAndStoreCreditTests : IDisposable
         Assert.Equal(0m, settled.RemainingBalance);
         Assert.Equal(2, storeCreditService.GetPayments(account.Id).Count);
 
-        // Manual credit can be cancelled by Administrator.
+        // Manual legacy credit creation is owner-exclusive; sellers are rejected cleanly.
+        Assert.Throws<InvalidOperationException>(() =>
+            storeCreditService.CreateManualCredit(new CreateStoreCreditRequest(
+                "María López",
+                25m,
+                "Saldo cuaderno",
+                CustomerDocument: "1098765432")));
+
+        authService.Login("admin", "admin123");
         var manual = storeCreditService.CreateManualCredit(new CreateStoreCreditRequest(
             "María López",
             25m,
             "Saldo cuaderno",
             CustomerDocument: "1098765432"));
-        authService.Login("admin", "admin123");
         var cancelled = storeCreditService.CancelCredit(manual.Id, "Error de digitación");
         Assert.Equal(StoreCreditStatus.Cancelled, cancelled.Status);
         Assert.Equal(0m, cancelled.RemainingBalance);
@@ -321,6 +330,8 @@ public class PaymentMethodsAndStoreCreditTests : IDisposable
         Assert.True(addiOrder.CommissionAmount > 0m);
         Assert.True(addiOrder.FeeAddedToCustomer);
         Assert.Equal(addiOrder.SubtotalAmount + addiOrder.ShippingFee + addiOrder.CommissionAmount, addiOrder.TotalAmount);
+
+        CreditLineTestHelper.AuthorizeCustomerCredit(provider, "CC 1020304050", "Andrés Ruiz", 10_000m, "3112223344");
 
         // StoreCredit dispatch creates linked Cartera account without mandatory reference.
         var creditOrder = dispatchService.CreatePendingDispatch(new CreateDispatchRequest(
@@ -372,18 +383,31 @@ public class PaymentMethodsAndStoreCreditTests : IDisposable
             new StubDialogService(),
             settingsService: settingsService);
 
+        // Quick barcode sales must not expose StoreCredit (authorized credit sales use the dedicated flow).
+        Assert.DoesNotContain(scannerVm.PaymentMethods, m => m.Method == PaymentMethodType.StoreCredit);
+
         scannerVm.ScannedInputText = product.SKU;
         scannerVm.ScanCode();
         Assert.True(scannerVm.IsFoundResult);
 
-        scannerVm.SelectedPaymentMethod = PaymentMethodType.StoreCredit;
-        scannerVm.QuickCustomerName = "Pedro Gómez";
-        scannerVm.QuickCustomerDocument = "1020304050";
+        scannerVm.SelectedPaymentMethod = PaymentMethodType.Transfer;
+        scannerVm.QuickPaymentReference = "TRF-SCAN-01";
         scannerVm.ActionQuantity = 1;
         scannerVm.RegisterSale();
 
         Assert.True(scannerVm.DidModifyInventory);
         Assert.False(scannerVm.IsErrorMessage);
+
+        // Authorize customer line and register an authorized StoreCredit sale for audit and thermal ticket coverage.
+        CreditLineTestHelper.AuthorizeCustomerCredit(provider, "CC 1020304050", "Pedro Gómez", 10_000m);
+        inventoryService.RegisterMovement(new StockMovementRequest(
+            product.Id,
+            MovementType.Exit,
+            1,
+            "Venta crédito autorizada",
+            PaymentMethodType.StoreCredit,
+            CustomerName: "Pedro Gómez",
+            CustomerDocument: "1020304050"));
 
         var credit = Assert.Single(storeCreditService.GetAccounts());
         Assert.Equal("Pedro Gómez", credit.CustomerName);

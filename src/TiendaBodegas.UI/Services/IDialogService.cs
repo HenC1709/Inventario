@@ -58,6 +58,11 @@ public interface IDialogService
     bool ShowDispatchTicketForm(DispatchTicketFormViewModel viewModel) => false;
 
     /// <summary>
+    /// Opens the authorized credit sale modal window and returns whether the credit sale was confirmed.
+    /// </summary>
+    bool ShowCreditSaleForm(CreditSaleFormViewModel viewModel) => false;
+
+    /// <summary>
     /// Opens the manual store credit modal window and returns whether the credit was created.
     /// </summary>
     bool ShowManualStoreCreditForm(ManualStoreCreditFormViewModel viewModel) => false;

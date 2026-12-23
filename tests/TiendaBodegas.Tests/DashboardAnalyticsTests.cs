@@ -268,6 +268,7 @@ public sealed class DashboardAnalyticsTests : IDisposable
         dispatches.StopDispatch(stoppedDispatch.Id, "Comprobante falso");
 
         // 4. Cancelled store credit sale: 4 * 20 = 80 (excluded).
+        CreditLineTestHelper.AuthorizeCustomerCredit(provider, "CC 1020304050", "Cliente Anulado", 10_000m);
         inventory.RegisterMovement(new StockMovementRequest(
             product.Id, MovementType.Exit, 4, "Venta a crédito",
             PaymentMethod: PaymentMethodType.StoreCredit,

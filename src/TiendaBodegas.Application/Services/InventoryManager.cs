@@ -22,6 +22,7 @@ public class InventoryManager : IInventoryService
     private readonly IUnitOfWork? _unitOfWork;
     private readonly IMarketComboRepository? _marketComboRepository;
     private readonly IDispatchRepository? _dispatchRepository;
+    private readonly ICustomerCreditService? _customerCreditService;
 
     /// <summary>
     /// Initializes a new instance of <see cref="InventoryManager"/>.
@@ -36,7 +37,8 @@ public class InventoryManager : IInventoryService
         IStoreCreditRepository? storeCreditRepository = null,
         IUnitOfWork? unitOfWork = null,
         IMarketComboRepository? marketComboRepository = null,
-        IDispatchRepository? dispatchRepository = null)
+        IDispatchRepository? dispatchRepository = null,
+        ICustomerCreditService? customerCreditService = null)
     {
         _movementRepository = movementRepository;
         _productRepository = productRepository;
@@ -48,6 +50,7 @@ public class InventoryManager : IInventoryService
         _unitOfWork = unitOfWork;
         _marketComboRepository = marketComboRepository;
         _dispatchRepository = dispatchRepository;
+        _customerCreditService = customerCreditService;
     }
 
     /// <summary>
@@ -114,6 +117,7 @@ public class InventoryManager : IInventoryService
             var activeCurrency = ResolveActiveCurrency();
             var grossAmount = product.SalePrice * request.Quantity;
             var validatedCreditDocument = string.Empty;
+            AuthorizedCreditValidationResult? authorizedCredit = null;
             if (request.PaymentMethod == PaymentMethodType.StoreCredit)
             {
                 validatedCreditDocument = CustomerDocumentId.Parse(request.CustomerDocument, nameof(request)).CanonicalValue;
@@ -133,6 +137,17 @@ public class InventoryManager : IInventoryService
                 }
 
                 InstallmentScheduleCatalog.Validate(request.CreditInstallmentCount, request.CreditInstallmentFrequency);
+
+                if (_customerCreditService != null)
+                {
+                    authorizedCredit = _customerCreditService.ValidateAndReserveForExternalCredit(
+                        validatedCreditDocument,
+                        grossAmount,
+                        request.CreditInstallmentCount,
+                        request.CreditInstallmentFrequency,
+                        activeCurrency,
+                        "InventoryMovement");
+                }
             }
 
             var commissionPercent = settings?.GetCommissionPercent(request.PaymentMethod) ?? 0m;
@@ -169,13 +184,15 @@ public class InventoryManager : IInventoryService
             if (request.PaymentMethod == PaymentMethodType.StoreCredit && _storeCreditRepository != null)
             {
                 var account = new StoreCreditAccount(
-                    customerName: customerName,
-                    originalAmount: grossAmount,
+                    customerName: authorizedCredit?.CustomerName ?? customerName,
+                    originalAmount: authorizedCredit?.TotalFinancedAmount ?? grossAmount,
                     productSummary: $"{request.Quantity} x {product.Name}",
                     movementId: newMovement.Id,
                     dispatchId: null,
-                    customerDocument: validatedCreditDocument,
-                    customerPhone: request.CustomerPhone,
+                    customerDocument: authorizedCredit?.CanonicalDocument ?? validatedCreditDocument,
+                    customerPhone: !string.IsNullOrWhiteSpace(request.CustomerPhone)
+                        ? request.CustomerPhone
+                        : (authorizedCredit?.CustomerPhone ?? string.Empty),
                     dueDate: null,
                     notes: request.Notes ?? string.Empty,
                     createdByGuid: actorGuid,
@@ -183,7 +200,11 @@ public class InventoryManager : IInventoryService
                     createdAt: now,
                     currencyCode: activeCurrency,
                     installmentCount: request.CreditInstallmentCount,
-                    installmentFrequency: request.CreditInstallmentFrequency);
+                    installmentFrequency: request.CreditInstallmentFrequency,
+                    customerId: authorizedCredit?.CustomerId,
+                    subtotalAmount: authorizedCredit?.SubtotalAmount,
+                    financingPercent: authorizedCredit?.AppliedFinancingPercent ?? 0m,
+                    financingAmount: authorizedCredit?.FinancingAmount ?? 0m);
 
                 _storeCreditRepository.AddAccount(account);
             }

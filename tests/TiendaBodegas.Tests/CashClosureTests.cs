@@ -195,6 +195,7 @@ public sealed class CashClosureTests : IDisposable
         dispatches.StopDispatch(stopped.Id, "Comprobante falso");
 
         // 4. Cancelled store credit sale -> excluded.
+        CreditLineTestHelper.AuthorizeCustomerCredit(provider, "CC 900100200", "Cliente Anulado", 10_000m);
         inventory.RegisterMovement(new StockMovementRequest(
             product.Id, MovementType.Exit, 5, "Crédito anulado",
             PaymentMethod: PaymentMethodType.StoreCredit,
