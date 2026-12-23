@@ -481,46 +481,53 @@ public sealed class WpfVisualRegressionTests : IDisposable
                     auditVm.CloseDetailDrawerCommand.Execute(null);
                 }
 
-                // Verify refined Light theme surface hierarchy (no pure-white surface glare) and WCAG AA >= 4.5:1.
-                ThemeService.ApplyPalette(appResources, isDark: false);
-
+                // Verify surface hierarchy and WCAG AA >= 4.5:1 contrast across both Light and Dark themes.
                 static Color BrushColor(ResourceDictionary r, string key) =>
                     Assert.IsType<SolidColorBrush>(r[key]).Color;
 
-                var surface = BrushColor(appResources, "SurfaceWhiteBrush");
-                var pearl50 = BrushColor(appResources, "Pearl50Brush");
-                var pearl100 = BrushColor(appResources, "Pearl100Brush");
-                var appBg = Assert.IsType<LinearGradientBrush>(appResources["AppBackgroundBrush"]).GradientStops[0].Color;
-                var sidebarBg = Assert.IsType<LinearGradientBrush>(appResources["SidebarBackgroundBrush"]).GradientStops[0].Color;
-
-                Assert.NotEqual(Color.FromRgb(0xFF, 0xFF, 0xFF), surface);
-                Assert.NotEqual(surface, appBg);
-                Assert.NotEqual(appBg, sidebarBg);
-                Assert.NotEqual(surface, pearl50);
-
-                var aaPairs = new (string Name, Color Fg, Color Bg)[]
+                foreach (var isDark in new[] { false, true })
                 {
-                    ("TextPrimary / SurfaceWhite", BrushColor(appResources, "TextPrimaryBrush"), surface),
-                    ("TextPrimary / Sidebar", BrushColor(appResources, "TextPrimaryBrush"), sidebarBg),
-                    ("TextSecondary / SurfaceWhite", BrushColor(appResources, "TextSecondaryBrush"), surface),
-                    ("Stone600 / SurfaceWhite", BrushColor(appResources, "Stone600Brush"), surface),
-                    ("Stone600 / Pearl100", BrushColor(appResources, "Stone600Brush"), pearl100),
-                    ("Stone600 / Sidebar", BrushColor(appResources, "Stone600Brush"), sidebarBg),
-                    ("TextMuted / SurfaceWhite", BrushColor(appResources, "TextMutedBrush"), surface),
-                    ("TextSubtle / SurfaceWhite", BrushColor(appResources, "TextSubtleBrush"), surface),
-                    ("Warm700 / Warm100", BrushColor(appResources, "Warm700Brush"), BrushColor(appResources, "Warm100Brush")),
-                    ("OnAccent / PrimaryAction", BrushColor(appResources, "OnAccentBrush"), BrushColor(appResources, "PrimaryActionBrush")),
-                    ("SuccessText / SuccessBg", BrushColor(appResources, "SuccessTextBrush"), BrushColor(appResources, "SuccessBgBrush")),
-                    ("WarningText / WarningBg", BrushColor(appResources, "WarningTextBrush"), BrushColor(appResources, "WarningBgBrush")),
-                    ("DangerText / DangerBg", BrushColor(appResources, "DangerTextBrush"), BrushColor(appResources, "DangerBgBrush")),
-                    ("AuditReversalText / AuditReversalRowBg", BrushColor(appResources, "AuditReversalTextBrush"), BrushColor(appResources, "AuditReversalRowBgBrush")),
-                    ("AuditCancelText / AuditCancelRowBg", BrushColor(appResources, "AuditCancelTextBrush"), BrushColor(appResources, "AuditCancelRowBgBrush"))
-                };
+                    ThemeService.ApplyPalette(appResources, isDark);
+                    var themeLabel = isDark ? "Dark" : "Light";
 
-                foreach (var (name, fg, bg) in aaPairs)
-                {
-                    var ratio = ComputeWcagContrastRatio(fg, bg);
-                    Assert.True(ratio >= 4.5, $"{name} contrast ratio {ratio:F2}:1 failed WCAG AA (4.5:1 minimum).");
+                    var surface = BrushColor(appResources, "SurfaceWhiteBrush");
+                    var pearl50 = BrushColor(appResources, "Pearl50Brush");
+                    var pearl100 = BrushColor(appResources, "Pearl100Brush");
+                    var appBg = Assert.IsType<LinearGradientBrush>(appResources["AppBackgroundBrush"]).GradientStops[0].Color;
+                    var sidebarBg = Assert.IsType<LinearGradientBrush>(appResources["SidebarBackgroundBrush"]).GradientStops[0].Color;
+
+                    if (!isDark)
+                        Assert.NotEqual(Color.FromRgb(0xFF, 0xFF, 0xFF), surface);
+
+                    Assert.NotEqual(surface, appBg);
+                    Assert.NotEqual(surface, pearl50);
+                    if (!isDark)
+                        Assert.NotEqual(appBg, sidebarBg);
+
+                    var aaPairs = new (string Name, Color Fg, Color Bg)[]
+                    {
+                        ("TextPrimary / SurfaceWhite", BrushColor(appResources, "TextPrimaryBrush"), surface),
+                        ("TextPrimary / Sidebar", BrushColor(appResources, "TextPrimaryBrush"), sidebarBg),
+                        ("TextSecondary / SurfaceWhite", BrushColor(appResources, "TextSecondaryBrush"), surface),
+                        ("Stone600 / SurfaceWhite", BrushColor(appResources, "Stone600Brush"), surface),
+                        ("Stone600 / Pearl100", BrushColor(appResources, "Stone600Brush"), pearl100),
+                        ("Stone600 / Sidebar", BrushColor(appResources, "Stone600Brush"), sidebarBg),
+                        ("TextMuted / SurfaceWhite", BrushColor(appResources, "TextMutedBrush"), surface),
+                        ("TextSubtle / SurfaceWhite", BrushColor(appResources, "TextSubtleBrush"), surface),
+                        ("Warm700 / Warm100", BrushColor(appResources, "Warm700Brush"), BrushColor(appResources, "Warm100Brush")),
+                        ("OnAccent / PrimaryAction", BrushColor(appResources, "OnAccentBrush"), BrushColor(appResources, "PrimaryActionBrush")),
+                        ("SuccessText / SuccessBg", BrushColor(appResources, "SuccessTextBrush"), BrushColor(appResources, "SuccessBgBrush")),
+                        ("WarningText / WarningBg", BrushColor(appResources, "WarningTextBrush"), BrushColor(appResources, "WarningBgBrush")),
+                        ("DangerText / DangerBg", BrushColor(appResources, "DangerTextBrush"), BrushColor(appResources, "DangerBgBrush")),
+                        ("AuditReversalText / AuditReversalRowBg", BrushColor(appResources, "AuditReversalTextBrush"), BrushColor(appResources, "AuditReversalRowBgBrush")),
+                        ("AuditCancelText / AuditCancelRowBg", BrushColor(appResources, "AuditCancelTextBrush"), BrushColor(appResources, "AuditCancelRowBgBrush"))
+                    };
+
+                    foreach (var (name, fg, bg) in aaPairs)
+                    {
+                        var ratio = ComputeWcagContrastRatio(fg, bg);
+                        Assert.True(ratio >= 4.5, $"[{themeLabel}] {name} contrast ratio {ratio:F2}:1 failed WCAG AA (4.5:1 minimum).");
+                    }
                 }
             }
             finally

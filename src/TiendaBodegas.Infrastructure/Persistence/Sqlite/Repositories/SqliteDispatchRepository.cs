@@ -89,6 +89,32 @@ public class SqliteDispatchRepository : IDispatchRepository
     }
 
     /// <inheritdoc />
+    public IReadOnlySet<int> GetMovementIdsByStatuses(params DispatchStatus[] statuses)
+    {
+        var ids = new HashSet<int>();
+        if (statuses == null || statuses.Length == 0)
+            return ids;
+
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        var paramNames = new string[statuses.Length];
+        for (var i = 0; i < statuses.Length; i++)
+        {
+            paramNames[i] = $"@S{i}";
+            command.Parameters.AddWithValue(paramNames[i], (int)statuses[i]);
+        }
+
+        command.CommandText = $"SELECT MovementId FROM Dispatches WHERE MovementId > 0 AND Status IN ({string.Join(", ", paramNames)});";
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            ids.Add(reader.GetInt32(0));
+        }
+
+        return ids;
+    }
+
+    /// <inheritdoc />
     public void Add(DispatchOrder order)
     {
         ArgumentNullException.ThrowIfNull(order);

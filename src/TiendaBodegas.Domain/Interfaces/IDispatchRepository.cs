@@ -20,6 +20,19 @@ public interface IDispatchRepository
     /// <summary>Returns whether any dispatch order references the given product identifier.</summary>
     bool ExistsByProductId(int productId) => GetAll().Any(o => o.ProductId == productId);
 
+    /// <summary>Returns movement identifiers belonging to dispatches currently in any of <paramref name="statuses"/>.</summary>
+    IReadOnlySet<int> GetMovementIdsByStatuses(params DispatchStatus[] statuses)
+    {
+        if (statuses == null || statuses.Length == 0)
+            return new HashSet<int>();
+
+        var statusSet = statuses.ToHashSet();
+        return GetAll()
+            .Where(o => statusSet.Contains(o.Status) && o.MovementId > 0)
+            .Select(o => o.MovementId)
+            .ToHashSet();
+    }
+
     /// <summary>Persists a new dispatch order and assigns its generated identifier.</summary>
     void Add(DispatchOrder order);
 

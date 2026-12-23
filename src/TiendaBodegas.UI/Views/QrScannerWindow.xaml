@@ -82,7 +82,7 @@
 
                         <TextBox x:Name="ScanInputTextBox"
                                  Text="{Binding ScannedInputText, UpdateSourceTrigger=PropertyChanged}"
-                                 Tag="Escanee aquí con su lector o escriba el código (ej. A4F29C1B7E3D08A5 o SF:PRD|...)"
+                                 Tag="Escanee aquí con su lector o escriba el código QR o de respaldo"
                                  AutomationProperties.Name="Campo para escanear o escribir código QR"
                                  Style="{StaticResource ModernTextBoxStyle}"
                                  KeyDown="ScanInputTextBox_KeyDown" />

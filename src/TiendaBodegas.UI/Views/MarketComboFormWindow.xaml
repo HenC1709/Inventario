@@ -91,7 +91,7 @@
                                 <TextBox x:Name="ComboNameTextBox"
                                          Text="{Binding ComboName, UpdateSourceTrigger=PropertyChanged}"
                                          IsEnabled="{Binding IsEditable}"
-                                         Tag="Ej. Combo Mercado Familiar"
+                                         Tag="Nombre del combo"
                                          Style="{StaticResource ModernTextBoxStyle}"
                                          AutomationProperties.Name="Nombre del combo de mercado" />
                             </StackPanel>
