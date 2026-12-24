@@ -54,10 +54,11 @@ public sealed class CashClosureManager : ICashClosureService
         var startOfDay = now.Date;
 
         var latest = _closureRepository.GetLatestByEmployee(targetGuid);
-        if (latest == null || latest.PeriodEnd < startOfDay)
+        if (latest == null)
             return startOfDay;
 
-        // Add 1 tick so consecutive shifts never overlap or double-count boundary sales.
+        // Resume continuously after the prior closure across shifts and business days
+        // so no late-day or next-day collection falls into an unreconciled gap.
         var nextStart = latest.PeriodEnd.AddTicks(1);
         return nextStart <= now ? nextStart : now;
     }
@@ -111,7 +112,7 @@ public sealed class CashClosureManager : ICashClosureService
             closedByName: actorName,
             closedAt: now);
 
-        return MapToDto(preview);
+        return MapToDto(preview, breakdown.PendingDispatchesCount);
     }
 
     /// <inheritdoc />
@@ -167,7 +168,7 @@ public sealed class CashClosureManager : ICashClosureService
                 closedAt: DateTime.Now);
 
             _closureRepository.Add(closure);
-            return MapToDto(closure);
+            return MapToDto(closure, breakdown.PendingDispatchesCount);
         });
     }
 
@@ -214,7 +215,7 @@ public sealed class CashClosureManager : ICashClosureService
 
     private ShiftBreakdown ComputeShiftBreakdown(Guid employeeGuid, DateTime periodStart, DateTime periodEnd)
     {
-        var candidateMovements = _movementRepository
+        var employeeExits = _movementRepository
             .GetByMovementType(MovementType.Exit)
             .Where(m => m.PerformedByGuid == employeeGuid
                 && m.Date >= periodStart
@@ -222,15 +223,38 @@ public sealed class CashClosureManager : ICashClosureService
                 && m.OriginType is MovementOriginType.Standard or MovementOriginType.Dispatch)
             .ToList();
 
-        var excludedIds = new HashSet<int>();
-        if (_dispatchRepository != null && candidateMovements.Any(m => m.OriginType == MovementOriginType.Dispatch))
+        var allDispatches = _dispatchRepository != null
+            ? _dispatchRepository.GetAll().ToList()
+            : new List<DispatchOrder>();
+        var dispatchesByMovementId = new Dictionary<int, DispatchOrder>();
+        foreach (var order in allDispatches)
         {
-            excludedIds.UnionWith(_dispatchRepository.GetMovementIdsByStatuses(
-                DispatchStatus.PendingReview,
-                DispatchStatus.Stopped,
-                DispatchStatus.Returned));
+            if (order.MovementId > 0)
+                dispatchesByMovementId[order.MovementId] = order;
         }
 
+        var candidateMovements = new List<StockMovement>();
+        foreach (var movement in employeeExits)
+        {
+            if (movement.OriginType == MovementOriginType.Standard)
+            {
+                candidateMovements.Add(movement);
+                continue;
+            }
+
+            // Monetary dispatches are reconciled strictly from explicit collection/refund timestamps below.
+            // Store-credit dispatches stay informational in StoreCreditSalesAmount when approved/dispatched.
+            if (movement.PaymentMethod == PaymentMethodType.StoreCredit)
+            {
+                if (!dispatchesByMovementId.TryGetValue(movement.Id, out var creditDispatch)
+                    || creditDispatch.Status is DispatchStatus.Approved or DispatchStatus.Dispatched)
+                {
+                    candidateMovements.Add(movement);
+                }
+            }
+        }
+
+        var excludedIds = new HashSet<int>();
         if (_storeCreditRepository != null && candidateMovements.Any(m => m.PaymentMethod == PaymentMethodType.StoreCredit))
         {
             excludedIds.UnionWith(_storeCreditRepository.GetCancelledSaleMovementIds());
@@ -247,6 +271,7 @@ public sealed class CashClosureManager : ICashClosureService
         decimal addiNet = 0m;
         decimal sistecreditoNet = 0m;
         decimal storeCreditSales = 0m;
+        var salesCount = validSales.Count;
 
         foreach (var sale in validSales)
         {
@@ -277,11 +302,77 @@ public sealed class CashClosureManager : ICashClosureService
         decimal cashCreditPayments = 0m;
         decimal cashRefunds = 0m;
         var creditPaymentsCount = 0;
+        var pendingDispatchesCount = 0;
+
+        foreach (var order in allDispatches)
+        {
+            if (order.SalePaymentMethod == PaymentMethodType.StoreCredit)
+                continue;
+
+            if (!order.IsCollected
+                && !order.IsLegacyPreV29
+                && order.CreatedByGuid == employeeGuid
+                && order.Status is DispatchStatus.PendingReview or DispatchStatus.Approved or DispatchStatus.Dispatched)
+            {
+                pendingDispatchesCount++;
+            }
+
+            if (order.IsCollected
+                && order.CollectedAmount.HasValue
+                && order.CollectedPaymentMethod.HasValue
+                && order.CollectedByGuid == employeeGuid
+                && order.CollectedAt!.Value >= periodStart
+                && order.CollectedAt.Value <= periodEnd)
+            {
+                var collectedAmount = order.CollectedAmount.Value;
+                var method = order.CollectedPaymentMethod.Value;
+                salesCount++;
+                switch (method)
+                {
+                    case PaymentMethodType.Cash:
+                        cashSales += collectedAmount;
+                        break;
+                    case PaymentMethodType.Transfer:
+                        transferNet += collectedAmount;
+                        break;
+                    case PaymentMethodType.Card:
+                        cardNet += collectedAmount;
+                        break;
+                    case PaymentMethodType.Addi:
+                        addiNet += collectedAmount;
+                        break;
+                    case PaymentMethodType.Sistecredito:
+                        sistecreditoNet += collectedAmount;
+                        break;
+                }
+            }
+
+            // Require an explicit refund payment method; never silently substitute the original collection method.
+            if (order.IsCollected
+                && order.IsRefunded
+                && order.CollectedAmount.HasValue
+                && order.RefundedPaymentMethod.HasValue
+                && order.RefundedByGuid == employeeGuid
+                && order.RefundedAt!.Value >= periodStart
+                && order.RefundedAt.Value <= periodEnd)
+            {
+                ApplyPaymentDelta(
+                    order.RefundedPaymentMethod.Value,
+                    -order.CollectedAmount.Value,
+                    ref cashCreditPayments,
+                    ref cashRefunds,
+                    ref transferNet,
+                    ref cardNet,
+                    ref addiNet,
+                    ref sistecreditoNet);
+            }
+        }
 
         if (_storeCreditRepository != null)
         {
-            var shiftPayments = _storeCreditRepository
-                .GetAllPayments()
+            var allPayments = _storeCreditRepository.GetAllPayments().ToList();
+            var paymentsById = allPayments.ToDictionary(p => p.Id);
+            var shiftPayments = allPayments
                 .Where(p => p.ReceivedByGuid == employeeGuid
                     && p.Date >= periodStart
                     && p.Date <= periodEnd
@@ -291,27 +382,70 @@ public sealed class CashClosureManager : ICashClosureService
             foreach (var payment in shiftPayments)
             {
                 creditPaymentsCount++;
-                switch (payment.PaymentMethod)
+                if (payment.Amount >= 0m)
                 {
-                    case PaymentMethodType.Cash:
-                        if (payment.Amount >= 0m)
-                            cashCreditPayments += payment.Amount;
-                        else
-                            cashRefunds += Math.Abs(payment.Amount);
-                        break;
-                    case PaymentMethodType.Transfer:
-                        transferNet += payment.Amount;
-                        break;
-                    case PaymentMethodType.Card:
-                        cardNet += payment.Amount;
-                        break;
-                    case PaymentMethodType.Addi:
-                        addiNet += payment.Amount;
-                        break;
-                    case PaymentMethodType.Sistecredito:
-                        sistecreditoNet += payment.Amount;
-                        break;
+                    var effectiveInflow = payment.OverpaymentMode == OverpaymentHandlingMode.CreditBalance && payment.ExcessAmount > 0m
+                        ? payment.Amount + payment.ExcessAmount
+                        : payment.Amount;
+                    ApplyPaymentDelta(
+                        payment.PaymentMethod,
+                        effectiveInflow,
+                        ref cashCreditPayments,
+                        ref cashRefunds,
+                        ref transferNet,
+                        ref cardNet,
+                        ref addiNet,
+                        ref sistecreditoNet);
                 }
+                else
+                {
+                    var effectiveOutflow = Math.Abs(payment.Amount);
+                    if (payment.EntryKind == StoreCreditPaymentKind.Reversal
+                        && payment.ReversedPaymentId.HasValue
+                        && paymentsById.TryGetValue(payment.ReversedPaymentId.Value, out var originalPayment)
+                        && originalPayment.OverpaymentMode == OverpaymentHandlingMode.CreditBalance
+                        && originalPayment.ExcessAmount > 0m)
+                    {
+                        effectiveOutflow += originalPayment.ExcessAmount;
+                    }
+
+                    ApplyPaymentDelta(
+                        payment.PaymentMethod,
+                        -effectiveOutflow,
+                        ref cashCreditPayments,
+                        ref cashRefunds,
+                        ref transferNet,
+                        ref cardNet,
+                        ref addiNet,
+                        ref sistecreditoNet);
+                }
+            }
+
+            // Confirmed customer credit-balance refunds persist only as audit entries (PaymentId == null),
+            // so they never overlap with StoreCreditPayments.
+            var balanceRefunds = _storeCreditRepository
+                .GetAllAuditEntries()
+                .Where(e => string.Equals(e.EventType, "CreditBalanceRefund", StringComparison.OrdinalIgnoreCase)
+                    && !e.PaymentId.HasValue
+                    && e.ActorGuid == employeeGuid
+                    && e.OccurredAt >= periodStart
+                    && e.OccurredAt <= periodEnd
+                    && e.PaymentMethod.HasValue
+                    && e.Amount < 0m)
+                .ToList();
+
+            foreach (var refund in balanceRefunds)
+            {
+                creditPaymentsCount++;
+                ApplyPaymentDelta(
+                    refund.PaymentMethod!.Value,
+                    -Math.Abs(refund.Amount),
+                    ref cashCreditPayments,
+                    ref cashRefunds,
+                    ref transferNet,
+                    ref cardNet,
+                    ref addiNet,
+                    ref sistecreditoNet);
             }
         }
 
@@ -324,8 +458,42 @@ public sealed class CashClosureManager : ICashClosureService
             AddiNet: addiNet,
             SistecreditoNet: sistecreditoNet,
             StoreCreditSales: storeCreditSales,
-            SalesCount: validSales.Count,
-            CreditPaymentsCount: creditPaymentsCount);
+            SalesCount: salesCount,
+            CreditPaymentsCount: creditPaymentsCount,
+            PendingDispatchesCount: pendingDispatchesCount);
+    }
+
+    private static void ApplyPaymentDelta(
+        PaymentMethodType method,
+        decimal signedAmount,
+        ref decimal cashCreditPayments,
+        ref decimal cashRefunds,
+        ref decimal transferNet,
+        ref decimal cardNet,
+        ref decimal addiNet,
+        ref decimal sistecreditoNet)
+    {
+        switch (method)
+        {
+            case PaymentMethodType.Cash:
+                if (signedAmount >= 0m)
+                    cashCreditPayments += signedAmount;
+                else
+                    cashRefunds += Math.Abs(signedAmount);
+                break;
+            case PaymentMethodType.Transfer:
+                transferNet += signedAmount;
+                break;
+            case PaymentMethodType.Card:
+                cardNet += signedAmount;
+                break;
+            case PaymentMethodType.Addi:
+                addiNet += signedAmount;
+                break;
+            case PaymentMethodType.Sistecredito:
+                sistecreditoNet += signedAmount;
+                break;
+        }
     }
 
     private static decimal ResolveSaleNetAmount(StockMovement movement, IReadOnlyDictionary<int, Product>? productsById)
@@ -381,7 +549,7 @@ public sealed class CashClosureManager : ICashClosureService
     private T ExecuteInTransaction<T>(Func<T> action) =>
         _unitOfWork != null ? _unitOfWork.ExecuteInTransaction(action) : action();
 
-    private static CashClosureSummaryDto MapToDto(CashClosure closure) => new(
+    private static CashClosureSummaryDto MapToDto(CashClosure closure, int pendingDispatchesCount = 0) => new(
         Id: closure.Id,
         FolioCode: closure.FolioCode,
         EmployeeGuid: closure.EmployeeGuid,
@@ -407,7 +575,8 @@ public sealed class CashClosureManager : ICashClosureService
         CreditPaymentsCount: closure.CreditPaymentsCount,
         Notes: closure.Notes,
         ClosedByGuid: closure.ClosedByGuid,
-        ClosedByName: closure.ClosedByName);
+        ClosedByName: closure.ClosedByName,
+        PendingDispatchesCount: pendingDispatchesCount);
 
     private sealed record ShiftBreakdown(
         decimal CashSales,
@@ -419,5 +588,6 @@ public sealed class CashClosureManager : ICashClosureService
         decimal SistecreditoNet,
         decimal StoreCreditSales,
         int SalesCount,
-        int CreditPaymentsCount);
+        int CreditPaymentsCount,
+        int PendingDispatchesCount);
 }

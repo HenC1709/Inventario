@@ -112,7 +112,9 @@ public class StoreCreditAccount
         CreatedAt = now;
         InstallmentCount = installmentCount;
         InstallmentFrequency = installmentFrequency;
-        DueDate = InstallmentScheduleCatalog.CalculateDueDate(now, installmentCount, installmentFrequency);
+        DueDate = dueDate.HasValue
+            ? DateTime.SpecifyKind(dueDate.Value.Date, DateTimeKind.Unspecified)
+            : InstallmentScheduleCatalog.CalculateDueDate(now, installmentCount, installmentFrequency);
         UpdatedAt = now;
         Notes = (notes ?? string.Empty).Trim();
         CreatedByGuid = createdByGuid.HasValue && createdByGuid.Value != Guid.Empty ? createdByGuid : null;
@@ -209,6 +211,35 @@ public class StoreCreditAccount
         var minPositive = decimalPlaces == 0 ? 1m : (decimal)Math.Pow(10, -decimalPlaces);
         var convertedOriginal = Math.Round(OriginalAmount * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
         OriginalAmount = OriginalAmount > 0m && convertedOriginal == 0m ? minPositive : convertedOriginal;
+
+        if (SubtotalAmount.HasValue)
+        {
+            if (FinancingAmount > 0m)
+            {
+                var convertedSubtotal = Math.Round(SubtotalAmount.Value * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+                var normalizedSubtotal = SubtotalAmount.Value > 0m && convertedSubtotal == 0m ? minPositive : convertedSubtotal;
+                SubtotalAmount = Math.Min(OriginalAmount, normalizedSubtotal);
+                FinancingAmount = Math.Max(0m, OriginalAmount - SubtotalAmount.Value);
+            }
+            else
+            {
+                SubtotalAmount = OriginalAmount;
+                FinancingAmount = 0m;
+            }
+
+            TotalFinancedAmount = OriginalAmount;
+        }
+        else if (FinancingAmount > 0m)
+        {
+            var convertedFinancing = Math.Round(FinancingAmount * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+            FinancingAmount = Math.Min(OriginalAmount, convertedFinancing == 0m ? minPositive : convertedFinancing);
+            if (TotalFinancedAmount.HasValue)
+                TotalFinancedAmount = OriginalAmount;
+        }
+        else if (TotalFinancedAmount.HasValue)
+        {
+            TotalFinancedAmount = OriginalAmount;
+        }
 
         if (Status == StoreCreditStatus.Paid)
         {

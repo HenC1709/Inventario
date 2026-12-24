@@ -44,6 +44,22 @@ public class DispatchOrder
     public decimal CommissionAmount { get; private set; }
     public bool FeeAddedToCustomer { get; private set; }
     public string CurrencyCode { get; private set; } = string.Empty;
+    public DateTime? CollectedAt { get; private set; }
+    public Guid? CollectedByGuid { get; private set; }
+    public string CollectedByName { get; private set; } = string.Empty;
+    public decimal? CollectedAmount { get; private set; }
+    public PaymentMethodType? CollectedPaymentMethod { get; private set; }
+    public DateTime? RefundedAt { get; private set; }
+    public Guid? RefundedByGuid { get; private set; }
+    public string RefundedByName { get; private set; } = string.Empty;
+    public PaymentMethodType? RefundedPaymentMethod { get; private set; }
+    public bool IsLegacyPreV29 { get; private set; }
+
+    /// <summary>Gets whether the business has explicitly confirmed monetary collection for this dispatch.</summary>
+    public bool IsCollected => CollectedAt.HasValue;
+
+    /// <summary>Gets whether a previously collected dispatch had an effective monetary refund confirmed.</summary>
+    public bool IsRefunded => RefundedAt.HasValue;
 
     /// <summary>Gets the amount the store collects on this order (excludes shipping when the customer pays the courier directly).</summary>
     public decimal StoreCollectableAmount =>
@@ -176,7 +192,17 @@ public class DispatchOrder
         decimal commissionPercent = 0m,
         decimal commissionAmount = 0m,
         bool feeAddedToCustomer = false,
-        string currencyCode = "")
+        string currencyCode = "",
+        DateTime? collectedAt = null,
+        Guid? collectedByGuid = null,
+        string collectedByName = "",
+        decimal? collectedAmount = null,
+        PaymentMethodType? collectedPaymentMethod = null,
+        DateTime? refundedAt = null,
+        Guid? refundedByGuid = null,
+        string refundedByName = "",
+        PaymentMethodType? refundedPaymentMethod = null,
+        bool isLegacyPreV29 = false)
     {
         var order = new DispatchOrder
         {
@@ -216,7 +242,17 @@ public class DispatchOrder
             CommissionPercent = Math.Clamp(commissionPercent, 0m, 100m),
             CommissionAmount = Math.Max(0m, commissionAmount),
             FeeAddedToCustomer = feeAddedToCustomer && commissionAmount > 0m,
-            CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant()
+            CurrencyCode = string.IsNullOrWhiteSpace(currencyCode) ? string.Empty : currencyCode.Trim().ToUpperInvariant(),
+            CollectedAt = collectedAt,
+            CollectedByGuid = collectedByGuid.HasValue && collectedByGuid.Value != Guid.Empty ? collectedByGuid : null,
+            CollectedByName = (collectedByName ?? string.Empty).Trim(),
+            CollectedAmount = collectedAmount,
+            CollectedPaymentMethod = collectedPaymentMethod,
+            RefundedAt = refundedAt,
+            RefundedByGuid = refundedByGuid.HasValue && refundedByGuid.Value != Guid.Empty ? refundedByGuid : null,
+            RefundedByName = (refundedByName ?? string.Empty).Trim(),
+            RefundedPaymentMethod = refundedPaymentMethod,
+            IsLegacyPreV29 = isLegacyPreV29
         };
         return order;
     }
@@ -251,6 +287,11 @@ public class DispatchOrder
         }
 
         TotalAmount = SubtotalAmount + ShippingFee + (FeeAddedToCustomer ? CommissionAmount : 0m);
+        if (CollectedAmount.HasValue && CollectedAmount.Value > 0m)
+        {
+            var convertedCollected = Math.Round(CollectedAmount.Value * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+            CollectedAmount = convertedCollected == 0m ? minPositive : convertedCollected;
+        }
         if (!string.IsNullOrWhiteSpace(targetCurrencyCode))
             CurrencyCode = targetCurrencyCode.Trim().ToUpperInvariant();
     }
@@ -299,7 +340,81 @@ public class DispatchOrder
     }
 
     /// <summary>
+    /// Explicitly confirms monetary collection for this dispatch, separating financial settlement from logistic status.
+    /// </summary>
+    public void RegisterCollection(
+        Guid? collectedByGuid,
+        string collectedByName,
+        PaymentMethodType paymentMethod,
+        DateTime? collectedAt = null,
+        decimal? amount = null)
+    {
+        if (IsLegacyPreV29)
+            throw new InvalidOperationException("Este envío histórico anterior a v29 tiene estado de cobro sin verificar y no admite registro ordinario de cobro.");
+
+        if (Status is DispatchStatus.Stopped or DispatchStatus.Returned)
+            throw new InvalidOperationException("No se puede registrar el cobro de un envío detenido o devuelto.");
+
+        if (SalePaymentMethod == PaymentMethodType.StoreCredit)
+            throw new InvalidOperationException("Los envíos a Crédito propio se cobran mediante abonos en el módulo Cartera.");
+
+        if (IsCollected)
+            throw new InvalidOperationException("El cobro de este envío ya fue registrado anteriormente.");
+
+        if (PaymentMethod == DispatchPaymentMethod.CashOnDelivery && Status == DispatchStatus.PendingReview)
+            throw new InvalidOperationException("Debe aprobar el envío contra entrega antes de registrar el cobro.");
+
+        if (paymentMethod == PaymentMethodType.StoreCredit || !Enum.IsDefined(paymentMethod))
+            throw new ArgumentException("El medio de pago de cobro seleccionado no es válido.", nameof(paymentMethod));
+
+        var resolvedAmount = amount ?? NetAmount;
+        if (resolvedAmount <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(amount), "El importe cobrado debe ser mayor a cero.");
+
+        var now = collectedAt ?? DateTime.Now;
+        CollectedAt = now;
+        CollectedByGuid = collectedByGuid.HasValue && collectedByGuid.Value != Guid.Empty ? collectedByGuid : null;
+        CollectedByName = string.IsNullOrWhiteSpace(collectedByName) ? "Sistema" : collectedByName.Trim();
+        CollectedAmount = resolvedAmount;
+        CollectedPaymentMethod = paymentMethod;
+        UpdatedAt = now;
+    }
+
+    /// <summary>
+    /// Explicitly confirms an effective full monetary refund for a previously collected, stopped or returned dispatch.
+    /// </summary>
+    public void RegisterRefund(
+        Guid? refundedByGuid,
+        string refundedByName,
+        PaymentMethodType refundPaymentMethod,
+        DateTime? refundedAt = null)
+    {
+        if (SalePaymentMethod == PaymentMethodType.StoreCredit)
+            throw new InvalidOperationException("Los envíos a Crédito propio gestionan sus devoluciones mediante el módulo Cartera.");
+
+        if (Status is not (DispatchStatus.Stopped or DispatchStatus.Returned))
+            throw new InvalidOperationException("Solo se puede registrar el reembolso de un envío detenido o devuelto.");
+
+        if (!IsCollected || !CollectedAmount.HasValue || CollectedAmount.Value <= 0m)
+            throw new InvalidOperationException("No se puede registrar un reembolso porque este envío no tiene un cobro confirmado.");
+
+        if (IsRefunded)
+            throw new InvalidOperationException("El reembolso de este envío ya fue registrado anteriormente.");
+
+        if (refundPaymentMethod == PaymentMethodType.StoreCredit || !PaymentMethodCatalog.IsInstallmentMethod(refundPaymentMethod))
+            throw new ArgumentException("El medio de devolución seleccionado no es válido.", nameof(refundPaymentMethod));
+
+        var now = refundedAt ?? DateTime.Now;
+        RefundedAt = now;
+        RefundedByGuid = refundedByGuid.HasValue && refundedByGuid.Value != Guid.Empty ? refundedByGuid : null;
+        RefundedByName = string.IsNullOrWhiteSpace(refundedByName) ? "Sistema" : refundedByName.Trim();
+        RefundedPaymentMethod = refundPaymentMethod;
+        UpdatedAt = now;
+    }
+
+    /// <summary>
     /// Stops a pending or approved order before dispatch (for example, fake payment proof) and flags stock for restoration.
+    /// Logistic operation only: does not record a monetary refund.
     /// </summary>
     public void Stop(string reviewedBy, string reason, DateTime? timestamp = null, Guid? reviewedByGuid = null)
     {
@@ -309,16 +424,18 @@ public class DispatchOrder
         if (string.IsNullOrWhiteSpace(reason))
             throw new ArgumentException("Indique el motivo para detener el envío.", nameof(reason));
 
+        var now = timestamp ?? DateTime.Now;
         Status = DispatchStatus.Stopped;
         ReviewedBy = string.IsNullOrWhiteSpace(reviewedBy) ? "Administrador" : reviewedBy.Trim();
         ReviewedByGuid = reviewedByGuid.HasValue && reviewedByGuid.Value != Guid.Empty ? reviewedByGuid : ReviewedByGuid;
         ReviewNotes = reason.Trim();
         StockRestored = true;
-        UpdatedAt = timestamp ?? DateTime.Now;
+        UpdatedAt = now;
     }
 
     /// <summary>
     /// Marks an approved or dispatched order as returned by the customer and flags stock for restoration.
+    /// Logistic operation only: does not record a monetary refund.
     /// </summary>
     public void MarkReturned(string reviewedBy, string reason, DateTime? timestamp = null, Guid? reviewedByGuid = null)
     {
@@ -328,11 +445,12 @@ public class DispatchOrder
         if (string.IsNullOrWhiteSpace(reason))
             throw new ArgumentException("Indique el motivo de la devolución.", nameof(reason));
 
+        var now = timestamp ?? DateTime.Now;
         Status = DispatchStatus.Returned;
         ReviewedBy = string.IsNullOrWhiteSpace(reviewedBy) ? "Administrador" : reviewedBy.Trim();
         ReviewedByGuid = reviewedByGuid.HasValue && reviewedByGuid.Value != Guid.Empty ? reviewedByGuid : ReviewedByGuid;
         ReviewNotes = reason.Trim();
         StockRestored = true;
-        UpdatedAt = timestamp ?? DateTime.Now;
+        UpdatedAt = now;
     }
 }

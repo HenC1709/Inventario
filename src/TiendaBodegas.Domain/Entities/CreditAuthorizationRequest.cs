@@ -136,6 +136,29 @@ public class CreditAuthorizationRequest
             Id = id;
     }
 
+    /// <summary>
+    /// Re-denominates a pending authorization request's requested limit and currency when the store changes operating currency.
+    /// Resolved historical requests remain immutable in their original currency.
+    /// </summary>
+    public void ConvertCurrency(decimal exchangeRate, string targetCurrencyCode, int decimalPlaces = 2)
+    {
+        if (Status != CreditRequestStatus.Pending)
+            throw new InvalidOperationException("Solo las solicitudes pendientes pueden convertirse de moneda; las resueltas son históricas.");
+
+        if (exchangeRate <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(exchangeRate), "La tasa de cambio debe ser mayor a cero.");
+
+        if (decimalPlaces is < 0 or > 4)
+            throw new ArgumentOutOfRangeException(nameof(decimalPlaces), "Los decimales deben estar entre 0 y 4.");
+
+        var minPositive = decimalPlaces == 0 ? 1m : (decimal)Math.Pow(10, -decimalPlaces);
+        var convertedRequested = Math.Round(RequestedLimit * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+        RequestedLimit = RequestedLimit > 0m && convertedRequested == 0m ? minPositive : convertedRequested;
+
+        if (!string.IsNullOrWhiteSpace(targetCurrencyCode))
+            CurrencyCode = targetCurrencyCode.Trim().ToUpperInvariant();
+    }
+
     private void EnsurePending()
     {
         if (Status != CreditRequestStatus.Pending)

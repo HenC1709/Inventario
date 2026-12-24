@@ -689,16 +689,16 @@ public class StoreCreditManager : IStoreCreditService
     /// <inheritdoc />
     public IReadOnlyList<StoreCreditAccountDto> GetAccounts(StoreCreditFilter? filter = null)
     {
+        var (businessToday, graceDays) = ResolveDelinquencyContext();
         IEnumerable<StoreCreditAccount> query = _creditRepository.GetAllAccounts();
 
         if (filter != null)
         {
             if (filter.OverdueOnly)
             {
-                var today = DateTime.Today;
                 query = query.Where(a => a.Status == StoreCreditStatus.Open
                     && a.DueDate.HasValue
-                    && a.DueDate.Value.Date < today);
+                    && businessToday > a.DueDate.Value.Date.AddDays(graceDays));
             }
             else if (filter.PartiallyPaidOnly)
             {
@@ -730,7 +730,7 @@ public class StoreCreditManager : IStoreCreditService
             .OrderByDescending(a => a.Status == StoreCreditStatus.Open)
             .ThenByDescending(a => a.CreatedAt)
             .ThenByDescending(a => a.Id)
-            .Select(ToAccountDto)
+            .Select(a => ToAccountDto(a, businessToday, graceDays))
             .ToList();
     }
 
@@ -851,10 +851,10 @@ public class StoreCreditManager : IStoreCreditService
     public StoreCreditSummaryDto GetSummary()
     {
         var accounts = _creditRepository.GetAllAccounts().ToList();
-        var today = DateTime.Today;
+        var (businessToday, graceDays) = ResolveDelinquencyContext();
 
         var openAccounts = accounts.Where(a => a.Status == StoreCreditStatus.Open).ToList();
-        var overdueCount = openAccounts.Count(a => a.DueDate.HasValue && a.DueDate.Value.Date < today);
+        var overdueCount = openAccounts.Count(a => a.DueDate.HasValue && businessToday > a.DueDate.Value.Date.AddDays(graceDays));
         var partiallyPaidCount = openAccounts.Count(a => a.PaidAmount > 0m && a.RemainingBalance > 0m);
         var paidCount = accounts.Count(a => a.Status == StoreCreditStatus.Paid);
         var cancelledCount = accounts.Count(a => a.Status == StoreCreditStatus.Cancelled);
@@ -1088,7 +1088,23 @@ public class StoreCreditManager : IStoreCreditService
         return (user.UserGuid, name);
     }
 
-    private static StoreCreditAccountDto ToAccountDto(StoreCreditAccount account)
+    private (DateTime BusinessToday, int GraceDays) ResolveDelinquencyContext()
+    {
+        var settings = _settingsService?.GetSettings();
+        if (settings == null)
+            return (DateTime.Today, 0);
+
+        var businessToday = CreditPricingCalculator.ResolveBusinessDate(settings.BusinessTimeZoneId, DateTime.UtcNow);
+        return (businessToday, Math.Max(0, settings.StoreCreditDelinquencyGraceDays));
+    }
+
+    private StoreCreditAccountDto ToAccountDto(StoreCreditAccount account)
+    {
+        var (businessToday, graceDays) = ResolveDelinquencyContext();
+        return ToAccountDto(account, businessToday, graceDays);
+    }
+
+    private static StoreCreditAccountDto ToAccountDto(StoreCreditAccount account, DateTime businessToday, int graceDays)
     {
         return new StoreCreditAccountDto(
             account.Id,
@@ -1117,7 +1133,9 @@ public class StoreCreditManager : IStoreCreditService
             account.SubtotalAmount,
             account.FinancingPercent,
             account.FinancingAmount,
-            account.IsLegacyManual);
+            account.IsLegacyManual,
+            businessToday,
+            graceDays);
     }
 
     private static StoreCreditPaymentDto ToPaymentDto(StoreCreditPayment payment, bool isReversed)

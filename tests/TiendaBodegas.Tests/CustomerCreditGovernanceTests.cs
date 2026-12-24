@@ -1085,7 +1085,7 @@ public sealed class CustomerCreditGovernanceTests : IDisposable
                 createCmd.ExecuteNonQuery();
             }
 
-            for (var v = 26; v <= 28; v++)
+            for (var v = 26; v <= 29; v++)
             {
                 using var skipCmd = conn.CreateCommand();
                 skipCmd.CommandText = "INSERT INTO SchemaVersions (Version, Description, AppliedAtUtc) VALUES (@V, 'placeholder', '2026-01-01T00:00:00Z');";
@@ -1138,7 +1138,7 @@ public sealed class CustomerCreditGovernanceTests : IDisposable
         using (var provider1 = BuildProviderAtDir(dbDir, () => fixedClockUtc))
         {
             var dataContext = provider1.GetRequiredService<SqliteDataContext>();
-            Assert.Equal(Enumerable.Range(1, 28).ToArray(), SqliteSchemaMigrator.GetAppliedVersions(dataContext).ToArray());
+            Assert.Equal(Enumerable.Range(1, 29).ToArray(), SqliteSchemaMigrator.GetAppliedVersions(dataContext).ToArray());
 
             var auth = provider1.GetRequiredService<IAuthService>();
             var userRepo = provider1.GetRequiredService<IUserRepository>();
@@ -1212,6 +1212,296 @@ public sealed class CustomerCreditGovernanceTests : IDisposable
             Assert.Equal(208_000m, reloadedProfile.UsedCredit);
             Assert.Equal(392_000m, reloadedProfile.AvailableCredit);
         }
+    }
+
+    [Fact]
+    public async Task CurrencyConversion_CopToUsd_ConvertsActiveLineScheduledLimitPendingRequestAndFinancedItems_WhileKeepingHistoricalEvidenceImmutable()
+    {
+        var fixedNowUtc = new DateTime(2026, 6, 10, 15, 0, 0, DateTimeKind.Utc);
+        using var provider = BuildProvider(() => fixedNowUtc);
+        var auth = provider.GetRequiredService<IAuthService>();
+        var settingsService = provider.GetRequiredService<ISettingsService>();
+        var productRepo = provider.GetRequiredService<IProductRepository>();
+        var inventory = provider.GetRequiredService<IInventoryService>();
+        var creditService = provider.GetRequiredService<ICustomerCreditService>();
+        var creditRepo = provider.GetRequiredService<ICustomerCreditRepository>();
+        var storeCredits = provider.GetRequiredService<IStoreCreditService>();
+        var cashClosures = provider.GetRequiredService<ICashClosureService>();
+
+        var owner = auth.RegisterInitialAdministrator("dueno", "Propietario", "AdminSegura1!");
+        await settingsService.UpdateSettingsAsync("Tienda COP", "COP", 5, allowFallbackRate: true);
+        creditService.UpdateCreditFinancingSettings(new UpdateCreditFinancingSettingsCommand(2m, 29.27m, 0, "America/Bogota"));
+
+        var product = new Product("Televisor 43", "SKU-CONV-1", "Electrónica", null, 600_000m, 800_000m, 2);
+        productRepo.Add(product);
+        inventory.RegisterEntry(product.Id, 10, "Stock inicial");
+
+        // Customer 1: active line 2,000,000 COP + scheduled increase to 3,200,000 COP + financed sale (2 installments, 4% financing -> 832,000 COP).
+        var c1 = creditService.RegisterOrUpdateCustomer(new RegisterCustomerRequest("Cliente Activo", CustomerDocumentType.Cc, "10101010"));
+        var req1 = creditService.SubmitAuthorizationRequest(new SubmitCreditAuthorizationRequest(c1.CustomerId, 2_000_000m, "Solicitud inicial"));
+        creditService.ApproveRequest(new ApproveCreditRequestCommand(req1.Id, 2_000_000m, "Aprobado en COP"));
+        creditService.OwnerSetCreditLimit(new OwnerSetCreditLimitCommand(c1.CustomerId, 3_200_000m, "Aumento programado"));
+
+        var financedSale = creditService.CreateAuthorizedCreditSale(new CreateAuthorizedCreditSaleRequest(
+            c1.CustomerId,
+            [new CreditSaleItemRequest(product.Id, 1)],
+            InstallmentCount: 2,
+            InstallmentFrequency: InstallmentFrequency.Monthly));
+        storeCredits.RegisterPayment(new RegisterStoreCreditPaymentRequest(financedSale.Id, 200_000m, PaymentMethodType.Cash));
+
+        // Customer 2: pending authorization request for 1,000,000 COP.
+        var c2 = creditService.RegisterOrUpdateCustomer(new RegisterCustomerRequest("Cliente Pendiente", CustomerDocumentType.Cc, "20202020"));
+        var pendingReq = creditService.SubmitAuthorizationRequest(new SubmitCreditAuthorizationRequest(c2.CustomerId, 1_000_000m, "Pendiente en COP"));
+
+        // Record an immutable CashClosure in COP before switching currency.
+        var closureBefore = cashClosures.RegisterClosure(new RegisterCashClosureRequest(
+            owner.UserGuid,
+            DateTime.Now.AddHours(-2),
+            DateTime.Now.AddMinutes(1),
+            OpeningFloat: 100_000m,
+            CountedCash: 300_000m,
+            Notes: "Cierre histórico COP"));
+
+        // Convert COP -> USD using the offline fallback quote.
+        var result = await settingsService.UpdateSettingsAsync("Tienda COP", "USD", 5, allowFallbackRate: true);
+        Assert.True(result.CurrencyConverted);
+        Assert.Equal("USD", result.Settings.CurrencyCode);
+        var rate = result.AppliedQuote!.Rate;
+        decimal ExpectedUsd(decimal cop) => Math.Round(cop * rate, 2, MidpointRounding.AwayFromZero);
+
+        // 1. Active line + scheduled increase converted cleanly to USD, and customer can immediately purchase in USD.
+        var c1Profile = creditService.LookupCustomerByDocument(CustomerDocumentType.Cc, "10101010")!;
+        Assert.Equal("USD", c1Profile.CurrencyCode);
+        Assert.Equal(ExpectedUsd(2_000_000m), c1Profile.ApprovedLimit);
+        Assert.Equal(ExpectedUsd(3_200_000m), c1Profile.ScheduledLimit);
+        Assert.True(c1Profile.ScheduledLimit > c1Profile.ApprovedLimit);
+        Assert.True(c1Profile.CanPurchaseOnCredit);
+
+        var newUsdPreview = creditService.PreviewAuthorizedCreditSale(new CreditSalePreviewRequest(
+            c1.CustomerId,
+            [new CreditSaleItemRequest(product.Id, 1)],
+            InstallmentCount: 1,
+            InstallmentFrequency: InstallmentFrequency.Monthly));
+        Assert.True(newUsdPreview.CanConfirm, newUsdPreview.BlockReason);
+
+        // 2. Financed account preserves FinancingPercent and satisfies Subtotal + Financing == OriginalAmount in USD.
+        var convertedAccount = storeCredits.GetAccounts().Single(a => a.Id == financedSale.Id);
+        Assert.Equal("USD", convertedAccount.CurrencyCode);
+        Assert.Equal(4m, convertedAccount.FinancingPercent);
+        Assert.Equal(ExpectedUsd(832_000m), convertedAccount.OriginalAmount);
+        Assert.Equal(ExpectedUsd(800_000m), convertedAccount.SubtotalAmount);
+        Assert.Equal(convertedAccount.OriginalAmount - convertedAccount.SubtotalAmount!.Value, convertedAccount.FinancingAmount);
+        Assert.Equal(ExpectedUsd(200_000m), convertedAccount.PaidAmount);
+
+        var convertedItems = creditRepo.GetSaleItemsByAccountId(financedSale.Id);
+        Assert.Single(convertedItems);
+        Assert.Equal(ExpectedUsd(800_000m), convertedItems[0].UnitSalePrice);
+        Assert.Equal(ExpectedUsd(800_000m), convertedItems[0].LineSubtotal);
+
+        // 3. Pending request converted to USD; resolved (approved) request stayed immutable in COP.
+        var reloadedPending = creditRepo.GetRequestById(pendingReq.Id)!;
+        Assert.Equal("USD", reloadedPending.CurrencyCode);
+        Assert.Equal(ExpectedUsd(1_000_000m), reloadedPending.RequestedLimit);
+
+        var reloadedResolved = creditRepo.GetRequestById(req1.Id)!;
+        Assert.Equal("COP", reloadedResolved.CurrencyCode);
+        Assert.Equal(2_000_000m, reloadedResolved.ApprovedLimit);
+
+        // 4. Historical CashClosure remained immutable in COP.
+        var reloadedClosure = cashClosures.GetClosureById(closureBefore.Id)!;
+        Assert.Equal("COP", reloadedClosure.CurrencyCode);
+        Assert.Equal(100_000m, reloadedClosure.OpeningFloat);
+        Assert.Equal(300_000m, reloadedClosure.CountedCash);
+    }
+
+    [Fact]
+    public async Task CurrencyConversion_RollsBackAllCreditAndCatalogChanges_WhenMidTransactionFailureOccurs()
+    {
+        using var provider = BuildProvider();
+        var auth = provider.GetRequiredService<IAuthService>();
+        var settingsRepo = provider.GetRequiredService<ISettingsRepository>();
+        var productRepo = provider.GetRequiredService<IProductRepository>();
+        var movementRepo = provider.GetRequiredService<IStockMovementRepository>();
+        var dispatchRepo = provider.GetRequiredService<IDispatchRepository>();
+        var storeCreditRepo = provider.GetRequiredService<IStoreCreditRepository>();
+        var customerCreditRepo = provider.GetRequiredService<ICustomerCreditRepository>();
+        var unitOfWork = provider.GetRequiredService<IUnitOfWork>();
+        var exchangeRates = provider.GetRequiredService<IExchangeRateService>();
+        var settingsService = provider.GetRequiredService<ISettingsService>();
+        var creditService = provider.GetRequiredService<ICustomerCreditService>();
+
+        auth.RegisterInitialAdministrator("dueno", "Propietario", "AdminSegura1!");
+        await settingsService.UpdateSettingsAsync("Tienda Rollback", "COP", 5, allowFallbackRate: true);
+
+        var product = new Product("Licuadora", "SKU-RB-1", "Hogar", null, 120_000m, 200_000m, 2);
+        productRepo.Add(product);
+        var customer = creditService.RegisterOrUpdateCustomer(new RegisterCustomerRequest("Cliente Rollback", CustomerDocumentType.Cc, "30303030"));
+        creditService.OwnerSetCreditLimit(new OwnerSetCreditLimitCommand(customer.CustomerId, 800_000m, "Cupo COP"));
+
+        var failingManager = new SettingsManager(
+            settingsRepo,
+            productRepo,
+            exchangeRates,
+            unitOfWork,
+            movementRepo,
+            dispatchRepo,
+            storeCreditRepo,
+            auth,
+            backupService: null,
+            customerCreditRepository: new ThrowingCurrencyCustomerCreditRepository(customerCreditRepo));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            failingManager.UpdateSettingsAsync("Tienda Rollback", "USD", 5, allowFallbackRate: true));
+
+        // Verify full rollback across settings, catalog, and credit line.
+        Assert.Equal("COP", settingsRepo.Get().CurrencyCode);
+        Assert.Equal(200_000m, productRepo.GetById(product.Id)!.SalePrice);
+        var line = customerCreditRepo.GetCreditLineByCustomerId(customer.CustomerId)!;
+        Assert.Equal("COP", line.CurrencyCode);
+        Assert.Equal(800_000m, line.ApprovedLimit);
+    }
+
+    [Fact]
+    public void DelinquencyGracePeriod_IsConsistentAcrossAccountsCustomersKpisAndSales()
+    {
+        using var provider = BuildProvider();
+        var auth = provider.GetRequiredService<IAuthService>();
+        var productRepo = provider.GetRequiredService<IProductRepository>();
+        var inventory = provider.GetRequiredService<IInventoryService>();
+        var creditService = provider.GetRequiredService<ICustomerCreditService>();
+        var storeCredits = provider.GetRequiredService<IStoreCreditService>();
+        var dbContext = provider.GetRequiredService<SqliteDataContext>();
+
+        auth.RegisterInitialAdministrator("dueno", "Propietario", "AdminSegura1!");
+        creditService.UpdateCreditFinancingSettings(new UpdateCreditFinancingSettingsCommand(0m, 29.27m, 3, "America/Bogota"));
+
+        var product = new Product("Cafetera", "SKU-GRACE-1", "Hogar", null, 40m, 100m, 2);
+        productRepo.Add(product);
+        inventory.RegisterEntry(product.Id, 10, "Stock inicial");
+
+        var customer = creditService.RegisterOrUpdateCustomer(new RegisterCustomerRequest("Cliente Gracia", CustomerDocumentType.Cc, "40404040"));
+        creditService.OwnerSetCreditLimit(new OwnerSetCreditLimitCommand(customer.CustomerId, 500m, "Cupo activo"));
+
+        var sale = creditService.CreateAuthorizedCreditSale(new CreateAuthorizedCreditSaleRequest(
+            customer.CustomerId,
+            [new CreditSaleItemRequest(product.Id, 1)],
+            InstallmentCount: 1,
+            InstallmentFrequency: InstallmentFrequency.Monthly));
+
+        var businessToday = CreditPricingCalculator.ResolveBusinessDate("America/Bogota", DateTime.UtcNow);
+
+        // Case 1: DueDate 2 days ago (within 3-day grace period) -> NOT overdue, InGracePeriod, allowed to buy.
+        SetAccountDueDate(dbContext, sale.Id, businessToday.AddDays(-2));
+
+        var graceAccount = storeCredits.GetAccounts().Single(a => a.Id == sale.Id);
+        Assert.False(graceAccount.IsOverdue);
+        Assert.True(graceAccount.IsInGracePeriod);
+        Assert.Equal("InGracePeriod", graceAccount.DueDateUrgency);
+        Assert.Contains("gracia", graceAccount.DueDateCountdownLabel, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(storeCredits.GetAccounts(new StoreCreditFilter(OverdueOnly: true)));
+        Assert.Equal(0, storeCredits.GetSummary().OverdueAccountsCount);
+
+        var profileInGrace = creditService.LookupCustomerByDocument(CustomerDocumentType.Cc, "40404040")!;
+        Assert.False(profileInGrace.IsDelinquent);
+        Assert.True(creditService.PreviewAuthorizedCreditSale(new CreditSalePreviewRequest(
+            customer.CustomerId, [new CreditSaleItemRequest(product.Id, 1)], 1, InstallmentFrequency.Monthly)).CanConfirm);
+
+        // Case 2: DueDate 4 days ago (past 3-day grace period) -> Overdue everywhere and blocked from buying.
+        SetAccountDueDate(dbContext, sale.Id, businessToday.AddDays(-4));
+
+        var overdueAccount = storeCredits.GetAccounts().Single(a => a.Id == sale.Id);
+        Assert.True(overdueAccount.IsOverdue);
+        Assert.False(overdueAccount.IsInGracePeriod);
+        Assert.Equal("Overdue", overdueAccount.DueDateUrgency);
+        Assert.Single(storeCredits.GetAccounts(new StoreCreditFilter(OverdueOnly: true)));
+        Assert.Equal(1, storeCredits.GetSummary().OverdueAccountsCount);
+
+        var profileDelinquent = creditService.LookupCustomerByDocument(CustomerDocumentType.Cc, "40404040")!;
+        Assert.True(profileDelinquent.IsDelinquent);
+        Assert.False(creditService.PreviewAuthorizedCreditSale(new CreditSalePreviewRequest(
+            customer.CustomerId, [new CreditSaleItemRequest(product.Id, 1)], 1, InstallmentFrequency.Monthly)).CanConfirm);
+    }
+
+    [Fact]
+    public void CreateAuthorizedCreditSale_UsesConsistentBusinessTimestampAcrossAccountMovementAndAudit()
+    {
+        var fixedUtc = new DateTime(2026, 8, 15, 20, 45, 30, DateTimeKind.Utc);
+        var expectedOperationNow = fixedUtc.ToLocalTime();
+        var expectedBusinessToday = CreditPricingCalculator.ResolveBusinessDate("America/Bogota", fixedUtc);
+        var expectedDueDate = InstallmentScheduleCatalog.CalculateDueDate(expectedBusinessToday, 1, InstallmentFrequency.Monthly);
+
+        using var provider = BuildProvider(() => fixedUtc);
+        var auth = provider.GetRequiredService<IAuthService>();
+        var productRepo = provider.GetRequiredService<IProductRepository>();
+        var movementRepo = provider.GetRequiredService<IStockMovementRepository>();
+        var inventory = provider.GetRequiredService<IInventoryService>();
+        var creditService = provider.GetRequiredService<ICustomerCreditService>();
+        var storeCredits = provider.GetRequiredService<IStoreCreditService>();
+
+        auth.RegisterInitialAdministrator("dueno", "Propietario", "AdminSegura1!");
+        creditService.UpdateCreditFinancingSettings(new UpdateCreditFinancingSettingsCommand(0m, 29.27m, 0, "America/Bogota"));
+
+        var product = new Product("Horno", "SKU-TZ-1", "Hogar", null, 50m, 120m, 2);
+        productRepo.Add(product);
+        inventory.RegisterEntry(product.Id, 5, "Stock inicial");
+
+        var customer = creditService.RegisterOrUpdateCustomer(new RegisterCustomerRequest("Cliente Reloj", CustomerDocumentType.Cc, "50505050"));
+        creditService.OwnerSetCreditLimit(new OwnerSetCreditLimitCommand(customer.CustomerId, 500m, "Cupo"));
+
+        var sale = creditService.CreateAuthorizedCreditSale(new CreateAuthorizedCreditSaleRequest(
+            customer.CustomerId,
+            [new CreditSaleItemRequest(product.Id, 1)],
+            InstallmentCount: 1,
+            InstallmentFrequency: InstallmentFrequency.Monthly));
+
+        var exitMovement = movementRepo.GetByProductId(product.Id).Single(m => m.MovementType == MovementType.Exit);
+        var creditAudit = storeCredits.GetAuditHistory(sale.Id).Single(e => e.EventType == "Creation");
+        var govLog = creditService.GetGovernanceAuditLogs(customer.CustomerId).Single(l => l.EventType == "CreditSaleAuthorized");
+
+        Assert.Equal(expectedOperationNow, sale.CreatedAt);
+        Assert.Equal(expectedOperationNow, exitMovement.Date);
+        Assert.Equal(expectedOperationNow, creditAudit.OccurredAt);
+        Assert.Equal(expectedDueDate, sale.DueDate);
+        Assert.Equal(fixedUtc, govLog.OccurredAtUtc);
+    }
+
+    private static void SetAccountDueDate(SqliteDataContext context, int accountId, DateTime dueDate)
+    {
+        using var conn = context.CreateOpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE StoreCreditAccounts SET DueDate = @DueDate WHERE Id = @Id;";
+        cmd.Parameters.AddWithValue("@DueDate", dueDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        cmd.Parameters.AddWithValue("@Id", accountId);
+        cmd.ExecuteNonQuery();
+    }
+
+    private sealed class ThrowingCurrencyCustomerCreditRepository(ICustomerCreditRepository inner) : ICustomerCreditRepository
+    {
+        public IEnumerable<Customer> GetAllCustomers() => inner.GetAllCustomers();
+        public Customer? GetCustomerById(int id) => inner.GetCustomerById(id);
+        public Customer? GetCustomerByCanonicalDocument(string canonicalDocument) => inner.GetCustomerByCanonicalDocument(canonicalDocument);
+        public void AddCustomer(Customer customer) => inner.AddCustomer(customer);
+        public void UpdateCustomer(Customer customer) => inner.UpdateCustomer(customer);
+        public IEnumerable<CustomerCreditLine> GetAllCreditLines() => inner.GetAllCreditLines();
+        public CustomerCreditLine? GetCreditLineByCustomerId(int customerId) => inner.GetCreditLineByCustomerId(customerId);
+        public CustomerCreditLine? GetCreditLineById(int id) => inner.GetCreditLineById(id);
+        public void AddCreditLine(CustomerCreditLine line) => inner.AddCreditLine(line);
+        public void UpdateCreditLine(CustomerCreditLine line) => inner.UpdateCreditLine(line);
+        public IEnumerable<CreditAuthorizationRequest> GetRequests(CreditRequestStatus? status = null, int? customerId = null) => inner.GetRequests(status, customerId);
+        public CreditAuthorizationRequest? GetRequestById(int id) => inner.GetRequestById(id);
+        public CreditAuthorizationRequest? GetPendingRequestByCustomerId(int customerId) => inner.GetPendingRequestByCustomerId(customerId);
+        public void AddRequest(CreditAuthorizationRequest request) => inner.AddRequest(request);
+        public void UpdateRequest(CreditAuthorizationRequest request) => inner.UpdateRequest(request);
+        public void AddSaleItems(IEnumerable<StoreCreditSaleItem> items) => inner.AddSaleItems(items);
+        public IReadOnlyList<StoreCreditSaleItem> GetSaleItemsByAccountId(int storeCreditAccountId) => inner.GetSaleItemsByAccountId(storeCreditAccountId);
+        public IReadOnlyList<StoreCreditSaleItem> GetAllSaleItems() => inner.GetAllSaleItems();
+        public void AddGovernanceAuditLog(CreditGovernanceAuditLog log) => inner.AddGovernanceAuditLog(log);
+        public IReadOnlyList<CreditGovernanceAuditLog> GetGovernanceAuditLogs(int? customerId = null, DateTime? fromUtc = null, DateTime? toUtc = null) => inner.GetGovernanceAuditLogs(customerId, fromUtc, toUtc);
+        public void UpdateCurrencyAmountsRange(
+            IEnumerable<CustomerCreditLine> creditLines,
+            IEnumerable<CreditAuthorizationRequest> pendingRequests,
+            IEnumerable<StoreCreditSaleItem> saleItems) =>
+            throw new InvalidOperationException("Fallo simulado durante conversión de líneas de crédito.");
     }
 
     private ServiceProvider BuildProvider(Func<DateTime>? utcNow = null) =>

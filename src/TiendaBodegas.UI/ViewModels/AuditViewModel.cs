@@ -339,7 +339,7 @@ public partial class AuditViewModel : ObservableObject, IDisposable
 
         var changed = !string.Equals(CurrencyCode, settings.CurrencyCode, StringComparison.OrdinalIgnoreCase);
         CurrencyCode = settings.CurrencyCode;
-        if (changed && (EmployeeSummaries.Count > 0 || AuditEvents.Count > 0))
+        if (changed && (EmployeeSummaries.Count > 0 || AuditEvents.Count > 0 || CashClosures.Count > 0))
             LoadData();
     }
 

@@ -33,7 +33,9 @@ public class SqliteDispatchRepository : IDispatchRepository
                    PaymentMethod, Status, RecipientName, DestinationAddress, ReferenceCode, Notes,
                    CreatedBy, ReviewedBy, ReviewNotes, StockRestored,
                    OriginChannel, PaymentPlatform, ProofFilePath, CourierName, ShippingPaidByCustomerOnDelivery,
-                   CreatedByGuid, ReviewedByGuid, SalePaymentMethod, CommissionPercent, CommissionAmount, FeeAddedToCustomer, CurrencyCode
+                   CreatedByGuid, ReviewedByGuid, SalePaymentMethod, CommissionPercent, CommissionAmount, FeeAddedToCustomer, CurrencyCode,
+                   CollectedAt, CollectedByGuid, CollectedByName, CollectedAmount, CollectedPaymentMethod,
+                   RefundedAt, RefundedByGuid, RefundedByName, RefundedPaymentMethod, IsLegacyPreV29
             FROM Dispatches
             ORDER BY CreatedAt DESC, Id DESC;
             """;
@@ -58,7 +60,9 @@ public class SqliteDispatchRepository : IDispatchRepository
                    PaymentMethod, Status, RecipientName, DestinationAddress, ReferenceCode, Notes,
                    CreatedBy, ReviewedBy, ReviewNotes, StockRestored,
                    OriginChannel, PaymentPlatform, ProofFilePath, CourierName, ShippingPaidByCustomerOnDelivery,
-                   CreatedByGuid, ReviewedByGuid, SalePaymentMethod, CommissionPercent, CommissionAmount, FeeAddedToCustomer, CurrencyCode
+                   CreatedByGuid, ReviewedByGuid, SalePaymentMethod, CommissionPercent, CommissionAmount, FeeAddedToCustomer, CurrencyCode,
+                   CollectedAt, CollectedByGuid, CollectedByName, CollectedAmount, CollectedPaymentMethod,
+                   RefundedAt, RefundedByGuid, RefundedByName, RefundedPaymentMethod, IsLegacyPreV29
             FROM Dispatches
             WHERE Id = @Id;
             """;
@@ -128,7 +132,9 @@ public class SqliteDispatchRepository : IDispatchRepository
                 PaymentMethod, Status, RecipientName, DestinationAddress, ReferenceCode, Notes,
                 CreatedBy, ReviewedBy, ReviewNotes, StockRestored,
                 OriginChannel, PaymentPlatform, ProofFilePath, CourierName, ShippingPaidByCustomerOnDelivery,
-                CreatedByGuid, ReviewedByGuid, SalePaymentMethod, CommissionPercent, CommissionAmount, FeeAddedToCustomer, CurrencyCode
+                CreatedByGuid, ReviewedByGuid, SalePaymentMethod, CommissionPercent, CommissionAmount, FeeAddedToCustomer, CurrencyCode,
+                CollectedAt, CollectedByGuid, CollectedByName, CollectedAmount, CollectedPaymentMethod,
+                RefundedAt, RefundedByGuid, RefundedByName, RefundedPaymentMethod, IsLegacyPreV29
             )
             VALUES (
                 @CreatedAt, @UpdatedAt, @MovementId, @ProductId, @ProductSku, @ProductName, @Quantity,
@@ -136,7 +142,9 @@ public class SqliteDispatchRepository : IDispatchRepository
                 @PaymentMethod, @Status, @RecipientName, @DestinationAddress, @ReferenceCode, @Notes,
                 @CreatedBy, @ReviewedBy, @ReviewNotes, @StockRestored,
                 @OriginChannel, @PaymentPlatform, @ProofFilePath, @CourierName, @ShippingPaidByCustomerOnDelivery,
-                @CreatedByGuid, @ReviewedByGuid, @SalePaymentMethod, @CommissionPercent, @CommissionAmount, @FeeAddedToCustomer, @CurrencyCode
+                @CreatedByGuid, @ReviewedByGuid, @SalePaymentMethod, @CommissionPercent, @CommissionAmount, @FeeAddedToCustomer, @CurrencyCode,
+                @CollectedAt, @CollectedByGuid, @CollectedByName, @CollectedAmount, @CollectedPaymentMethod,
+                @RefundedAt, @RefundedByGuid, @RefundedByName, @RefundedPaymentMethod, @IsLegacyPreV29
             );
             SELECT last_insert_rowid();
             """;
@@ -160,7 +168,16 @@ public class SqliteDispatchRepository : IDispatchRepository
                 ReviewedBy = @ReviewedBy,
                 ReviewedByGuid = @ReviewedByGuid,
                 ReviewNotes = @ReviewNotes,
-                StockRestored = @StockRestored
+                StockRestored = @StockRestored,
+                CollectedAt = @CollectedAt,
+                CollectedByGuid = @CollectedByGuid,
+                CollectedByName = @CollectedByName,
+                CollectedAmount = @CollectedAmount,
+                CollectedPaymentMethod = @CollectedPaymentMethod,
+                RefundedAt = @RefundedAt,
+                RefundedByGuid = @RefundedByGuid,
+                RefundedByName = @RefundedByName,
+                RefundedPaymentMethod = @RefundedPaymentMethod
             WHERE Id = @Id;
             """;
         command.Parameters.AddWithValue("@Id", order.Id);
@@ -170,9 +187,76 @@ public class SqliteDispatchRepository : IDispatchRepository
         command.Parameters.AddWithValue("@ReviewedByGuid", order.ReviewedByGuid.HasValue ? order.ReviewedByGuid.Value.ToString("D") : string.Empty);
         command.Parameters.AddWithValue("@ReviewNotes", order.ReviewNotes);
         command.Parameters.AddWithValue("@StockRestored", order.StockRestored ? 1 : 0);
+        command.Parameters.AddWithValue("@CollectedAt", order.CollectedAt.HasValue ? order.CollectedAt.Value.ToString("O", CultureInfo.InvariantCulture) : string.Empty);
+        command.Parameters.AddWithValue("@CollectedByGuid", order.CollectedByGuid.HasValue ? order.CollectedByGuid.Value.ToString("D") : string.Empty);
+        command.Parameters.AddWithValue("@CollectedByName", order.CollectedByName ?? string.Empty);
+        command.Parameters.AddWithValue("@CollectedAmount", order.CollectedAmount.HasValue ? order.CollectedAmount.Value.ToString(CultureInfo.InvariantCulture) : DBNull.Value);
+        command.Parameters.AddWithValue("@CollectedPaymentMethod", order.CollectedPaymentMethod.HasValue ? (int)order.CollectedPaymentMethod.Value : DBNull.Value);
+        command.Parameters.AddWithValue("@RefundedAt", order.RefundedAt.HasValue ? order.RefundedAt.Value.ToString("O", CultureInfo.InvariantCulture) : string.Empty);
+        command.Parameters.AddWithValue("@RefundedByGuid", order.RefundedByGuid.HasValue ? order.RefundedByGuid.Value.ToString("D") : string.Empty);
+        command.Parameters.AddWithValue("@RefundedByName", order.RefundedByName ?? string.Empty);
+        command.Parameters.AddWithValue("@RefundedPaymentMethod", order.RefundedPaymentMethod.HasValue ? (int)order.RefundedPaymentMethod.Value : DBNull.Value);
         var rowsAffected = command.ExecuteNonQuery();
         if (rowsAffected == 0)
             throw new InvalidOperationException($"No se encontró el envío Id={order.Id} para actualizar.");
+    }
+
+    /// <inheritdoc />
+    public bool TryPersistCollection(DispatchOrder order)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = """
+            UPDATE Dispatches SET
+                UpdatedAt = @UpdatedAt,
+                CollectedAt = @CollectedAt,
+                CollectedByGuid = @CollectedByGuid,
+                CollectedByName = @CollectedByName,
+                CollectedAmount = @CollectedAmount,
+                CollectedPaymentMethod = @CollectedPaymentMethod
+            WHERE Id = @Id
+              AND CollectedAt = ''
+              AND IsLegacyPreV29 = 0
+              AND Status NOT IN (3, 4);
+            """;
+        command.Parameters.AddWithValue("@Id", order.Id);
+        command.Parameters.AddWithValue("@UpdatedAt", order.UpdatedAt.ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@CollectedAt", order.CollectedAt.HasValue ? order.CollectedAt.Value.ToString("O", CultureInfo.InvariantCulture) : string.Empty);
+        command.Parameters.AddWithValue("@CollectedByGuid", order.CollectedByGuid.HasValue ? order.CollectedByGuid.Value.ToString("D") : string.Empty);
+        command.Parameters.AddWithValue("@CollectedByName", order.CollectedByName ?? string.Empty);
+        command.Parameters.AddWithValue("@CollectedAmount", order.CollectedAmount.HasValue ? order.CollectedAmount.Value.ToString(CultureInfo.InvariantCulture) : DBNull.Value);
+        command.Parameters.AddWithValue("@CollectedPaymentMethod", order.CollectedPaymentMethod.HasValue ? (int)order.CollectedPaymentMethod.Value : DBNull.Value);
+        return command.ExecuteNonQuery() == 1;
+    }
+
+    /// <inheritdoc />
+    public bool TryPersistRefund(DispatchOrder order)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+
+        using var lease = _context.AcquireConnection();
+        using var command = lease.CreateCommand();
+        command.CommandText = """
+            UPDATE Dispatches SET
+                UpdatedAt = @UpdatedAt,
+                RefundedAt = @RefundedAt,
+                RefundedByGuid = @RefundedByGuid,
+                RefundedByName = @RefundedByName,
+                RefundedPaymentMethod = @RefundedPaymentMethod
+            WHERE Id = @Id
+              AND RefundedAt = ''
+              AND CollectedAt <> ''
+              AND Status IN (3, 4);
+            """;
+        command.Parameters.AddWithValue("@Id", order.Id);
+        command.Parameters.AddWithValue("@UpdatedAt", order.UpdatedAt.ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@RefundedAt", order.RefundedAt.HasValue ? order.RefundedAt.Value.ToString("O", CultureInfo.InvariantCulture) : string.Empty);
+        command.Parameters.AddWithValue("@RefundedByGuid", order.RefundedByGuid.HasValue ? order.RefundedByGuid.Value.ToString("D") : string.Empty);
+        command.Parameters.AddWithValue("@RefundedByName", order.RefundedByName ?? string.Empty);
+        command.Parameters.AddWithValue("@RefundedPaymentMethod", order.RefundedPaymentMethod.HasValue ? (int)order.RefundedPaymentMethod.Value : DBNull.Value);
+        return command.ExecuteNonQuery() == 1;
     }
 
     /// <inheritdoc />
@@ -197,6 +281,7 @@ public class SqliteDispatchRepository : IDispatchRepository
                         ShippingFee = @ShippingFee,
                         TotalAmount = @TotalAmount,
                         CommissionAmount = @CommissionAmount,
+                        CollectedAmount = @CollectedAmount,
                         CurrencyCode = @CurrencyCode
                     WHERE Id = @Id;
                     """;
@@ -206,6 +291,7 @@ public class SqliteDispatchRepository : IDispatchRepository
                 command.Parameters.AddWithValue("@ShippingFee", order.ShippingFee.ToString(CultureInfo.InvariantCulture));
                 command.Parameters.AddWithValue("@TotalAmount", order.TotalAmount.ToString(CultureInfo.InvariantCulture));
                 command.Parameters.AddWithValue("@CommissionAmount", order.CommissionAmount.ToString(CultureInfo.InvariantCulture));
+                command.Parameters.AddWithValue("@CollectedAmount", order.CollectedAmount.HasValue ? order.CollectedAmount.Value.ToString(CultureInfo.InvariantCulture) : DBNull.Value);
                 command.Parameters.AddWithValue("@CurrencyCode", order.CurrencyCode ?? string.Empty);
                 command.ExecuteNonQuery();
             }
@@ -249,6 +335,16 @@ public class SqliteDispatchRepository : IDispatchRepository
         command.Parameters.AddWithValue("@CommissionAmount", order.CommissionAmount.ToString(CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("@FeeAddedToCustomer", order.FeeAddedToCustomer ? 1 : 0);
         command.Parameters.AddWithValue("@CurrencyCode", order.CurrencyCode ?? string.Empty);
+        command.Parameters.AddWithValue("@CollectedAt", order.CollectedAt.HasValue ? order.CollectedAt.Value.ToString("O", CultureInfo.InvariantCulture) : string.Empty);
+        command.Parameters.AddWithValue("@CollectedByGuid", order.CollectedByGuid.HasValue ? order.CollectedByGuid.Value.ToString("D") : string.Empty);
+        command.Parameters.AddWithValue("@CollectedByName", order.CollectedByName ?? string.Empty);
+        command.Parameters.AddWithValue("@CollectedAmount", order.CollectedAmount.HasValue ? order.CollectedAmount.Value.ToString(CultureInfo.InvariantCulture) : DBNull.Value);
+        command.Parameters.AddWithValue("@CollectedPaymentMethod", order.CollectedPaymentMethod.HasValue ? (int)order.CollectedPaymentMethod.Value : DBNull.Value);
+        command.Parameters.AddWithValue("@RefundedAt", order.RefundedAt.HasValue ? order.RefundedAt.Value.ToString("O", CultureInfo.InvariantCulture) : string.Empty);
+        command.Parameters.AddWithValue("@RefundedByGuid", order.RefundedByGuid.HasValue ? order.RefundedByGuid.Value.ToString("D") : string.Empty);
+        command.Parameters.AddWithValue("@RefundedByName", order.RefundedByName ?? string.Empty);
+        command.Parameters.AddWithValue("@RefundedPaymentMethod", order.RefundedPaymentMethod.HasValue ? (int)order.RefundedPaymentMethod.Value : DBNull.Value);
+        command.Parameters.AddWithValue("@IsLegacyPreV29", order.IsLegacyPreV29 ? 1 : 0);
     }
 
     private static DispatchOrder MapOrder(SqliteDataReader reader)
@@ -257,6 +353,31 @@ public class SqliteDispatchRepository : IDispatchRepository
         var reviewedGuidText = reader.GetString(30);
         Guid? createdByGuid = Guid.TryParse(createdGuidText, out var parsedCreated) ? parsedCreated : null;
         Guid? reviewedByGuid = Guid.TryParse(reviewedGuidText, out var parsedReviewed) ? parsedReviewed : null;
+
+        DateTime? collectedAt = reader.FieldCount > 36 && !reader.IsDBNull(36) && !string.IsNullOrWhiteSpace(reader.GetString(36))
+            ? DateTime.Parse(reader.GetString(36), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
+            : null;
+        Guid? collectedByGuid = reader.FieldCount > 37 && !reader.IsDBNull(37) && Guid.TryParse(reader.GetString(37), out var parsedCollectedBy) && parsedCollectedBy != Guid.Empty
+            ? parsedCollectedBy
+            : null;
+        var collectedByName = reader.FieldCount > 38 && !reader.IsDBNull(38) ? reader.GetString(38) : string.Empty;
+        decimal? collectedAmount = reader.FieldCount > 39 && !reader.IsDBNull(39) && !string.IsNullOrWhiteSpace(reader.GetString(39))
+            ? decimal.Parse(reader.GetString(39), CultureInfo.InvariantCulture)
+            : null;
+        PaymentMethodType? collectedPaymentMethod = reader.FieldCount > 40 && !reader.IsDBNull(40)
+            ? (PaymentMethodType)reader.GetInt32(40)
+            : null;
+        DateTime? refundedAt = reader.FieldCount > 41 && !reader.IsDBNull(41) && !string.IsNullOrWhiteSpace(reader.GetString(41))
+            ? DateTime.Parse(reader.GetString(41), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
+            : null;
+        Guid? refundedByGuid = reader.FieldCount > 42 && !reader.IsDBNull(42) && Guid.TryParse(reader.GetString(42), out var parsedRefundedBy) && parsedRefundedBy != Guid.Empty
+            ? parsedRefundedBy
+            : null;
+        var refundedByName = reader.FieldCount > 43 && !reader.IsDBNull(43) ? reader.GetString(43) : string.Empty;
+        PaymentMethodType? refundedPaymentMethod = reader.FieldCount > 44 && !reader.IsDBNull(44)
+            ? (PaymentMethodType)reader.GetInt32(44)
+            : null;
+        var isLegacyPreV29 = reader.FieldCount > 45 && !reader.IsDBNull(45) && reader.GetInt32(45) != 0;
 
         return DispatchOrder.Hydrate(
             id: reader.GetInt32(0),
@@ -294,6 +415,16 @@ public class SqliteDispatchRepository : IDispatchRepository
             commissionPercent: decimal.Parse(reader.GetString(32), CultureInfo.InvariantCulture),
             commissionAmount: decimal.Parse(reader.GetString(33), CultureInfo.InvariantCulture),
             feeAddedToCustomer: reader.GetInt32(34) != 0,
-            currencyCode: reader.IsDBNull(35) ? string.Empty : reader.GetString(35));
+            currencyCode: reader.IsDBNull(35) ? string.Empty : reader.GetString(35),
+            collectedAt: collectedAt,
+            collectedByGuid: collectedByGuid,
+            collectedByName: collectedByName,
+            collectedAmount: collectedAmount,
+            collectedPaymentMethod: collectedPaymentMethod,
+            refundedAt: refundedAt,
+            refundedByGuid: refundedByGuid,
+            refundedByName: refundedByName,
+            refundedPaymentMethod: refundedPaymentMethod,
+            isLegacyPreV29: isLegacyPreV29);
     }
 }

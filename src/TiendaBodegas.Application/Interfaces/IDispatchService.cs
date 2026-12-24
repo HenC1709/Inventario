@@ -1,4 +1,5 @@
 using TiendaBodegas.Application.DTOs;
+using TiendaBodegas.Domain.Enums;
 
 namespace TiendaBodegas.Application.Interfaces;
 
@@ -27,6 +28,24 @@ public interface IDispatchService
     /// Marks an approved dispatch as handed off for delivery (administrator only).
     /// </summary>
     DispatchOrderDto MarkDispatched(int dispatchId, string reviewNotes = "");
+
+    /// <summary>
+    /// Explicitly confirms effective monetary collection for a dispatch under the authenticated employee's identity.
+    /// </summary>
+    DispatchOrderDto RegisterDispatchCollection(
+        int dispatchId,
+        PaymentMethodType? effectivePaymentMethod = null,
+        DateTime? collectedAt = null) =>
+        throw new NotSupportedException("El registro de cobros de envío no está soportado por esta implementación.");
+
+    /// <summary>
+    /// Explicitly confirms an effective full monetary refund for a stopped or returned dispatch that was previously collected.
+    /// </summary>
+    DispatchOrderDto RegisterDispatchRefund(
+        int dispatchId,
+        PaymentMethodType refundPaymentMethod,
+        DateTime? refundedAt = null) =>
+        throw new NotSupportedException("El registro de reembolsos de envío no está soportado por esta implementación.");
 
     /// <summary>
     /// Stops a pending or approved dispatch (for example, fake payment proof) and automatically restores reserved stock.

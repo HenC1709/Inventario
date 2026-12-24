@@ -424,6 +424,106 @@ public sealed class SqliteCustomerCreditRepository : ICustomerCreditRepository
         return items;
     }
 
+    public IReadOnlyList<StoreCreditSaleItem> GetAllSaleItems()
+    {
+        var items = new List<StoreCreditSaleItem>();
+        using var lease = _context.AcquireConnection();
+        using var cmd = lease.CreateCommand();
+        cmd.CommandText = """
+            SELECT Id, StoreCreditAccountId, ProductId, ProductSku, ProductName, IsCombo, Quantity, UnitSalePrice, LineSubtotal, ExitMovementId
+            FROM StoreCreditSaleItems
+            ORDER BY Id ASC;
+            """;
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            items.Add(StoreCreditSaleItem.Hydrate(
+                id: reader.GetInt32(0),
+                storeCreditAccountId: reader.GetInt32(1),
+                productId: reader.GetInt32(2),
+                productSku: reader.GetString(3),
+                productName: reader.GetString(4),
+                isCombo: reader.GetInt32(5) == 1,
+                quantity: reader.GetInt32(6),
+                unitSalePrice: decimal.Parse(reader.GetString(7), CultureInfo.InvariantCulture),
+                lineSubtotal: decimal.Parse(reader.GetString(8), CultureInfo.InvariantCulture),
+                exitMovementId: reader.GetInt32(9)));
+        }
+
+        return items;
+    }
+
+    public void UpdateCurrencyAmountsRange(
+        IEnumerable<CustomerCreditLine> creditLines,
+        IEnumerable<CreditAuthorizationRequest> pendingRequests,
+        IEnumerable<StoreCreditSaleItem> saleItems)
+    {
+        ArgumentNullException.ThrowIfNull(creditLines);
+        ArgumentNullException.ThrowIfNull(pendingRequests);
+        ArgumentNullException.ThrowIfNull(saleItems);
+
+        var lineList = creditLines.ToList();
+        var requestList = pendingRequests.ToList();
+        var itemList = saleItems.ToList();
+        if (lineList.Count == 0 && requestList.Count == 0 && itemList.Count == 0)
+            return;
+
+        _context.ExecuteInTransaction(() =>
+        {
+            using var lease = _context.AcquireConnection();
+
+            foreach (var line in lineList)
+            {
+                using var cmd = lease.CreateCommand();
+                cmd.CommandText = """
+                    UPDATE CustomerCreditLines SET
+                        ApprovedLimit = @ApprovedLimit,
+                        ScheduledLimit = @ScheduledLimit,
+                        CurrencyCode = @CurrencyCode
+                    WHERE Id = @Id;
+                    """;
+                cmd.Parameters.AddWithValue("@Id", line.Id);
+                cmd.Parameters.AddWithValue("@ApprovedLimit", line.ApprovedLimit.ToString(CultureInfo.InvariantCulture));
+                cmd.Parameters.AddWithValue("@ScheduledLimit", line.ScheduledLimit.HasValue ? line.ScheduledLimit.Value.ToString(CultureInfo.InvariantCulture) : DBNull.Value);
+                cmd.Parameters.AddWithValue("@CurrencyCode", line.CurrencyCode);
+                cmd.ExecuteNonQuery();
+            }
+
+            foreach (var req in requestList)
+            {
+                if (req.Status != CreditRequestStatus.Pending)
+                    continue;
+
+                using var cmd = lease.CreateCommand();
+                cmd.CommandText = """
+                    UPDATE CreditAuthorizationRequests SET
+                        RequestedLimit = @RequestedLimit,
+                        CurrencyCode = @CurrencyCode
+                    WHERE Id = @Id AND Status = 0;
+                    """;
+                cmd.Parameters.AddWithValue("@Id", req.Id);
+                cmd.Parameters.AddWithValue("@RequestedLimit", req.RequestedLimit.ToString(CultureInfo.InvariantCulture));
+                cmd.Parameters.AddWithValue("@CurrencyCode", req.CurrencyCode);
+                cmd.ExecuteNonQuery();
+            }
+
+            foreach (var item in itemList)
+            {
+                using var cmd = lease.CreateCommand();
+                cmd.CommandText = """
+                    UPDATE StoreCreditSaleItems SET
+                        UnitSalePrice = @UnitSalePrice,
+                        LineSubtotal = @LineSubtotal
+                    WHERE Id = @Id;
+                    """;
+                cmd.Parameters.AddWithValue("@Id", item.Id);
+                cmd.Parameters.AddWithValue("@UnitSalePrice", item.UnitSalePrice.ToString(CultureInfo.InvariantCulture));
+                cmd.Parameters.AddWithValue("@LineSubtotal", item.LineSubtotal.ToString(CultureInfo.InvariantCulture));
+                cmd.ExecuteNonQuery();
+            }
+        });
+    }
+
     public void AddGovernanceAuditLog(CreditGovernanceAuditLog log)
     {
         ArgumentNullException.ThrowIfNull(log);

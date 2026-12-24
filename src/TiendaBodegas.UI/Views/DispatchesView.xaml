@@ -968,8 +968,97 @@
                                         <Run Text="Registró: " />
                                         <Run Text="{Binding SelectedDispatch.CreatedByDisplay, Mode=OneWay}" FontWeight="SemiBold" />
                                     </TextBlock>
+                                    <Border Height="1" Background="{DynamicResource Pearl200Brush}" Margin="0,8,0,6" />
+                                    <Grid>
+                                        <TextBlock Text="Estado financiero" FontSize="11" Foreground="{DynamicResource Stone600Brush}" VerticalAlignment="Center" />
+                                        <Border HorizontalAlignment="Right"
+                                                Padding="8,3"
+                                                CornerRadius="8"
+                                                BorderThickness="1">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{DynamicResource Pearl100Brush}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Pearl300Brush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SelectedDispatch.CollectionStatusTone}" Value="Pending">
+                                                            <Setter Property="Background" Value="{DynamicResource FeedAmberBgBrush}" />
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource FeedAmberBorderBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding SelectedDispatch.CollectionStatusTone}" Value="Collected">
+                                                            <Setter Property="Background" Value="{DynamicResource FeedGreenBgBrush}" />
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource FeedGreenBorderBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding SelectedDispatch.CollectionStatusTone}" Value="RefundPending">
+                                                            <Setter Property="Background" Value="{DynamicResource FeedRedBgBrush}" />
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource FeedRedBorderBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding SelectedDispatch.CollectionStatusTone}" Value="Refunded">
+                                                            <Setter Property="Background" Value="{DynamicResource AuditCreditBgBrush}" />
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource AuditCreditBorderBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding SelectedDispatch.CollectionStatusTone}" Value="Legacy">
+                                                            <Setter Property="Background" Value="{DynamicResource AuditNeutralBgBrush}" />
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource AuditNeutralBorderBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding SelectedDispatch.CollectionStatusLabel}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Stone600Brush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding SelectedDispatch.CollectionStatusTone}" Value="Pending">
+                                                                <Setter Property="Foreground" Value="{DynamicResource FeedAmberTextBrush}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding SelectedDispatch.CollectionStatusTone}" Value="Collected">
+                                                                <Setter Property="Foreground" Value="{DynamicResource FeedGreenTextBrush}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding SelectedDispatch.CollectionStatusTone}" Value="RefundPending">
+                                                                <Setter Property="Foreground" Value="{DynamicResource FeedRedTextBrush}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding SelectedDispatch.CollectionStatusTone}" Value="Refunded">
+                                                                <Setter Property="Foreground" Value="{DynamicResource AuditCreditTextBrush}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding SelectedDispatch.CollectionStatusTone}" Value="Legacy">
+                                                                <Setter Property="Foreground" Value="{DynamicResource AuditNeutralTextBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Border>
+                                    </Grid>
+                                    <TextBlock Text="{Binding SelectedDispatch.CollectionDetailLabel}"
+                                               FontSize="10.5"
+                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,4,0,0"
+                                               Visibility="{Binding SelectedDispatch.IsCollected, Converter={StaticResource BoolToVisibility}}" />
+                                    <TextBlock Text="{Binding SelectedDispatch.RefundDetailLabel}"
+                                               FontSize="10.5"
+                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,2,0,0"
+                                               Visibility="{Binding SelectedDispatch.IsRefunded, Converter={StaticResource BoolToVisibility}}" />
                                 </StackPanel>
                             </Border>
+
+                            <Button Content="Registrar cobro"
+                                    Command="{Binding CollectSelectedCommand}"
+                                    Visibility="{Binding CanCollectSelected, Converter={StaticResource BoolToVisibility}}"
+                                    Style="{StaticResource SuccessSoftButtonStyle}"
+                                    AutomationProperties.Name="Registrar cobro efectivo del envío"
+                                    Margin="0,0,0,10" />
+
+                            <Button Content="Registrar reembolso"
+                                    Command="{Binding RefundSelectedCommand}"
+                                    Visibility="{Binding CanRefundSelected, Converter={StaticResource BoolToVisibility}}"
+                                    Style="{StaticResource VividDangerSoftButtonStyle}"
+                                    AutomationProperties.Name="Registrar reembolso efectivo del envío"
+                                    Margin="0,0,0,10" />
 
                             <Button Content="Ver QR de confirmación"
                                     Command="{Binding ShowSelectedQrCommand}"
@@ -985,7 +1074,7 @@
                                     Padding="10,8"
                                     Margin="0,0,0,10"
                                     Visibility="{Binding IsEmployeeReadOnlyMode, Converter={StaticResource BoolToVisibility}}">
-                                <TextBlock Text="Como empleado puedes registrar envíos pendientes. Solo el empleador puede aprobar comprobantes, imprimir tickets o registrar devoluciones."
+                                <TextBlock Text="Como empleado puedes registrar envíos pendientes y confirmar cobros recibidos. Solo el empleador puede aprobar comprobantes, imprimir tickets o registrar devoluciones."
                                            FontSize="11.5"
                                            Foreground="{DynamicResource FeedBlueTextBrush}"
                                            TextWrapping="Wrap" />

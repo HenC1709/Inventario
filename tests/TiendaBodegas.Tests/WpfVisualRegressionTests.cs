@@ -95,10 +95,63 @@ public sealed class WpfVisualRegressionTests : IDisposable
                     dashboardVm.SelectPeriodCommand.Execute("90");
                     MeasureAndLayout(views[0], width: 1280, height: 800);
 
-                    // Exercise Dispatches filter tabs while materialized.
+                    // Exercise Dispatches filter tabs and financial collection/refund states while materialized.
                     dispatchesVm.FilterPendingCommand.Execute(null);
                     MeasureAndLayout(views[4], width: 1280, height: 800);
                     dispatchesVm.FilterPendingCommand.Execute(null);
+                    var dispatchSvc = provider.GetRequiredService<IDispatchService>();
+                    if (dispatchesVm.SelectedDispatch is { Status: DispatchStatus.PendingReview } pendingOrder)
+                    {
+                        dispatchSvc.ApproveDispatch(pendingOrder.Id, "Aprobado prueba visual");
+                        dispatchSvc.MarkDispatched(pendingOrder.Id, "Despachado prueba visual");
+                        dispatchesVm.LoadData();
+                        dispatchesVm.SelectedDispatch = dispatchesVm.Dispatches.FirstOrDefault(d => d.Id == pendingOrder.Id);
+                        Assert.True(dispatchesVm.CanCollectSelected);
+                        Assert.Equal("Cobro pendiente", dispatchesVm.SelectedDispatch!.CollectionStatusLabel);
+                        foreach (var darkState in new[] { false, true })
+                        {
+                            ThemeService.ApplyPalette(appResources, darkState);
+                            MeasureAndLayout(views[4], width: 1280, height: 800);
+                        }
+
+                        dispatchSvc.RegisterDispatchCollection(pendingOrder.Id, PaymentMethodType.Transfer);
+                        dispatchesVm.LoadData();
+                        dispatchesVm.SelectedDispatch = dispatchesVm.Dispatches.FirstOrDefault(d => d.Id == pendingOrder.Id);
+                        Assert.True(dispatchesVm.SelectedDispatch!.IsCollected);
+                        Assert.False(dispatchesVm.CanCollectSelected);
+                        Assert.Equal("Cobro confirmado", dispatchesVm.SelectedDispatch.CollectionStatusLabel);
+                        foreach (var darkState in new[] { false, true })
+                        {
+                            ThemeService.ApplyPalette(appResources, darkState);
+                            MeasureAndLayout(views[4], width: 1280, height: 800);
+                        }
+
+                        dispatchSvc.ReturnDispatch(pendingOrder.Id, "Devolución prueba visual");
+                        dispatchesVm.LoadData();
+                        dispatchesVm.SelectedDispatch = dispatchesVm.Dispatches.FirstOrDefault(d => d.Id == pendingOrder.Id);
+                        Assert.True(dispatchesVm.SelectedDispatch!.IsRefundPending);
+                        Assert.True(dispatchesVm.CanRefundSelected);
+                        Assert.Equal("Reembolso pendiente", dispatchesVm.SelectedDispatch.CollectionStatusLabel);
+                        foreach (var darkState in new[] { false, true })
+                        {
+                            ThemeService.ApplyPalette(appResources, darkState);
+                            MeasureAndLayout(views[4], width: 1280, height: 800);
+                        }
+
+                        dispatchSvc.RegisterDispatchRefund(pendingOrder.Id, PaymentMethodType.Cash);
+                        dispatchesVm.LoadData();
+                        dispatchesVm.SelectedDispatch = dispatchesVm.Dispatches.FirstOrDefault(d => d.Id == pendingOrder.Id);
+                        Assert.True(dispatchesVm.SelectedDispatch!.IsRefunded);
+                        Assert.False(dispatchesVm.CanRefundSelected);
+                        Assert.Equal("Reembolso confirmado", dispatchesVm.SelectedDispatch.CollectionStatusLabel);
+                        foreach (var darkState in new[] { false, true })
+                        {
+                            ThemeService.ApplyPalette(appResources, darkState);
+                            MeasureAndLayout(views[4], width: 1280, height: 800);
+                        }
+
+                        ThemeService.ApplyPalette(appResources, isDark);
+                    }
                 }
 
                 // Clear search text back to verify full paginated movement rows render too.
@@ -246,12 +299,20 @@ public sealed class WpfVisualRegressionTests : IDisposable
                     users,
                     settings);
 
+                var refundMethodOptions = new[]
+                {
+                    new PaymentMethodOption(PaymentMethodType.Cash, "Efectivo"),
+                    new PaymentMethodOption(PaymentMethodType.Transfer, "Transferencia"),
+                    new PaymentMethodOption(PaymentMethodType.Card, "Tarjeta")
+                };
+
                 var modals = new Window[]
                 {
                     new ProductFormWindow(productVm),
                     new SupplierFormWindow(supplierVm),
                     new MovementFormWindow(movementVm),
                     new DispatchTicketWindow(dispatchVm),
+                    new DispatchRefundDialogWindow("#ENV-0001 · Ref: TX-100", "$40.00", refundMethodOptions, PaymentMethodType.Cash),
                     new ManualStoreCreditWindow(manualCreditVm),
                     new CashClosureWindow(cashClosureVm)
                 };

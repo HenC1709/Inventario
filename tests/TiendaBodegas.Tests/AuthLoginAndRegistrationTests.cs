@@ -57,7 +57,7 @@ public class AuthLoginAndRegistrationTests : IDisposable
         var context = provider.GetRequiredService<SqliteDataContext>();
         context.InitializeSchema();
 
-        Assert.Equal(Enumerable.Range(1, 28).ToArray(), SqliteSchemaMigrator.GetAppliedVersions(context).ToArray());
+        Assert.Equal(Enumerable.Range(1, 29).ToArray(), SqliteSchemaMigrator.GetAppliedVersions(context).ToArray());
     }
 
     /// <summary>

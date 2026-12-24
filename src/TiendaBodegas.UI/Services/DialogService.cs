@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using TiendaBodegas.Application.Services;
+using TiendaBodegas.Domain.Enums;
 using TiendaBodegas.UI.ViewModels;
 using TiendaBodegas.UI.Views;
 
@@ -77,6 +78,24 @@ public class DialogService : IDialogService
         };
 
         return window.ShowDialog() == true;
+    }
+
+    /// <summary>
+    /// Displays <see cref="DispatchRefundDialogWindow"/> and returns the chosen effective refund payment method,
+    /// or null when cancelled.
+    /// </summary>
+    public PaymentMethodType? ShowDispatchRefundDialog(
+        string dispatchReference,
+        string formattedAmount,
+        IReadOnlyList<PaymentMethodOption> refundMethods,
+        PaymentMethodType defaultMethod)
+    {
+        var window = new DispatchRefundDialogWindow(dispatchReference, formattedAmount, refundMethods, defaultMethod)
+        {
+            Owner = System.Windows.Application.Current?.MainWindow
+        };
+
+        return window.ShowDialog() == true ? window.SelectedRefundPaymentMethod : null;
     }
 
     /// <summary>

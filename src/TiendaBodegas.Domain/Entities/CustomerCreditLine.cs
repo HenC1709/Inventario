@@ -252,6 +252,38 @@ public class CustomerCreditLine
             Id = id;
     }
 
+    /// <summary>
+    /// Re-denominates active/scheduled credit limits and currency code when the store changes operating currency.
+    /// </summary>
+    public void ConvertCurrency(decimal exchangeRate, string targetCurrencyCode, int decimalPlaces = 2)
+    {
+        if (exchangeRate <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(exchangeRate), "La tasa de cambio debe ser mayor a cero.");
+
+        if (decimalPlaces is < 0 or > 4)
+            throw new ArgumentOutOfRangeException(nameof(decimalPlaces), "Los decimales deben estar entre 0 y 4.");
+
+        var minPositive = decimalPlaces == 0 ? 1m : (decimal)Math.Pow(10, -decimalPlaces);
+
+        if (ApprovedLimit > 0m)
+        {
+            var convertedApproved = Math.Round(ApprovedLimit * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+            ApprovedLimit = convertedApproved == 0m ? minPositive : convertedApproved;
+        }
+
+        if (ScheduledLimit.HasValue && ScheduledLimit.Value > 0m)
+        {
+            var convertedScheduled = Math.Round(ScheduledLimit.Value * exchangeRate, decimalPlaces, MidpointRounding.AwayFromZero);
+            var normalizedScheduled = convertedScheduled == 0m ? minPositive : convertedScheduled;
+            ScheduledLimit = normalizedScheduled <= ApprovedLimit
+                ? ApprovedLimit + minPositive
+                : normalizedScheduled;
+        }
+
+        if (!string.IsNullOrWhiteSpace(targetCurrencyCode))
+            CurrencyCode = targetCurrencyCode.Trim().ToUpperInvariant();
+    }
+
     /// <summary>Synchronizes the optimistic concurrency token after successful persistence.</summary>
     public void SyncPersistedVersion() => ExpectedVersion = Version;
 

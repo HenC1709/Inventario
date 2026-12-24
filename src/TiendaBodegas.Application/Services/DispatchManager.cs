@@ -408,6 +408,109 @@ public class DispatchManager : IDispatchService
     }
 
     /// <inheritdoc />
+    public DispatchOrderDto RegisterDispatchCollection(
+        int dispatchId,
+        PaymentMethodType? effectivePaymentMethod = null,
+        DateTime? collectedAt = null)
+    {
+        RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanCollectDispatchPayment, "registrar el cobro de envíos");
+
+        return ExecuteInTransaction(() =>
+        {
+            var order = GetRequiredOrder(dispatchId);
+            var settings = _settingsService.GetSettings();
+            var paymentMethod = effectivePaymentMethod ?? order.SalePaymentMethod;
+
+            if (order.SalePaymentMethod == PaymentMethodType.StoreCredit)
+            {
+                throw new InvalidOperationException(
+                    "Los envíos a Crédito propio se cobran mediante abonos en el módulo Cartera.");
+            }
+
+            if (paymentMethod == PaymentMethodType.StoreCredit || !Enum.IsDefined(paymentMethod))
+                throw new ArgumentException("El medio de pago seleccionado no es válido para registrar el cobro.", nameof(effectivePaymentMethod));
+
+            if (!settings.IsPaymentMethodEnabled(paymentMethod))
+            {
+                throw new InvalidOperationException(
+                    $"El medio de pago {PaymentMethodCatalog.GetLabel(paymentMethod)} está desactivado en Ajustes.");
+            }
+
+            var (actorGuid, actor) = ResolveCurrentActorIdentity();
+            order.RegisterCollection(actorGuid, actor, paymentMethod, collectedAt);
+            if (!_dispatchRepository.TryPersistCollection(order))
+                throw new InvalidOperationException("El cobro de este envío ya fue registrado anteriormente o su estado cambió.");
+
+            var currentStock = CalculateProductStock(order.ProductId);
+            RecordModification(
+                order.ProductId,
+                order.ProductSku,
+                order.ProductName,
+                "Cobro de envío",
+                0,
+                currentStock,
+                currentStock,
+                actor,
+                $"#ENV-{order.Id:0000} cobrado ({PaymentMethodCatalog.GetLabel(paymentMethod)})",
+                order.CollectedAt!.Value,
+                actorGuid);
+
+            return ToDto(order);
+        });
+    }
+
+    /// <inheritdoc />
+    public DispatchOrderDto RegisterDispatchRefund(
+        int dispatchId,
+        PaymentMethodType refundPaymentMethod,
+        DateTime? refundedAt = null)
+    {
+        RolePermissions.EnsureAuthorized(_authService, RolePermissions.CanRefundDispatchPayment, "registrar reembolsos de envíos");
+
+        if (refundPaymentMethod == PaymentMethodType.StoreCredit || !PaymentMethodCatalog.IsInstallmentMethod(refundPaymentMethod))
+            throw new ArgumentException("El medio de devolución seleccionado no es válido.", nameof(refundPaymentMethod));
+
+        return ExecuteInTransaction(() =>
+        {
+            var order = GetRequiredOrder(dispatchId);
+            var settings = _settingsService.GetSettings();
+
+            if (order.SalePaymentMethod == PaymentMethodType.StoreCredit)
+            {
+                throw new InvalidOperationException(
+                    "Los envíos a Crédito propio gestionan sus devoluciones mediante el módulo Cartera.");
+            }
+
+            if (!settings.IsPaymentMethodEnabled(refundPaymentMethod))
+            {
+                throw new InvalidOperationException(
+                    $"El medio de pago {PaymentMethodCatalog.GetLabel(refundPaymentMethod)} está desactivado en Ajustes.");
+            }
+
+            var (actorGuid, actor) = ResolveCurrentActorIdentity();
+            order.RegisterRefund(actorGuid, actor, refundPaymentMethod, refundedAt);
+            if (!_dispatchRepository.TryPersistRefund(order))
+                throw new InvalidOperationException("El reembolso de este envío ya fue registrado anteriormente o su estado cambió.");
+
+            var currentStock = CalculateProductStock(order.ProductId);
+            RecordModification(
+                order.ProductId,
+                order.ProductSku,
+                order.ProductName,
+                "Reembolso de envío",
+                0,
+                currentStock,
+                currentStock,
+                actor,
+                $"#ENV-{order.Id:0000} reembolsado ({PaymentMethodCatalog.GetLabel(refundPaymentMethod)})",
+                order.RefundedAt!.Value,
+                actorGuid);
+
+            return ToDto(order);
+        });
+    }
+
+    /// <inheritdoc />
     public DispatchOrderDto StopDispatch(int dispatchId, string reason)
     {
         EnsureAdministrator("detener envíos");
@@ -768,6 +871,16 @@ public class DispatchManager : IDispatchService
             order.SalePaymentMethod,
             order.CommissionPercent,
             order.CommissionAmount,
-            order.FeeAddedToCustomer);
+            order.FeeAddedToCustomer,
+            order.CollectedAt,
+            order.CollectedByGuid,
+            order.CollectedByName,
+            order.CollectedAmount,
+            order.CollectedPaymentMethod,
+            order.RefundedAt,
+            order.RefundedByGuid,
+            order.RefundedByName,
+            order.RefundedPaymentMethod,
+            order.IsLegacyPreV29);
     }
 }

@@ -54,11 +54,16 @@ public sealed record CashClosureSummaryDto(
     int CreditPaymentsCount,
     string Notes,
     Guid? ClosedByGuid,
-    string ClosedByName)
+    string ClosedByName,
+    int PendingDispatchesCount = 0)
 {
     /// <summary>Gets whether this summary is an unsaved live preview.</summary>
     [JsonIgnore]
     public bool IsPreview => Id <= 0;
+
+    /// <summary>Gets whether the employee still has pending-review dispatches excluded from this shift closure.</summary>
+    [JsonIgnore]
+    public bool HasPendingDispatches => PendingDispatchesCount > 0;
 
     /// <summary>Gets the net sum of non-cash digital payment methods.</summary>
     [JsonIgnore]

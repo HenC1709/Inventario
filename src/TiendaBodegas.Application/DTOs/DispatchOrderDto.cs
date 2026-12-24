@@ -41,7 +41,17 @@ public sealed record DispatchOrderDto(
     PaymentMethodType SalePaymentMethod = PaymentMethodType.Cash,
     decimal CommissionPercent = 0m,
     decimal CommissionAmount = 0m,
-    bool FeeAddedToCustomer = false)
+    bool FeeAddedToCustomer = false,
+    DateTime? CollectedAt = null,
+    Guid? CollectedByGuid = null,
+    string CollectedByName = "",
+    decimal? CollectedAmount = null,
+    PaymentMethodType? CollectedPaymentMethod = null,
+    DateTime? RefundedAt = null,
+    Guid? RefundedByGuid = null,
+    string RefundedByName = "",
+    PaymentMethodType? RefundedPaymentMethod = null,
+    bool IsLegacyPreV29 = false)
 {
     /// <summary>Gets the compact 8-character GUID code of the employee who created this dispatch.</summary>
     public string CreatedByShortGuid => CreatedByGuid.HasValue && CreatedByGuid.Value != Guid.Empty
@@ -191,4 +201,106 @@ public sealed record DispatchOrderDto(
 
     /// <summary>Gets whether a customer return can be registered for this order.</summary>
     public bool CanReturn => Status is DispatchStatus.Approved or DispatchStatus.Dispatched;
+
+    /// <summary>Gets whether this dispatch is financed via internal store credit (collected through Cartera).</summary>
+    public bool IsStoreCreditSale => SalePaymentMethod == PaymentMethodType.StoreCredit;
+
+    /// <summary>Gets whether monetary collection has been explicitly confirmed for this dispatch.</summary>
+    public bool IsCollected => CollectedAt.HasValue;
+
+    /// <summary>Gets whether a previously collected dispatch had an effective monetary refund recorded.</summary>
+    public bool IsRefunded => RefundedAt.HasValue;
+
+    /// <summary>Gets whether an employee can currently confirm monetary collection for this dispatch.</summary>
+    public bool CanRegisterCollection => !IsLegacyPreV29
+        && !IsClosed
+        && !IsCollected
+        && !IsStoreCreditSale
+        && (IsPrepaid || Status is DispatchStatus.Approved or DispatchStatus.Dispatched);
+
+    /// <summary>Gets whether this closed, previously collected dispatch still has a pending monetary refund.</summary>
+    public bool IsRefundPending => IsClosed
+        && IsCollected
+        && !IsRefunded
+        && !IsStoreCreditSale
+        && CollectedAmount.HasValue
+        && CollectedAmount.Value > 0m;
+
+    /// <summary>Gets whether an authorized administrator can register an effective refund for this dispatch.</summary>
+    public bool CanRegisterRefund => IsRefundPending;
+
+    /// <summary>Gets the compact 8-character GUID code of the employee who confirmed collection.</summary>
+    public string CollectedByShortGuid => CollectedByGuid.HasValue && CollectedByGuid.Value != Guid.Empty
+        ? CollectedByGuid.Value.ToString("N")[..8].ToUpperInvariant()
+        : string.Empty;
+
+    /// <summary>Gets the collector display name paired with their compact GUID code when available.</summary>
+    public string CollectedByDisplay => string.IsNullOrEmpty(CollectedByShortGuid)
+        ? CollectedByName
+        : $"{CollectedByName} ({CollectedByShortGuid})";
+
+    /// <summary>Gets the formatted effective collection timestamp.</summary>
+    public string CollectedAtShort => CollectedAt.HasValue
+        ? CollectedAt.Value.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)
+        : string.Empty;
+
+    /// <summary>Gets the effective payment method label for collection.</summary>
+    public string EffectiveCollectedPaymentMethodLabel =>
+        PaymentMethodCatalog.GetLabel(CollectedPaymentMethod ?? SalePaymentMethod);
+
+    /// <summary>Gets the compact 8-character GUID code of the authorized user who confirmed the refund.</summary>
+    public string RefundedByShortGuid => RefundedByGuid.HasValue && RefundedByGuid.Value != Guid.Empty
+        ? RefundedByGuid.Value.ToString("N")[..8].ToUpperInvariant()
+        : string.Empty;
+
+    /// <summary>Gets the refunder display name paired with their compact GUID code when available.</summary>
+    public string RefundedByDisplay => string.IsNullOrEmpty(RefundedByShortGuid)
+        ? RefundedByName
+        : $"{RefundedByName} ({RefundedByShortGuid})";
+
+    /// <summary>Gets the formatted effective refund timestamp.</summary>
+    public string RefundedAtShort => RefundedAt.HasValue
+        ? RefundedAt.Value.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)
+        : string.Empty;
+
+    /// <summary>Gets the effective payment method label used to refund the customer.</summary>
+    public string RefundedPaymentMethodLabel => RefundedPaymentMethod.HasValue
+        ? PaymentMethodCatalog.GetLabel(RefundedPaymentMethod.Value)
+        : string.Empty;
+
+    /// <summary>Gets the semantic tone for the financial status indicator.</summary>
+    public string CollectionStatusTone => IsStoreCreditSale
+        ? "Neutral"
+        : (IsLegacyPreV29
+            ? "Legacy"
+            : (IsRefunded
+                ? "Refunded"
+                : (IsRefundPending
+                    ? "RefundPending"
+                    : (IsCollected
+                        ? "Collected"
+                        : (IsClosed ? "Neutral" : "Pending")))));
+
+    /// <summary>Gets the Spanish financial collection/refund status label, separated from logistic status.</summary>
+    public string CollectionStatusLabel => IsStoreCreditSale
+        ? "Crédito propio (cobro en Cartera)"
+        : (IsLegacyPreV29
+            ? "Histórico: cobro sin verificar"
+            : (IsRefunded
+                ? "Reembolso confirmado"
+                : (IsRefundPending
+                    ? "Reembolso pendiente"
+                    : (IsCollected
+                        ? "Cobro confirmado"
+                        : (IsClosed ? "Sin cobro registrado" : "Cobro pendiente")))));
+
+    /// <summary>Gets a concise detail line describing who confirmed collection and when.</summary>
+    public string CollectionDetailLabel => IsCollected
+        ? $"Cobro: {EffectiveCollectedPaymentMethodLabel} · {CollectedByDisplay} · {CollectedAtShort}"
+        : string.Empty;
+
+    /// <summary>Gets a concise detail line describing who confirmed the refund, how, and when.</summary>
+    public string RefundDetailLabel => IsRefunded
+        ? $"Reembolso: {RefundedPaymentMethodLabel} · {RefundedByDisplay} · {RefundedAtShort}"
+        : string.Empty;
 }

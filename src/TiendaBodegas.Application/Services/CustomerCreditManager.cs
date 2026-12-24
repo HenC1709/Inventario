@@ -711,10 +711,13 @@ public sealed class CustomerCreditManager : ICustomerCreditService
             return ExecuteInTransaction(() =>
             {
                 var nowUtc = _utcNow();
-                var nowLocal = DateTime.Now;
+                var operationNow = nowUtc.ToLocalTime();
                 var settings = GetCurrentSettings();
-                var businessTimeZone = CreditPricingCalculator.ResolveTimeZone(settings.BusinessTimeZoneId);
-                var businessNow = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, businessTimeZone);
+                var businessToday = CreditPricingCalculator.ResolveBusinessDate(settings.BusinessTimeZoneId, nowUtc);
+                var scheduledDueDate = InstallmentScheduleCatalog.CalculateDueDate(
+                    businessToday,
+                    request.InstallmentCount,
+                    request.InstallmentFrequency);
                 var currency = CurrencyFormatter.NormalizeCurrencyCode(settings.CurrencyCode);
                 var (actorGuid, actorName, actorRole) = ResolveCurrentActor();
                 EnsureActiveSessionActorInDb(actorGuid);
@@ -763,11 +766,11 @@ public sealed class CustomerCreditManager : ICustomerCreditService
                     dispatchId: null,
                     customerDocument: customer.CanonicalDocument,
                     customerPhone: customer.Phone,
-                    dueDate: null,
+                    dueDate: scheduledDueDate,
                     notes: request.Notes,
                     createdByGuid: actorGuid,
                     createdByName: actorName,
-                    createdAt: businessNow,
+                    createdAt: operationNow,
                     currencyCode: currency,
                     installmentCount: request.InstallmentCount,
                     installmentFrequency: request.InstallmentFrequency,
@@ -793,7 +796,7 @@ public sealed class CustomerCreditManager : ICustomerCreditService
                         quantity: line.Quantity,
                         movementType: MovementType.Exit,
                         notes: movementNotes,
-                        date: nowLocal,
+                        date: operationNow,
                         performedByGuid: actorGuid,
                         performedByName: actorName,
                         paymentMethod: PaymentMethodType.StoreCredit,
@@ -827,7 +830,7 @@ public sealed class CustomerCreditManager : ICustomerCreditService
                     storeCreditAccountId: account.Id,
                     paymentId: null,
                     eventType: "Creation",
-                    occurredAt: nowLocal,
+                    occurredAt: operationNow,
                     actorGuid: actorGuid,
                     actorName: actorName,
                     previousBalance: 0m,
@@ -863,7 +866,7 @@ public sealed class CustomerCreditManager : ICustomerCreditService
                     notes: $"Venta a crédito {folio} por {CurrencyFormatter.Format(calc.TotalFinanced, currency)} ({lines.Count} ítem(s)).",
                     occurredAtUtc: nowUtc));
 
-                return MapAccountToDto(account);
+                return MapAccountToDto(account, businessToday, settings.StoreCreditDelinquencyGraceDays);
             });
         }
         catch (InvalidOperationException) when (auditBlockEventType != null)
@@ -1261,7 +1264,10 @@ public sealed class CustomerCreditManager : ICustomerCreditService
         ReviewedAtUtc: r.ReviewedAtUtc,
         ReviewNotes: r.ReviewNotes);
 
-    private static StoreCreditAccountDto MapAccountToDto(StoreCreditAccount account) => new(
+    private static StoreCreditAccountDto MapAccountToDto(
+        StoreCreditAccount account,
+        DateTime? referenceBusinessDate = null,
+        int delinquencyGraceDays = 0) => new(
         Id: account.Id,
         CustomerName: account.CustomerName,
         CustomerDocument: account.CustomerDocument,
@@ -1288,5 +1294,7 @@ public sealed class CustomerCreditManager : ICustomerCreditService
         SubtotalAmount: account.SubtotalAmount,
         FinancingPercent: account.FinancingPercent,
         FinancingAmount: account.FinancingAmount,
-        IsLegacyManual: account.IsLegacyManual);
+        IsLegacyManual: account.IsLegacyManual,
+        ReferenceBusinessDate: referenceBusinessDate,
+        DelinquencyGraceDays: Math.Max(0, delinquencyGraceDays));
 }

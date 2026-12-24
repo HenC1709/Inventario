@@ -33,7 +33,9 @@ public sealed record StoreCreditAccountDto(
     decimal? SubtotalAmount = null,
     decimal FinancingPercent = 0m,
     decimal FinancingAmount = 0m,
-    bool IsLegacyManual = false)
+    bool IsLegacyManual = false,
+    DateTime? ReferenceBusinessDate = null,
+    int DelinquencyGraceDays = 0)
 {
     /// <summary>Gets the formatted account folio (for example, <c>#CR-0001</c>).</summary>
     public string FolioCode => $"#CR-{Id:0000}";
@@ -56,20 +58,31 @@ public sealed record StoreCreditAccountDto(
             ? $"Venta #V-{MovementId.Value:0000}"
             : (IsLegacyManual ? "Saldo manual histórico" : "Venta a crédito"));
 
-    /// <summary>Gets whether the account is still open and past its due date.</summary>
+    private DateTime EffectiveReferenceDate => (ReferenceBusinessDate ?? DateTime.Today).Date;
+    private int EffectiveGraceDays => Math.Max(0, DelinquencyGraceDays);
+
+    /// <summary>Gets whether the account is past its due date but still within the configured grace period.</summary>
+    public bool IsInGracePeriod => Status == StoreCreditStatus.Open
+        && DueDate.HasValue
+        && EffectiveGraceDays > 0
+        && DueDate.Value.Date < EffectiveReferenceDate
+        && EffectiveReferenceDate <= DueDate.Value.Date.AddDays(EffectiveGraceDays);
+
+    /// <summary>Gets whether the account is open and past its due date plus any configured delinquency grace days.</summary>
     public bool IsOverdue => Status == StoreCreditStatus.Open
         && DueDate.HasValue
-        && DueDate.Value.Date < DateTime.Today;
+        && EffectiveReferenceDate > DueDate.Value.Date.AddDays(EffectiveGraceDays);
 
     /// <summary>Gets whether the account is active and due within the next 7 days (including today).</summary>
     public bool IsDueSoon => Status == StoreCreditStatus.Open
         && DueDate.HasValue
         && !IsOverdue
-        && (DueDate.Value.Date - DateTime.Today).Days <= 7;
+        && !IsInGracePeriod
+        && (DueDate.Value.Date - EffectiveReferenceDate).Days <= 7;
 
-    /// <summary>Gets the signed calendar days remaining until due date (negative when overdue).</summary>
+    /// <summary>Gets the signed calendar days remaining until due date (negative when past due).</summary>
     public int? DaysUntilDue => DueDate.HasValue
-        ? (DueDate.Value.Date - DateTime.Today).Days
+        ? (DueDate.Value.Date - EffectiveReferenceDate).Days
         : null;
 
     /// <summary>Gets a semantic urgency token driving visual due-date feedback in the UI.</summary>
@@ -79,11 +92,12 @@ public sealed record StoreCreditAccountDto(
         StoreCreditStatus.Cancelled => "Cancelled",
         _ when !DueDate.HasValue => "NoDueDate",
         _ when IsOverdue => "Overdue",
+        _ when IsInGracePeriod => "InGracePeriod",
         _ when IsDueSoon => "DueSoon",
         _ => "OnTrack"
     };
 
-    /// <summary>Gets a human-readable due-date feedback banner with days remaining or days overdue.</summary>
+    /// <summary>Gets a human-readable due-date feedback banner with days remaining, grace days, or days overdue.</summary>
     public string DueDateCountdownLabel
     {
         get
@@ -97,7 +111,18 @@ public sealed record StoreCreditAccountDto(
             if (!DueDate.HasValue)
                 return "Sin fecha límite";
 
-            var days = (DueDate.Value.Date - DateTime.Today).Days;
+            if (IsInGracePeriod)
+            {
+                var graceRemaining = (DueDate.Value.Date.AddDays(EffectiveGraceDays) - EffectiveReferenceDate).Days;
+                return graceRemaining switch
+                {
+                    <= 0 => "En gracia (último día antes de mora)",
+                    1 => "En gracia (1 día antes de mora)",
+                    _ => $"En gracia ({graceRemaining} días antes de mora)"
+                };
+            }
+
+            var days = (DueDate.Value.Date - EffectiveReferenceDate).Days;
             return days switch
             {
                 < -1 => $"Vencido hace {Math.Abs(days)} días",

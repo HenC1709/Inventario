@@ -1,3 +1,4 @@
+using TiendaBodegas.Domain.Enums;
 using TiendaBodegas.UI.ViewModels;
 
 namespace TiendaBodegas.UI.Services;
@@ -31,6 +32,16 @@ public interface IDialogService
     /// Displays a styled confirmation dialog and returns whether the user accepted.
     /// </summary>
     bool Confirm(string message, string title);
+
+    /// <summary>
+    /// Displays the dispatch refund confirmation dialog and returns the selected effective refund payment method,
+    /// or null when the user cancels.
+    /// </summary>
+    PaymentMethodType? ShowDispatchRefundDialog(
+        string dispatchReference,
+        string formattedAmount,
+        IReadOnlyList<PaymentMethodOption> refundMethods,
+        PaymentMethodType defaultMethod) => null;
 
     /// <summary>
     /// Opens a save-file dialog and returns the selected file path, or null if cancelled.

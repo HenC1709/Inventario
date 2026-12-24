@@ -39,6 +39,24 @@ public interface IDispatchRepository
     /// <summary>Updates an existing dispatch order's status and review metadata.</summary>
     void Update(DispatchOrder order);
 
+    /// <summary>
+    /// Atomically persists a first-time collection confirmation only if the dispatch is still uncollected, non-legacy, and open.
+    /// </summary>
+    bool TryPersistCollection(DispatchOrder order)
+    {
+        Update(order);
+        return true;
+    }
+
+    /// <summary>
+    /// Atomically persists a first-time refund confirmation only if the dispatch is stopped/returned, collected, and not yet refunded.
+    /// </summary>
+    bool TryPersistRefund(DispatchOrder order)
+    {
+        Update(order);
+        return true;
+    }
+
     /// <summary>Batch-updates dispatch monetary amounts and currency codes during currency re-denomination.</summary>
     void UpdateCurrencyAmountsRange(IEnumerable<DispatchOrder> orders) { }
 }

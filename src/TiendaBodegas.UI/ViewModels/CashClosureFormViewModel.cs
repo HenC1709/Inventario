@@ -72,8 +72,11 @@ public partial class CashClosureFormViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPreview))]
     [NotifyPropertyChangedFor(nameof(HasNoOperations))]
+    [NotifyPropertyChangedFor(nameof(HasPendingDispatches))]
+    [NotifyPropertyChangedFor(nameof(PendingDispatchesNoticeText))]
     [NotifyPropertyChangedFor(nameof(HasCashRefunds))]
     [NotifyPropertyChangedFor(nameof(HasStoreCreditSales))]
+    [NotifyPropertyChangedFor(nameof(OpeningFloatFormatted))]
     [NotifyPropertyChangedFor(nameof(CashSalesFormatted))]
     [NotifyPropertyChangedFor(nameof(CashCreditPaymentsFormatted))]
     [NotifyPropertyChangedFor(nameof(CashRefundsFormatted))]
@@ -113,6 +116,12 @@ public partial class CashClosureFormViewModel : ObservableObject
     public bool HasCountedCashError => !string.IsNullOrWhiteSpace(CountedCashError);
     public bool HasPreview => Preview != null;
     public bool HasNoOperations => Preview != null && !Preview.HasOperations;
+    public bool HasPendingDispatches => Preview?.HasPendingDispatches == true;
+    public string PendingDispatchesNoticeText => Preview is { PendingDispatchesCount: > 0 } p
+        ? (p.PendingDispatchesCount == 1
+            ? "Hay 1 envío pendiente de cobro excluido de este cierre; se conciliará cuando se registre el cobro."
+            : $"Hay {p.PendingDispatchesCount} envíos pendientes de cobro excluidos de este cierre; se conciliarán cuando se registre el cobro.")
+        : string.Empty;
     public bool HasCashRefunds => Preview != null && Preview.CashRefundsAmount > 0m;
     public bool HasStoreCreditSales => Preview != null && Preview.StoreCreditSalesAmount > 0m;
 
@@ -124,6 +133,7 @@ public partial class CashClosureFormViewModel : ObservableObject
         ? 0m
         : _parsedOpeningFloat + Preview.CashSalesAmount + Preview.CashCreditPaymentsAmount - Preview.CashRefundsAmount;
 
+    public string OpeningFloatFormatted => CurrencyFormatter.Format(_parsedOpeningFloat, CurrencyCode);
     public string ExpectedCashFormatted => CurrencyFormatter.Format(ExpectedCashAmount, CurrencyCode);
     public string CashSalesFormatted => CurrencyFormatter.Format(Preview?.CashSalesAmount ?? 0m, CurrencyCode);
     public string CashCreditPaymentsFormatted => CurrencyFormatter.Format(Preview?.CashCreditPaymentsAmount ?? 0m, CurrencyCode);
@@ -405,6 +415,7 @@ public partial class CashClosureFormViewModel : ObservableObject
 
     private void NotifyLiveCashChanged()
     {
+        OnPropertyChanged(nameof(OpeningFloatFormatted));
         OnPropertyChanged(nameof(ExpectedCashAmount));
         OnPropertyChanged(nameof(ExpectedCashFormatted));
         OnPropertyChanged(nameof(LiveDifferenceFormatted));

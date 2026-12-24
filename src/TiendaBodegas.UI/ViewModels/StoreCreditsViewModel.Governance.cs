@@ -59,23 +59,6 @@ public partial class StoreCreditsViewModel
     private CustomerCreditProfileDto? _selectedCustomerProfile;
 
     [ObservableProperty]
-    private bool _isNewCustomerPanelOpen;
-
-    [ObservableProperty]
-    private string _newCustomerFullName = string.Empty;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NewCustomerDocumentMaxLength))]
-    [NotifyPropertyChangedFor(nameof(NewCustomerDocumentPlaceholder))]
-    private CustomerDocumentType _selectedNewCustomerDocType = CustomerDocumentType.Cc;
-
-    [ObservableProperty]
-    private string _newCustomerDocNumber = string.Empty;
-
-    [ObservableProperty]
-    private string _newCustomerPhone = string.Empty;
-
-    [ObservableProperty]
     private string _customerRequestLimitText = string.Empty;
 
     [ObservableProperty]
@@ -112,9 +95,6 @@ public partial class StoreCreditsViewModel
     [NotifyPropertyChangedFor(nameof(EmptyRequestsTitle))]
     [NotifyPropertyChangedFor(nameof(EmptyRequestsSubtitle))]
     private string _selectedRequestStatusFilter = "Pending";
-
-    [ObservableProperty]
-    private bool _showAllRequests;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedAuthorizationRequest))]
@@ -302,9 +282,6 @@ public partial class StoreCreditsViewModel
         ? $"Solicitudes ({PendingRequestsCount})"
         : "Solicitudes";
 
-    public int NewCustomerDocumentMaxLength => CustomerDocumentId.GetMaxDigits(SelectedNewCustomerDocType);
-    public string NewCustomerDocumentPlaceholder => CustomerDocumentPickerHelper.GetPlaceholder(SelectedNewCustomerDocType);
-
     public string SelectedSubtotalFormatted => SelectedAccount?.SubtotalAmount.HasValue == true
         ? CurrencyFormatter.Format(SelectedAccount.SubtotalAmount.Value, CurrencyCode)
         : SelectedOriginalFormatted;
@@ -422,55 +399,6 @@ public partial class StoreCreditsViewModel
         RequestSearchText = string.Empty;
         SelectedRequestStatusFilter = "All";
         ApplyRequestFilters();
-    }
-
-    /// <summary>Toggles visibility of the inline customer registration panel inside Clientes y líneas.</summary>
-    [RelayCommand]
-    public void ToggleNewCustomerPanel()
-    {
-        ClearStatus();
-        IsNewCustomerPanelOpen = !IsNewCustomerPanelOpen;
-    }
-
-    /// <summary>Registers a new customer with CC or PPT (available to both employees and owner).</summary>
-    [RelayCommand]
-    public void RegisterCustomer()
-    {
-        ClearStatus();
-        if (_customerCreditService == null)
-            return;
-
-        if (string.IsNullOrWhiteSpace(NewCustomerFullName))
-        {
-            SetErrorStatus("Ingrese el nombre completo del cliente.");
-            return;
-        }
-
-        if (!CustomerDocumentId.TryCreate(SelectedNewCustomerDocType, NewCustomerDocNumber, out var parsed, out var docError))
-        {
-            SetErrorStatus(docError);
-            return;
-        }
-
-        try
-        {
-            var created = _customerCreditService.RegisterOrUpdateCustomer(new RegisterCustomerRequest(
-                NewCustomerFullName,
-                parsed.Type,
-                parsed.Number,
-                NewCustomerPhone));
-
-            NewCustomerFullName = string.Empty;
-            NewCustomerDocNumber = string.Empty;
-            NewCustomerPhone = string.Empty;
-            IsNewCustomerPanelOpen = false;
-            LoadGovernanceData(selectCustomerId: created.CustomerId);
-            SetSuccessStatus($"Cliente {created.FullName} ({created.CanonicalDocument}) guardado correctamente.");
-        }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
-        {
-            SetErrorStatus(ex.Message);
-        }
     }
 
     /// <summary>Submits a pending credit authorization or limit-increase request for the selected customer.</summary>
@@ -692,13 +620,6 @@ public partial class StoreCreditsViewModel
             ApplyRequestFilters();
     }
 
-    partial void OnShowAllRequestsChanged(bool value)
-    {
-        SelectedRequestStatusFilter = value ? "All" : "Pending";
-        if (_hasLoadedSessionData)
-            ApplyRequestFilters();
-    }
-
     partial void OnSelectedAuthorizationRequestChanged(CreditAuthorizationRequestDto? value)
     {
         OwnerApprovalLimitText = value != null
@@ -860,17 +781,11 @@ public partial class StoreCreditsViewModel
         SelectedCustomerStatusFilter = "All";
         RequestSearchText = string.Empty;
         SelectedRequestStatusFilter = "Pending";
-        IsNewCustomerPanelOpen = false;
-        NewCustomerFullName = string.Empty;
-        SelectedNewCustomerDocType = CustomerDocumentType.Cc;
-        NewCustomerDocNumber = string.Empty;
-        NewCustomerPhone = string.Empty;
         CustomerRequestLimitText = string.Empty;
         CustomerRequestJustification = string.Empty;
         OwnerLimitAmountText = string.Empty;
         OwnerLimitNotes = string.Empty;
         OwnerSuspensionReason = string.Empty;
-        ShowAllRequests = false;
         OwnerApprovalLimitText = string.Empty;
         OwnerReviewNotes = string.Empty;
         ClearGovernanceCollections();

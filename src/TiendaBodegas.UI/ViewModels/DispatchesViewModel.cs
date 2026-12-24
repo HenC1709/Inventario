@@ -62,6 +62,8 @@ public partial class DispatchesViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanMarkDispatchedSelected))]
     [NotifyPropertyChangedFor(nameof(CanStopSelected))]
     [NotifyPropertyChangedFor(nameof(CanReturnSelected))]
+    [NotifyPropertyChangedFor(nameof(CanCollectSelected))]
+    [NotifyPropertyChangedFor(nameof(CanRefundSelected))]
     [NotifyPropertyChangedFor(nameof(ShowReturnAction))]
     [NotifyPropertyChangedFor(nameof(CanTakeRectificationAction))]
     [NotifyPropertyChangedFor(nameof(ShowPrepaidVerificationNotes))]
@@ -72,6 +74,7 @@ public partial class DispatchesViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(SelectedShippingFeeFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedTotalFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedFinalTotalFormatted))]
+    [NotifyPropertyChangedFor(nameof(SelectedCollectableNetFormatted))]
     private DispatchOrderDto? _selectedDispatch;
 
     [ObservableProperty]
@@ -102,6 +105,7 @@ public partial class DispatchesViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(SelectedShippingFeeFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedTotalFormatted))]
     [NotifyPropertyChangedFor(nameof(SelectedFinalTotalFormatted))]
+    [NotifyPropertyChangedFor(nameof(SelectedCollectableNetFormatted))]
     private string _currencyCode = "USD";
 
     [ObservableProperty]
@@ -118,6 +122,14 @@ public partial class DispatchesViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanReturnSelected))]
     [NotifyPropertyChangedFor(nameof(IsEmployeeReadOnlyMode))]
     private bool _canManageDispatches = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCollectSelected))]
+    private bool _canCollectDispatches = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRefundSelected))]
+    private bool _canRefundDispatches = true;
 
     /// <summary>Raised whenever dispatch creation, approval, halt, or return changes counts or stock.</summary>
     public event Action? DispatchesChanged;
@@ -188,6 +200,12 @@ public partial class DispatchesViewModel : ObservableObject
     /// <summary>Gets whether a customer return can be registered on the selected dispatch.</summary>
     public bool CanReturnSelected => CanManageDispatches && SelectedDispatch is { CanReturn: true };
 
+    /// <summary>Gets whether the authenticated user can confirm monetary collection on the selected dispatch.</summary>
+    public bool CanCollectSelected => CanCollectDispatches && SelectedDispatch is { CanRegisterCollection: true };
+
+    /// <summary>Gets whether the authenticated administrator can confirm an effective monetary refund on the selected dispatch.</summary>
+    public bool CanRefundSelected => CanRefundDispatches && SelectedDispatch is { CanRegisterRefund: true };
+
     /// <summary>Gets whether the secondary danger button should display customer return (once dispatched).</summary>
     public bool ShowReturnAction => CanReturnSelected && !CanStopSelected;
 
@@ -228,6 +246,11 @@ public partial class DispatchesViewModel : ObservableObject
     public string SelectedFinalTotalFormatted => SelectedDispatch == null
         ? "-"
         : CurrencyFormatter.Format(SelectedDispatch.StoreCollectableAmount, CurrencyCode);
+
+    /// <summary>Gets the formatted effective net amount to confirm or already confirmed for this dispatch.</summary>
+    public string SelectedCollectableNetFormatted => SelectedDispatch == null
+        ? "-"
+        : CurrencyFormatter.Format(SelectedDispatch.CollectedAmount ?? SelectedDispatch.NetAmount, CurrencyCode);
 
     /// <summary>
     /// Initializes a new instance of <see cref="DispatchesViewModel"/>.
@@ -279,6 +302,8 @@ public partial class DispatchesViewModel : ObservableObject
             CurrencyCode = _settingsService.GetSettings().CurrencyCode;
 
         CanManageDispatches = RolePermissions.IsAuthorized(_authService, RolePermissions.CanApproveDispatches);
+        CanCollectDispatches = RolePermissions.IsAuthorized(_authService, RolePermissions.CanCollectDispatchPayment);
+        CanRefundDispatches = RolePermissions.IsAuthorized(_authService, RolePermissions.CanRefundDispatchPayment);
 
         var all = _dispatchService.GetDispatches().ToList();
         _allDispatches.Clear();
@@ -373,6 +398,7 @@ public partial class DispatchesViewModel : ObservableObject
         Dispatches.Clear();
         SelectedDispatch = null;
         ReviewReasonText = string.Empty;
+        CanRefundDispatches = false;
     }
 
     /// <summary>Clears filters and displays all dispatch orders.</summary>
@@ -525,6 +551,91 @@ public partial class DispatchesViewModel : ObservableObject
                 SelectedDispatch = matched;
                 SetSuccessStatus($"Envío {matched.FolioCode} ubicado mediante lectura de código QR.");
             }
+        }
+    }
+
+    /// <summary>Confirms effective monetary receipt for the selected dispatch under the authenticated employee.</summary>
+    [RelayCommand]
+    public void CollectSelected()
+    {
+        if (SelectedDispatch == null || !SelectedDispatch.CanRegisterCollection)
+            return;
+
+        ClearStatus();
+        var dispatch = SelectedDispatch;
+        var referenceLine = dispatch.HasReferenceCode
+            ? $"Envío: {dispatch.FolioCode} (Ref: {dispatch.ReferenceCode})"
+            : $"Envío: {dispatch.FolioCode}";
+        var confirmMessage = string.Join("\n",
+            referenceLine,
+            $"Importe pendiente: {SelectedCollectableNetFormatted}",
+            $"Medio de pago: {dispatch.EffectiveCollectedPaymentMethodLabel}",
+            "Se registrará con tu usuario autenticado y la fecha actual.");
+
+        if (!_dialogService.Confirm(confirmMessage, "Confirmar cobro de envío"))
+            return;
+
+        try
+        {
+            var updated = _dispatchService.RegisterDispatchCollection(dispatch.Id);
+            LoadData();
+            SelectedDispatch = Dispatches.FirstOrDefault(d => d.Id == updated.Id) ?? SelectedDispatch;
+            DispatchesChanged?.Invoke();
+            SetSuccessStatus($"Cobro de {updated.FolioCode} confirmado ({updated.EffectiveCollectedPaymentMethodLabel}).");
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            SetErrorStatus(ex.Message);
+        }
+    }
+
+    /// <summary>Opens the refund confirmation dialog and records an effective monetary refund for the selected dispatch.</summary>
+    [RelayCommand]
+    public void RefundSelected()
+    {
+        if (SelectedDispatch == null || !CanRefundSelected)
+            return;
+
+        ClearStatus();
+        var dispatch = SelectedDispatch;
+        var activeSettings = _settingsService?.GetSettings();
+        var allowedMethods = PaymentMethodCatalog.InstallmentMethods
+            .Where(m => activeSettings == null || activeSettings.IsPaymentMethodEnabled(m))
+            .ToList();
+        if (allowedMethods.Count == 0)
+            allowedMethods.Add(PaymentMethodType.Cash);
+
+        var refundOptions = allowedMethods
+            .Select(m => new PaymentMethodOption(m, PaymentMethodCatalog.GetLabel(m)))
+            .ToList();
+
+        var defaultMethod = dispatch.CollectedPaymentMethod.HasValue && allowedMethods.Contains(dispatch.CollectedPaymentMethod.Value)
+            ? dispatch.CollectedPaymentMethod.Value
+            : allowedMethods[0];
+
+        var reference = dispatch.HasReferenceCode
+            ? $"{dispatch.FolioCode} · Ref: {dispatch.ReferenceCode}"
+            : dispatch.FolioCode;
+
+        var selectedMethod = _dialogService.ShowDispatchRefundDialog(
+            reference,
+            SelectedCollectableNetFormatted,
+            refundOptions,
+            defaultMethod);
+        if (!selectedMethod.HasValue)
+            return;
+
+        try
+        {
+            var updated = _dispatchService.RegisterDispatchRefund(dispatch.Id, selectedMethod.Value);
+            LoadData();
+            SelectedDispatch = Dispatches.FirstOrDefault(d => d.Id == updated.Id) ?? SelectedDispatch;
+            DispatchesChanged?.Invoke();
+            SetSuccessStatus($"Reembolso de {updated.FolioCode} confirmado ({updated.RefundedPaymentMethodLabel}).");
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            SetErrorStatus(ex.Message);
         }
     }
 
@@ -753,6 +864,8 @@ public partial class DispatchesViewModel : ObservableObject
         OnPropertyChanged(nameof(CanMarkDispatchedSelected));
         OnPropertyChanged(nameof(CanStopSelected));
         OnPropertyChanged(nameof(CanReturnSelected));
+        OnPropertyChanged(nameof(CanCollectSelected));
+        OnPropertyChanged(nameof(CanRefundSelected));
         OnPropertyChanged(nameof(ShowReturnAction));
         OnPropertyChanged(nameof(CanTakeRectificationAction));
         OnPropertyChanged(nameof(ShowPrepaidVerificationNotes));
@@ -763,6 +876,7 @@ public partial class DispatchesViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedShippingFeeFormatted));
         OnPropertyChanged(nameof(SelectedTotalFormatted));
         OnPropertyChanged(nameof(SelectedFinalTotalFormatted));
+        OnPropertyChanged(nameof(SelectedCollectableNetFormatted));
     }
 
     private void ClearStatus()

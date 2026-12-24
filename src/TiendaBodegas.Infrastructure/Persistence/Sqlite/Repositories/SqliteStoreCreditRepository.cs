@@ -636,6 +636,9 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
                         OriginalAmount = @OriginalAmount,
                         PaidAmount = @PaidAmount,
                         CustomerCreditBalance = @CustomerCreditBalance,
+                        SubtotalAmount = @SubtotalAmount,
+                        FinancingAmount = @FinancingAmount,
+                        TotalFinancedAmount = @TotalFinancedAmount,
                         CurrencyCode = @CurrencyCode
                     WHERE Id = @Id;
                     """;
@@ -643,6 +646,9 @@ public class SqliteStoreCreditRepository : IStoreCreditRepository
                 command.Parameters.AddWithValue("@OriginalAmount", account.OriginalAmount.ToString(CultureInfo.InvariantCulture));
                 command.Parameters.AddWithValue("@PaidAmount", account.PaidAmount.ToString(CultureInfo.InvariantCulture));
                 command.Parameters.AddWithValue("@CustomerCreditBalance", account.CustomerCreditBalance.ToString(CultureInfo.InvariantCulture));
+                command.Parameters.AddWithValue("@SubtotalAmount", account.SubtotalAmount.HasValue ? account.SubtotalAmount.Value.ToString(CultureInfo.InvariantCulture) : DBNull.Value);
+                command.Parameters.AddWithValue("@FinancingAmount", account.FinancingAmount.ToString(CultureInfo.InvariantCulture));
+                command.Parameters.AddWithValue("@TotalFinancedAmount", account.TotalFinancedAmount.HasValue ? account.TotalFinancedAmount.Value.ToString(CultureInfo.InvariantCulture) : DBNull.Value);
                 command.Parameters.AddWithValue("@CurrencyCode", account.CurrencyCode ?? string.Empty);
                 command.ExecuteNonQuery();
             }

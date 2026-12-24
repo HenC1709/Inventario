@@ -29,7 +29,14 @@ public interface ICustomerCreditRepository
 
     void AddSaleItems(IEnumerable<StoreCreditSaleItem> items);
     IReadOnlyList<StoreCreditSaleItem> GetSaleItemsByAccountId(int storeCreditAccountId);
+    IReadOnlyList<StoreCreditSaleItem> GetAllSaleItems() => Array.Empty<StoreCreditSaleItem>();
 
     void AddGovernanceAuditLog(CreditGovernanceAuditLog log);
     IReadOnlyList<CreditGovernanceAuditLog> GetGovernanceAuditLogs(int? customerId = null, DateTime? fromUtc = null, DateTime? toUtc = null);
+
+    /// <summary>Batch-updates credit lines, pending authorization requests, and credit sale items during currency re-denomination.</summary>
+    void UpdateCurrencyAmountsRange(
+        IEnumerable<CustomerCreditLine> creditLines,
+        IEnumerable<CreditAuthorizationRequest> pendingRequests,
+        IEnumerable<StoreCreditSaleItem> saleItems) { }
 }

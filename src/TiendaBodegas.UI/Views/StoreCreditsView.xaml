@@ -698,6 +698,10 @@
                                                                     <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
                                                                     <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
                                                                 </DataTrigger>
+                                                                <DataTrigger Binding="{Binding DueDateUrgency}" Value="InGracePeriod">
+                                                                    <Setter Property="Background" Value="{DynamicResource WarningBgBrush}" />
+                                                                    <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}" />
+                                                                </DataTrigger>
                                                                 <DataTrigger Binding="{Binding DueDateUrgency}" Value="DueSoon">
                                                                     <Setter Property="Background" Value="{DynamicResource WarningBgBrush}" />
                                                                     <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}" />
@@ -720,6 +724,9 @@
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding DueDateUrgency}" Value="Overdue">
                                                                         <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding DueDateUrgency}" Value="InGracePeriod">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
                                                                     </DataTrigger>
                                                                     <DataTrigger Binding="{Binding DueDateUrgency}" Value="DueSoon">
                                                                         <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
@@ -1034,6 +1041,10 @@
                                                         <Setter Property="Background" Value="{DynamicResource DangerBgBrush}" />
                                                         <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
                                                     </DataTrigger>
+                                                    <DataTrigger Binding="{Binding SelectedAccount.DueDateUrgency}" Value="InGracePeriod">
+                                                        <Setter Property="Background" Value="{DynamicResource WarningBgBrush}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}" />
+                                                    </DataTrigger>
                                                     <DataTrigger Binding="{Binding SelectedAccount.DueDateUrgency}" Value="DueSoon">
                                                         <Setter Property="Background" Value="{DynamicResource WarningBgBrush}" />
                                                         <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}" />
@@ -1073,6 +1084,9 @@
                                                             <DataTrigger Binding="{Binding SelectedAccount.DueDateUrgency}" Value="Overdue">
                                                                 <Setter Property="Stroke" Value="{DynamicResource DangerTextBrush}" />
                                                             </DataTrigger>
+                                                            <DataTrigger Binding="{Binding SelectedAccount.DueDateUrgency}" Value="InGracePeriod">
+                                                                <Setter Property="Stroke" Value="{DynamicResource WarningTextBrush}" />
+                                                            </DataTrigger>
                                                             <DataTrigger Binding="{Binding SelectedAccount.DueDateUrgency}" Value="DueSoon">
                                                                 <Setter Property="Stroke" Value="{DynamicResource WarningTextBrush}" />
                                                             </DataTrigger>
@@ -1098,6 +1112,9 @@
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding SelectedAccount.DueDateUrgency}" Value="Overdue">
                                                                     <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding SelectedAccount.DueDateUrgency}" Value="InGracePeriod">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
                                                                 </DataTrigger>
                                                                 <DataTrigger Binding="{Binding SelectedAccount.DueDateUrgency}" Value="DueSoon">
                                                                     <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}" />

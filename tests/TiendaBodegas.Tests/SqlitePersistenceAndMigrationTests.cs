@@ -42,7 +42,7 @@ public class SqlitePersistenceAndMigrationTests : IDisposable
 
         Assert.True(File.Exists(context.DatabasePath));
         var versions = SqliteSchemaMigrator.GetAppliedVersions(context);
-        Assert.Equal(Enumerable.Range(1, 28).ToArray(), versions.ToArray());
+        Assert.Equal(Enumerable.Range(1, 29).ToArray(), versions.ToArray());
     }
 
     /// <summary>
@@ -519,7 +519,7 @@ public class SqlitePersistenceAndMigrationTests : IDisposable
         SqliteSchemaMigrator.Migrate(context);
 
         var appliedVersions = SqliteSchemaMigrator.GetAppliedVersions(context);
-        Assert.Equal(Enumerable.Range(1, 28).ToArray(), appliedVersions.ToArray());
+        Assert.Equal(Enumerable.Range(1, 29).ToArray(), appliedVersions.ToArray());
 
         var supplierRepo = new SqliteSupplierRepository(context);
         var productRepo = new SqliteProductRepository(context);

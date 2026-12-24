@@ -22,6 +22,7 @@ public class SettingsManager : ISettingsService
     private readonly IStoreCreditRepository? _storeCreditRepository;
     private readonly IAuthService? _authService;
     private readonly IDatabaseBackupService? _backupService;
+    private readonly ICustomerCreditRepository? _customerCreditRepository;
     private readonly object _restoreSync = new();
     private CancellationTokenSource _restoreCts = new();
     private long _restoreGeneration;
@@ -43,7 +44,8 @@ public class SettingsManager : ISettingsService
         IDispatchRepository? dispatchRepository = null,
         IStoreCreditRepository? storeCreditRepository = null,
         IAuthService? authService = null,
-        IDatabaseBackupService? backupService = null)
+        IDatabaseBackupService? backupService = null,
+        ICustomerCreditRepository? customerCreditRepository = null)
     {
         _settingsRepository = settingsRepository;
         _productRepository = productRepository;
@@ -54,6 +56,7 @@ public class SettingsManager : ISettingsService
         _storeCreditRepository = storeCreditRepository;
         _authService = authService;
         _backupService = backupService;
+        _customerCreditRepository = customerCreditRepository;
 
         if (backupService != null)
             backupService.DatabaseRestored += OnDatabaseRestored;
@@ -334,6 +337,30 @@ public class SettingsManager : ISettingsService
                     }
 
                     _storeCreditRepository.UpdateCurrencyAmountsRange(accounts, payments);
+                }
+
+                if (_customerCreditRepository != null)
+                {
+                    var creditLines = _customerCreditRepository.GetAllCreditLines().ToList();
+                    foreach (var line in creditLines)
+                    {
+                        line.ConvertCurrency(appliedQuote.Rate, targetCurrency, decimalPlaces);
+                    }
+
+                    // Convert only pending requests; resolved requests stay immutable as historical evidence.
+                    var pendingRequests = _customerCreditRepository.GetRequests(CreditRequestStatus.Pending).ToList();
+                    foreach (var pendingRequest in pendingRequests)
+                    {
+                        pendingRequest.ConvertCurrency(appliedQuote.Rate, targetCurrency, decimalPlaces);
+                    }
+
+                    var saleItems = _customerCreditRepository.GetAllSaleItems().ToList();
+                    foreach (var item in saleItems)
+                    {
+                        item.ConvertCurrency(appliedQuote.Rate, decimalPlaces);
+                    }
+
+                    _customerCreditRepository.UpdateCurrencyAmountsRange(creditLines, pendingRequests, saleItems);
                 }
 
                 resolvedBaseFee = ConvertUneditedShippingFee(shippingBaseFee, settings.ShippingBaseFee, appliedQuote.Rate, decimalPlaces);

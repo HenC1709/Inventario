@@ -56,6 +56,16 @@ public static class RolePermissions
     public static bool CanApproveDispatches(UserRole role) => role == UserRole.Administrator;
 
     /// <summary>
+    /// Returns whether <paramref name="role"/> may confirm effective monetary collection for a dispatch.
+    /// </summary>
+    public static bool CanCollectDispatchPayment(UserRole role) => CanAccess(role, AccessArea.Dispatches);
+
+    /// <summary>
+    /// Returns whether <paramref name="role"/> may authorize and register an effective monetary refund for a stopped or returned dispatch.
+    /// </summary>
+    public static bool CanRefundDispatchPayment(UserRole role) => CanApproveDispatches(role);
+
+    /// <summary>
     /// Returns whether <paramref name="role"/> may create, edit, or delete catalog products and suppliers.
     /// </summary>
     public static bool CanManageCatalog(UserRole role) => role == UserRole.Administrator;
