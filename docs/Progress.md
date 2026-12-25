@@ -1,7 +1,7 @@
 # Progress — StockFlow (`TiendaBodegas`)
 
 Bitácora de avance del proyecto. Sirve para retomar el trabajo sin perder contexto.
-Última actualización: 2026-11-24 · Rama actual: `feat/r8-print-and-pdf-export` (sobre `main` `cc10b11`).
+Última actualización: 2026-12-25 · Rama actual: `main` (base `8634a9b`, con cambios locales de estabilización E8.1 y E8.2 pendientes de consolidación en Git tras aceptación manual).
 
 Fuente de requerimientos: `TiendaBodegas — Visión, Roadmap y MVPs (WPF).docx` y `docs/plan-refactor-ui-proveedores.md` (ignorados en Git).
 
@@ -18,8 +18,12 @@ Fuente de requerimientos: `TiendaBodegas — Visión, Roadmap y MVPs (WPF).docx`
 | MVP 4 — Refactor visual, Proveedores y Moneda diaria | Completado (`R0`–`R10`, `11/11`) | `refactor/visual-wpf` (PR #4) | 50/50 |
 | Extensiones de documentos (`N1`–`N3`: Ticket 80 mm, PDF, Excel) | **Completado** (`N1`, `N2` y `N3`) | `feat/r8-print-and-pdf-export` | 61/61 |
 | MVP 5 — SQLite, observabilidad y release (`N4`–`N7`) | **Completado** (`N4`, `N5`, `N6` y `N7`) | `feat/r8-print-and-pdf-export` | 65/65 |
+| Auditoría técnica (`AUD-001`–`AUD-038`) y E7 (Analítica y depuración visual) | **Completado** | `main` (`14eed81`) | 337/337 |
+| E8.1: Cierre de caja por turno y conciliación financiera de envíos | **Aprobado técnicamente** (pendiente aceptación manual y consolidación en Git) | `main` (`111b947`, `8634a9b` + lote E8.1-F/F2) | 368/368 |
+| E8.2: Líneas de crédito del propietario y ventas financiadas | **Aprobado técnicamente** (pendiente aceptación manual y consolidación en Git) | `main` (`78ea838`, `8634a9b` + estabilización) | 368/368 |
+| E8.3 y E8.4 | **Pendiente** (en espera de aceptación manual y consolidación Git de E8.1/E8.2) | - | - |
 
-Última verificación conocida: `dotnet build TiendaBodegas.slnx` con `0` errores y `0` advertencias; `dotnet test TiendaBodegas.slnx --no-build` con `65/65` pruebas superadas (2026-11-24).
+Última verificación conocida: `dotnet build TiendaBodegas.slnx --no-restore -m:1 -nr:false -v minimal` con `0` errores y `0` advertencias; `dotnet test TiendaBodegas.slnx --no-build -m:1 -nr:false --verbosity minimal` con `368/368` pruebas superadas, migración SQLite `v29` no destructiva y cobertura visual STA en Claro y Oscuro (2026-12-25).
 
 ---
 
@@ -85,11 +89,13 @@ Paquetes NuGet principales: `CommunityToolkit.Mvvm 8.4.0`, `Microsoft.Extensions
 
 ---
 
-## 5. Estado real del código (observaciones al 2026-11-24)
+## 5. Estado real del código (observaciones al 2026-12-25)
 
-- El almacenamiento por defecto reside en `%LOCALAPPDATA%\StockFlow` (`AppDataPaths`), con promoción no destructiva desde rutas heredadas y rutas aisladas inyectables para pruebas.
-- `.gitignore` ahora permite versionar `docs/` (incluyendo `docs/screenshots/*.png`) e ignora salidas de compilación y empaquetado (`bin/`, `obj/`, `artifacts/`, `publish/`, `installer/output/`, `*.log`, `*.docx`).
-- En entornos con sandbox de Windows, `dotnet build` requiere `-m:1 -nr:false` y `dotnet test` requiere ejecución fuera del sandbox por comunicación de `vstest`/`testhost`; en máquina local directa funciona con los comandos estándar.
+- El almacenamiento por defecto reside en `%LOCALAPPDATA%\StockFlow` (`AppDataPaths`), con promoción no destructiva desde rutas heredadas, esquema SQLite `v29` en modo `WAL` y rutas aisladas inyectables para pruebas.
+- Cierre técnico de **E8.1** y **E8.2** aprobado: `0` errores, `0` advertencias, `368/368` pruebas superadas, `7/7` hallazgos de estabilización y `2/2` defectos adicionales de integridad financiera (`E8.1-F2`) resueltos, prevención de duplicados con concurrencia validada y cobertura visual automatizada STA en Claro y Oscuro.
+- Limitaciones aceptadas al cierre técnico: tratamiento conservador de envíos históricos pre-v29 (`Histórico: cobro sin verificar`) durante la etapa de desarrollo, incompatibilidad local de NumPy en el entorno de Graphify (ajena a StockFlow) y aceptación manual interactiva pendiente del operador antes de consolidar en Git e iniciar E8.3.
+- `.gitignore` permite versionar `docs/` (incluyendo `docs/screenshots/*.png`) e ignora salidas de compilación y empaquetado (`bin/`, `obj/`, `artifacts/`, `publish/`, `installer/output/`, `*.log`, `*.docx`).
+- En entornos con sandbox de Windows, `dotnet build` y `dotnet test` requieren `-m:1 -nr:false`; en máquina local directa funcionan con los comandos estándar.
 
 ---
 
@@ -112,7 +118,11 @@ Paquetes NuGet principales: `CommunityToolkit.Mvvm 8.4.0`, `Microsoft.Extensions
 - [x] **E6.3:** Generación de códigos de barras Code 128 y EAN-13 (`IBarcodeService` / `ZXingBarcodeService` sin GDI+, `BarcodeValueHelper`, `BarcodeLabelWindow` / `BarcodeLabelViewModel`) integrada en filas y barra de herramientas de `Inventario` con vista previa de etiqueta de estantería, exportación PNG, hojas A4 recortables en PDF individual o por lote (`QuestPdfExportService.GenerateBarcodeLabelsPdf`) e impresión térmica 80 mm (`WpfPrinterService.PrintBarcodeLabel`).
 - [x] **E6.4:** Lectura de códigos de barras (`IBarcodeDecoder` / `ZXingBarcodeDecoder`, `IBarcodeImageReader` / `WpfBarcodeImageReader`, `IBarcodeScannerService` / `BarcodeScannerManager`, `BarcodeScannerWindow` / `BarcodeScannerViewModel`) integrada en `Inventario` y `Ventas` con lector USB/Bluetooth HID, lectura desde foto, feedback en vivo para escritura manual y sugerencias clicables, ventas y ajustes de stock al vuelo, animación de apertura (`PlayScanResultReveal`) en QR y barras, mejora tipográfica (`Segoe UI Variable` / `Cascadia Mono`) y nitidez ClearType sin difuminado por `DropShadowEffect`, cerrando con `112/112` pruebas en verde.
 - [x] **E6.5:** Medios de pago configurables (`Efectivo`, `Transferencia`, `Tarjeta`, `Addi`, `Sistecrédito`, `Crédito propio`), tarifas de referencia editables (`6%` Addi / `5%` Sistecrédito) con modo `CreditFeeMode` (`Sumar al precio del cliente` o `Descontar a la tienda`), cartera básica de `Crédito propio` (`StoreCreditAccounts` y `StoreCreditPayments` en SQLite v9–v10, sección `CARTERA` con abonos y anulación por administrador) e integración en `Ventas`, lector de barras, `Envíos` (con anulación automática de crédito al detener o devolver), tickets 80 mm y `Auditoría`, cerrando con `118/118` pruebas en verde.
-- [ ] **E3, E7–E9 (Backlog activo):** multi-bodega diferido (**E3**), gráficos avanzados en Dashboard (**E7**), configuración inicial guiada (**E8**) y cierre de caja por empleado + consolidación de auditoría LAN (**E9**, reemplaza .NET MAUI).
+- [x] **E7 (Analítica avanzada y depuración visual):** gráficos nativos WPF en Dashboard (`7D`, `30D`, `90D`, mix de medios de pago y top 5 productos), refinamiento del tema Claro en piedra cálida (WCAG AA `>= 4.5:1`) y cobertura visual STA en Claro y Oscuro (`337/337`).
+- [x] **E8.1 (Cierre de caja por turno y conciliación financiera de envíos):** aprobado técnicamente (`368/368`, migración SQLite `v29` no destructiva). Incluye cierre por empleado con base inicial, continuidad entre turnos y días comerciales, historial inmutable en Auditoría, ticket térmico de 80 mm, separación estricta entre logística y cobro/reembolso de envíos (`Registrar cobro` y `Registrar reembolso` con diálogo modal de medio efectivo), prevención atómica de duplicados bajo concurrencia y protección conservadora de envíos históricos pre-v29. Pendiente aceptación manual interactiva y consolidación en Git.
+- [x] **E8.2 (Líneas de crédito gobernadas por propietario y ventas financiadas):** aprobado técnicamente (`368/368`). Incluye cupos autorizados, aumentos programados, solicitudes de autorización, ventas financiadas con tasa legal E.A., consistencia de morosidad con días de gracia unificados, conciliación de saldos a favor en cierre de caja y conversión monetaria integral transaccional preservando cierres históricos. Pendiente aceptación manual interactiva y consolidación en Git.
+- [ ] **E8.3 y E8.4 (Backlog activo):** pendientes hasta completar la aceptación manual interactiva de E8.1/E8.2 y consolidar los cambios en Git.
+- [ ] **E3 y E9 (Backlog diferido):** multi-bodega (**E3**) y consolidación de auditoría LAN (**E9**).
 
 ---
 
